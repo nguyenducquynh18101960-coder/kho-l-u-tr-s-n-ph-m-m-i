@@ -57,6 +57,9 @@ export interface GeneratedVideoInfo {
   duration?: number;
   audioUrl?: string;
   khungHinh?: 'doc' | 'ngang' | 'vuong';
+  visualPrompt?: string;
+  motionSpeed?: number;
+  accentColor?: string;
 }
 
 import type { DiscordStudyEmbedData } from './data/globalStudySystem';
@@ -206,6 +209,8 @@ export interface MindMapData {
   subject: string;
   centralTheme: string;
   summary: string;
+  textbookReference?: string;
+  verifiedNote?: string;
   root: MindMapNode;
   keyTakeaways: string[];
   examScore10Tips: string[];

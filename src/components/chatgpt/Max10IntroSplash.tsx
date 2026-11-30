@@ -280,7 +280,7 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
   return (
     <div
       className={`fixed inset-0 z-[99999] flex flex-col select-none overflow-y-auto overscroll-contain animate-in fade-in duration-300 ${
-        isDark ? 'bg-[#080d16] text-zinc-100' : 'bg-[#f8fafc] text-slate-900'
+        isDark ? 'bg-slate-950 text-slate-100' : 'bg-[#f4f6f9] text-slate-900'
       }`}
     >
       {/* 1. Ambient Background: Subtle Dot Grid + Soft Emerald Radial Glow */}
@@ -290,24 +290,24 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
         style={{
           backgroundImage: isDark
             ? 'radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px)'
-            : 'radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px)',
+            : 'radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px)',
           backgroundSize: '24px 24px',
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 w-[780px] h-[460px] rounded-full blur-[110px] z-0"
+        className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 w-[820px] h-[480px] rounded-full blur-[120px] z-0"
         style={{
           background: isDark
-            ? 'radial-gradient(circle, rgba(16,185,129,0.20) 0%, rgba(20,184,166,0.06) 55%, transparent 75%)'
-            : 'radial-gradient(circle, rgba(16,185,129,0.18) 0%, rgba(20,184,166,0.07) 55%, transparent 75%)',
+            ? 'radial-gradient(circle, rgba(16,185,129,0.22) 0%, rgba(20,184,166,0.08) 55%, transparent 75%)'
+            : 'radial-gradient(circle, rgba(16,185,129,0.16) 0%, rgba(20,184,166,0.06) 55%, transparent 75%)',
         }}
       />
 
       {/* Top Glass Header - NO X close button */}
       <header className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-8 py-4 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 to-teal-400 shadow-sm shrink-0">
+          <div className="w-10 h-10 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-500 to-teal-400 shadow-md shadow-emerald-500/20 shrink-0">
             <img
               src="/max10-avatar.jpg"
               alt="Max10 AI"
@@ -316,22 +316,25 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
             />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-black text-base tracking-tight text-slate-900 dark:text-white">
+            <div className="flex items-center gap-2 text-sm sm:text-base">
+              <span className="font-display font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
                 Max10 AI
               </span>
-              <span className="hidden sm:inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+              <span className="hidden sm:inline text-slate-300 dark:text-slate-600" aria-hidden="true">
+                ·
+              </span>
+              <span className="hidden sm:inline text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                 Gia sư điểm 10 THCS
               </span>
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-              Hệ sinh thái học tập thông minh <strong className="text-slate-800 dark:text-zinc-200">Max10 AI</strong>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              Hệ sinh thái học tập <strong className="text-slate-800 dark:text-slate-200">Max10 AI</strong> · Tác giả: <strong className="text-emerald-700 dark:text-emerald-400">Mạc Khánh Duy</strong>
             </div>
           </div>
         </div>
 
         {/* Right Controls: Frosted Glass Sound Toggle + Skip Typing */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -340,14 +343,14 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
                 setTimeout(playRobloxKeyboardSound, 50);
               }
             }}
-            className={`px-3.5 py-2 rounded-2xl text-xs font-bold border backdrop-blur-md transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
+            className={`btn-3d-surface px-3.5 py-2 rounded-2xl text-xs font-bold border backdrop-blur-xl transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               soundEnabled
                 ? isDark
                   ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/25'
-                  : 'bg-white/75 border-emerald-300/80 text-emerald-800 hover:bg-white'
+                  : 'bg-white/95 border-emerald-300/70 text-emerald-800 hover:bg-white shadow-sm'
                 : isDark
-                ? 'bg-white/[0.05] border-white/10 text-zinc-400 hover:text-zinc-200'
-                : 'bg-white/65 border-slate-200 text-slate-500 hover:text-slate-800'
+                ? 'bg-slate-900/70 border-white/10 text-slate-400 hover:text-slate-200'
+                : 'bg-white/80 border-slate-200/70 text-slate-500 hover:text-slate-800'
             }`}
             title={soundEnabled ? 'Tắt âm gõ phím' : 'Bật âm gõ phím'}
           >
@@ -363,10 +366,10 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
             <button
               type="button"
               onClick={handleSkipTyping}
-              className={`px-3.5 py-2 rounded-2xl text-xs font-bold border backdrop-blur-md transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`btn-3d-surface px-3.5 py-2 rounded-2xl text-xs font-bold border backdrop-blur-xl transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 isDark
-                  ? 'bg-white/[0.06] border-white/10 hover:bg-white/[0.12] text-zinc-200'
-                  : 'bg-white/80 border-slate-200 hover:bg-white text-slate-700'
+                  ? 'bg-slate-900/75 border-white/12 hover:bg-slate-800/80 text-slate-100'
+                  : 'bg-white/95 border-slate-200/70 hover:bg-white text-slate-700 shadow-sm'
               }`}
               title="Hiện toàn bộ nội dung ngay lập tức"
             >
@@ -387,63 +390,57 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
               aria-hidden="true"
               className="absolute inset-0 rounded-3xl bg-emerald-500/30 blur-2xl scale-125"
             />
-            <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-3xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 via-teal-500 to-emerald-400 shadow-xl shadow-emerald-600/20">
+            <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 via-teal-500 to-emerald-400 shadow-xl shadow-emerald-600/25">
               <img
                 src="/max10-avatar.jpg"
                 alt="Max10 AI - Gia sư điểm 10 THCS"
-                className="w-full h-full object-cover rounded-[22px]"
+                className="w-full h-full object-cover rounded-[14px]"
                 referrerPolicy="no-referrer"
               />
             </div>
           </div>
 
-          {/* Glowing Pill Badge: THCS ĐIỂM 10 • PRO 10 */}
-          <div
-            className={`mb-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-black tracking-wider uppercase shadow-[0_0_24px_rgba(16,185,129,0.22)] ${
-              isDark
-                ? 'bg-emerald-500/12 border-emerald-400/40 text-emerald-300'
-                : 'bg-white/90 border-emerald-400/70 text-emerald-700'
-            }`}
-          >
+          {/* Quiet Typographic Kicker */}
+          <div className="mb-3 inline-flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-emerald-700 dark:text-emerald-400">
             <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
-            <span>THCS ĐIỂM 10 • PRO 10</span>
+            <span>THCS Điểm 10 · Lộ trình thông minh</span>
           </div>
 
           {/* SEO H1 Headline with Gradient Emerald Max10 AI */}
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-slate-900 dark:text-white leading-[1.15] max-w-3xl">
+          <h1
+            className="font-display text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.15] max-w-3xl"
+            style={{ textWrap: 'balance' }}
+          >
             {renderStyledHeadline(headlineVisible)}
             {currentScriptIndex === 0 && !isTypingCompleted && (
-              <span className="inline-block w-1.5 h-7 sm:h-10 bg-emerald-600 ml-1.5 align-middle" />
+              <span className="inline-block w-1.5 h-7 sm:h-10 bg-emerald-500 ml-1.5 align-middle rounded-xs" />
             )}
           </h1>
 
-          {/* Description + Refined Author Pill for Mạc Khánh Duy */}
+          {/* Description + Clean Platform Attribution */}
           {currentScriptIndex >= 1 && (
-            <div className="mt-4 space-y-3.5 flex flex-col items-center animate-in fade-in duration-300">
-              <p className="text-sm sm:text-base md:text-lg text-slate-600 dark:text-zinc-300 max-w-2xl mx-auto leading-relaxed">
+            <div className="mt-4 space-y-3 flex flex-col items-center animate-in fade-in duration-300">
+              <p className="text-sm sm:text-base md:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed">
                 {currentScriptIndex === 1
                   ? INTRO_SCRIPTS[1].text.slice(0, typedCharsCount)
                   : INTRO_SCRIPTS[1].text}
                 {currentScriptIndex === 1 && !isTypingCompleted && (
-                  <span className="inline-block w-1 h-4 sm:h-5 bg-emerald-600 ml-1 align-middle" />
+                  <span className="inline-block w-1 h-4 sm:h-5 bg-emerald-500 ml-1 align-middle rounded-xs" />
                 )}
               </p>
 
-              {/* Platform Badge */}
-              <div
-                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-semibold shadow-2xs ${
-                  isDark
-                    ? 'bg-white/[0.04] border-white/10 text-zinc-300'
-                    : 'bg-white/90 border-slate-200/90 text-slate-700'
-                }`}
-              >
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <Award className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span>
                   Nền tảng học tập{' '}
-                  <strong className="font-extrabold text-slate-900 dark:text-white">
+                  <strong className="font-bold text-slate-800 dark:text-slate-100">
                     Max10 AI
                   </strong>{' '}
-                  · THCS Điểm 10 · Miễn phí 100%
+                  · Tác giả:{' '}
+                  <strong className="font-bold text-emerald-700 dark:text-emerald-400">
+                    Mạc Khánh Duy
+                  </strong>{' '}
+                  · Miễn phí 100%
                 </span>
               </div>
             </div>
@@ -453,32 +450,32 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
         {/* 3. Feature Bento Cards (4 horizontal cards + SEO H2 heading) */}
         <section className="w-full mt-8 sm:mt-10" aria-label="Tính năng nổi bật">
           <div className="flex items-center justify-center gap-2 mb-4">
-            <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+            <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
               Tính năng nổi bật của Max10 AI
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {FEATURE_BENTO_CARDS.map((card) => {
               const Icon = card.icon;
               return (
                 <div
                   key={card.id}
-                  className={`group rounded-3xl p-5 border text-left transition-all duration-200 hover:-translate-y-1.5 hover:shadow-[0_14px_30px_-10px_rgba(16,185,129,0.2)] ${
+                  className={`group rounded-2xl p-5 border text-left transition-all duration-200 hover:-translate-y-1 ${
                     isDark
-                      ? 'bg-[#0f1726]/85 border-white/[0.08] hover:border-emerald-500/40'
-                      : 'bg-white/90 border-slate-200/85 hover:border-emerald-300 shadow-2xs backdrop-blur-xs'
+                      ? 'bg-slate-900/65 backdrop-blur-xl border-emerald-400/15 hover:border-emerald-400/40 shadow-[0_10px_30px_-8px_rgba(0,0,0,0.5)]'
+                      : 'bg-white/95 border-slate-200/60 shadow-[0_6px_24px_-6px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_28px_-6px_rgba(16,185,129,0.16)]'
                   }`}
                 >
                   <div
-                    className={`w-10 h-10 rounded-2xl border flex items-center justify-center mb-3.5 transition-transform duration-200 group-hover:scale-105 ${card.iconWrap}`}
+                    className={`w-10 h-10 rounded-xl border flex items-center justify-center mb-3.5 transition-transform duration-200 group-hover:scale-105 ${card.iconWrap}`}
                   >
                     <Icon className="w-5 h-5" />
                   </div>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                     {card.title}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
                     {card.description}
                   </p>
                 </div>
@@ -495,7 +492,7 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
                 ? INTRO_SCRIPTS[2].text.slice(0, typedCharsCount)
                 : INTRO_SCRIPTS[2].text}
               {currentScriptIndex === 2 && !isTypingCompleted && (
-                <span className="inline-block w-1 h-4 bg-emerald-600 ml-1 align-middle" />
+                <span className="inline-block w-1 h-4 bg-emerald-500 ml-1 align-middle" />
               )}
             </p>
           </div>
@@ -504,30 +501,29 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
         {/* 4. CTA Action Button at bottom */}
         <div className="w-full max-w-sm mx-auto mt-6 flex flex-col items-center">
           {isTypingCompleted ? (
-            <div className="w-full animate-in fade-in zoom-in-95 duration-500 flex flex-col items-center gap-2.5">
+            <div className="w-full animate-in fade-in zoom-in-95 duration-300 flex flex-col items-center gap-2.5">
               <button
                 type="button"
                 onClick={handleEnterApp}
-                className="group w-full py-4 px-8 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-base sm:text-lg flex items-center justify-center gap-3 shadow-[0_14px_34px_-6px_rgba(16,185,129,0.55)] hover:shadow-[0_18px_40px_-6px_rgba(16,185,129,0.7)] hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer border border-emerald-300/30"
+                className="btn-3d-emerald group w-full py-3.5 px-8 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white font-extrabold text-base sm:text-lg flex items-center justify-center gap-3 cursor-pointer border border-emerald-300/30"
               >
                 <Sparkles className="w-5 h-5 text-amber-200 shrink-0" />
                 <span>Trải nghiệm ngay</span>
                 <ArrowRight className="w-5 h-5 stroke-[2.5] transition-transform duration-200 group-hover:translate-x-1.5" />
               </button>
-              <p className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium text-center flex items-center gap-1.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium text-center flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                 <span>Vào ngay không gian học tập thông minh Max10 AI THCS</span>
               </p>
             </div>
           ) : (
             <div
-              className={`flex items-center gap-2.5 px-5 py-3 rounded-2xl border text-xs font-semibold shadow-2xs ${
+              className={`flex items-center gap-2.5 px-5 py-3 rounded-2xl border text-xs font-semibold backdrop-blur-md ${
                 isDark
-                  ? 'bg-white/[0.04] border-white/10 text-zinc-400'
-                  : 'bg-white/90 border-slate-200/90 text-slate-500'
+                  ? 'bg-slate-900/65 border-white/10 text-slate-300'
+                  : 'bg-white/95 border-slate-200/70 text-slate-600 shadow-sm'
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>Đang gửi lời chào... (Hoặc bấm Hiện hết chữ ở góc phải)</span>
             </div>
           )}

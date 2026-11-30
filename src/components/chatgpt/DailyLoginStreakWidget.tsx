@@ -101,10 +101,10 @@ export const DailyLoginStreakWidget: React.FC<DailyLoginStreakWidgetProps> = ({
   return (
     <div
       onClick={onNavigateToAchievements}
-      className={`relative p-3 rounded-2xl border transition-all cursor-pointer group ${
+      className={`relative p-3.5 rounded-2xl border transition-all cursor-pointer group backdrop-blur-xl ${
         isDark
-          ? 'bg-zinc-900/90 border-white/10 hover:border-amber-500/40 text-zinc-100 shadow-md'
-          : 'bg-white border-slate-200 hover:border-amber-400 text-slate-800 shadow-xs'
+          ? 'bg-slate-900/70 border-white/[0.08] hover:border-amber-400/40 text-slate-100 shadow-lg'
+          : 'bg-white/95 border-slate-200/65 hover:border-amber-300 text-slate-800 shadow-[0_6px_20px_-6px_rgba(15,23,42,0.06)]'
       } ${className}`}
       title="Bấm để xem chi tiết Bảng Vàng & Huy hiệu chuyên cần"
     >
@@ -186,9 +186,9 @@ export const DailyLoginStreakWidget: React.FC<DailyLoginStreakWidgetProps> = ({
         ))}
       </div>
 
-      {/* Action Check-in Button with small animation */}
+      {/* Action Check-in Button */}
       {isCheckedInToday ? (
-        <div className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-center justify-center gap-1.5 select-none">
+        <div className="w-full py-2 px-2.5 rounded-xl bg-emerald-500/12 border border-emerald-400/30 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-center justify-center gap-1.5 select-none">
           <Check className="w-3.5 h-3.5" />
           <span>Đã điểm danh hôm nay (+50 XP)</span>
         </div>
@@ -197,10 +197,10 @@ export const DailyLoginStreakWidget: React.FC<DailyLoginStreakWidgetProps> = ({
           type="button"
           onClick={handleClaimDailyXp}
           disabled={isClaiming}
-          className={`w-full py-1.5 px-3 rounded-xl font-bold text-[11px] text-white flex items-center justify-center gap-1.5 transition-all shadow-sm ${
+          className={`w-full py-2 px-3 rounded-xl font-extrabold text-[11px] text-white flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
             isClaiming
               ? 'bg-amber-400 opacity-80 cursor-wait'
-              : 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 active:scale-98 shadow-amber-500/25 animate-pulse'
+              : 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 btn-3d-amber'
           }`}
         >
           <Sparkles className="w-3.5 h-3.5 fill-current" />

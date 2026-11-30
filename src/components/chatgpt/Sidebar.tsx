@@ -47,13 +47,14 @@ export type MainTabId =
   | 'schedule'
   | 'class_management'
   | 'spin'
-  | 'tracker';
+  | 'tracker'
+  | 'minigame';
 
 export type HubSpaceId = 'ai' | 'community' | 'practice' | 'tools';
 
 export function getSpaceFromTab(tab: MainTabId): HubSpaceId {
   if (tab === 'group') return 'community';
-  if (tab === 'exam' || tab === 'grade' || tab === 'spin' || tab === 'tracker') return 'practice';
+  if (tab === 'exam' || tab === 'grade' || tab === 'spin' || tab === 'tracker' || tab === 'minigame') return 'practice';
   if (
     tab === 'schedule' ||
     tab === 'mindmap' ||
@@ -200,12 +201,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'exam', label: 'Luyện đề thi', icon: BookOpen, accent: 'text-emerald-500' },
     { id: 'grade', label: 'Chấm bài AI', icon: FileCheck2, accent: 'text-sky-500' },
     { id: 'tracker', label: 'Phân tích Lỗ hổng AI', icon: TrendingUp, accent: 'text-emerald-500' },
+    { id: 'minigame', label: 'Mini game thuộc bài', icon: Trophy, accent: 'text-amber-500' },
     { id: 'spin', label: 'Quay XP Lên Cấp', icon: RotateCw, accent: 'text-emerald-500' },
     { id: 'schedule', label: 'Lịch học cá nhân', icon: Calendar, accent: 'text-emerald-500' },
     { id: 'mindmap', label: 'Sơ đồ tư duy', icon: GitFork, accent: 'text-teal-500' },
     { id: 'tips', label: 'Cảnh báo bẫy đề', icon: Lightbulb, accent: 'text-amber-500' },
-    { id: 'image', label: 'Vẽ ảnh AI', icon: ImageIcon, accent: 'text-sky-500' },
-    { id: 'video', label: 'Video bài giảng AI', icon: Video, accent: 'text-rose-500' },
+    { id: 'image', label: 'Studio Ảnh & Video AI', icon: ImageIcon, accent: 'text-sky-500' },
     { id: 'plan', label: 'Lộ trình ôn thi', icon: Target, accent: 'text-indigo-500' },
     { id: 'teacher', label: 'Hỏi bài Thầy Cô', icon: GraduationCap, accent: 'text-emerald-500' },
     { id: 'achievements', label: 'Thành tích & Huy hiệu', icon: Trophy, accent: 'text-amber-500' },
@@ -219,17 +220,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* DESKTOP 68px FLUSH NAVIGATION RAIL */}
+      {/* DESKTOP 72px GLASSMORPHISM / MINIMALIST NAVIGATION RAIL */}
       <aside
-        className={`hidden md:flex flex-col items-center w-[68px] shrink-0 h-full border-r py-3.5 justify-between select-none z-30 transition-colors ${
+        className={`hidden md:flex flex-col items-center w-[72px] shrink-0 h-full border-r py-4 justify-between select-none z-30 transition-all backdrop-blur-xl ${
           isDark
-            ? 'bg-[#090d15] border-white/[0.08] text-slate-200'
-            : 'bg-white border-slate-200/85 text-slate-700'
+            ? 'bg-slate-950/90 border-white/[0.07] text-slate-100 shadow-[4px_0_24px_-8px_rgba(0,0,0,0.6)]'
+            : 'bg-white/95 border-slate-200/60 text-slate-700 shadow-[4px_0_24px_-12px_rgba(15,23,42,0.06)]'
         }`}
         aria-label="Thanh điều hướng chính"
       >
         {/* Top Brand + 4 Study Hub Spaces */}
-        <div className="flex flex-col items-center gap-2.5 w-full">
+        <div className="flex flex-col items-center gap-3 w-full">
           {/* Brand Emblem */}
           <div className="relative group flex justify-center w-full">
             <button
@@ -239,7 +240,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 setActiveTab('chat');
                 onNewChat();
               }}
-              className="w-11 h-11 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 to-teal-400 shadow-sm hover:scale-105 transition-transform cursor-pointer"
+              className="w-11 h-11 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 shadow-md shadow-emerald-500/20 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
               aria-label="Max10 AI - Gia sư điểm 10 THCS"
             >
               <img
@@ -249,28 +250,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 referrerPolicy="no-referrer"
               />
             </button>
-            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-zinc-800 text-white text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-white/10">
-              Max10 AI · Trang chủ
+            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-900/95 backdrop-blur-md text-white text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-emerald-400/20">
+              Max10 AI · Tác giả: Mạc Khánh Duy
             </div>
           </div>
 
           <div
             className={`w-8 h-px my-0.5 ${
-              isDark ? 'bg-white/[0.08]' : 'bg-slate-200/80'
+              isDark ? 'bg-white/[0.08]' : 'bg-slate-200/70'
             }`}
           />
 
           {/* 4 Primary Spaces */}
-          <nav className="flex flex-col items-center gap-2 w-full px-2">
+          <nav className="flex flex-col items-center gap-2.5 w-full px-2.5">
             {railSpaces.map((space) => {
               const Icon = space.icon;
               const isActive = currentSpace === space.id;
 
               return (
                 <div key={space.id} className="relative group flex justify-center w-full">
-                  {/* Active Left Pill Marker (Discord-inspired indicator) */}
+                  {/* Active Left Glow Marker */}
                   {isActive && (
-                    <span className="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-6 rounded-r-full bg-emerald-500" />
+                    <span className="absolute -left-2.5 top-1/2 -translate-y-1/2 w-1 h-6 rounded-r-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.75)]" />
                   )}
 
                   <button
@@ -278,23 +279,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={() => handleSpaceClick(space)}
                     className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
                       isActive
-                        ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25'
+                        ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white btn-3d-emerald'
                         : isDark
-                        ? 'text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100'
-                        : 'text-slate-500 hover:bg-emerald-50 hover:text-emerald-700'
+                        ? 'text-slate-400 hover:bg-white/[0.07] hover:text-emerald-300 btn-3d-surface'
+                        : 'text-slate-500 hover:bg-emerald-50/90 hover:text-emerald-700 btn-3d-surface'
                     }`}
                     aria-label={space.label}
                   >
                     <Icon className="w-5 h-5" />
                     {typeof space.badgeCount === 'number' && space.badgeCount > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs tabular-nums">
+                      <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-sm tabular-nums ring-2 ring-white dark:ring-slate-950">
                         {space.badgeCount > 9 ? '9+' : space.badgeCount}
                       </span>
                     )}
                   </button>
 
                   {/* Hover Tooltip */}
-                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-2 rounded-xl bg-slate-900 dark:bg-zinc-800 text-white shadow-xl z-50 border border-white/10 whitespace-nowrap">
+                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-2 rounded-xl bg-slate-900/95 backdrop-blur-md text-white shadow-xl z-50 border border-emerald-400/20 whitespace-nowrap">
                     <div className="text-xs font-extrabold">{space.label}</div>
                     <div className="text-[10px] text-slate-300 font-medium">{space.subtitle}</div>
                   </div>
@@ -305,25 +306,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Bottom Rail Actions: Notification Bell (Red Dot) + Light/Dark Toggle + Student Avatar */}
-        <div className="flex flex-col items-center gap-2 w-full px-2">
+        <div className="flex flex-col items-center gap-2.5 w-full px-2.5">
           {/* Notification Bell with Red Dot */}
           <div className="relative group flex justify-center w-full">
             <button
               type="button"
               onClick={onOpenAdminNotifications}
-              className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer btn-3d-surface ${
                 isDark
-                  ? 'text-zinc-300 hover:bg-white/[0.07] hover:text-emerald-400'
-                  : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
+                  ? 'bg-slate-900/70 border border-white/[0.07] text-slate-300 hover:bg-white/[0.08] hover:text-emerald-300 hover:border-emerald-400/30'
+                  : 'bg-slate-50/90 border border-slate-200/60 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
               }`}
               aria-label="Thông báo từ Admin và Hệ thống"
             >
               <Bell className="w-5 h-5" />
               {showNotifDot && (
-                <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#090d15]" />
+                <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-950" />
               )}
             </button>
-            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-zinc-800 text-white text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-white/10">
+            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900/95 backdrop-blur-md text-white text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-emerald-400/20">
               Thông báo từ Admin &amp; Quà lễ
             </div>
           </div>
@@ -333,17 +334,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onToggleTheme}
-              className={`w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer btn-3d-surface ${
                 isDark
-                  ? 'text-amber-400 hover:bg-white/[0.07]'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'bg-slate-900/70 border border-white/[0.07] text-amber-400 hover:bg-white/[0.08] hover:border-amber-400/30'
+                  : 'bg-slate-50/90 border border-slate-200/60 text-indigo-600 hover:bg-indigo-50'
               }`}
               aria-label={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
             >
               {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
-            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-zinc-800 text-white text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-white/10">
-              {isDark ? 'Chế độ Sáng' : 'Chế độ Tối'}
+            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900/95 backdrop-blur-md text-white text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-emerald-400/20">
+              {isDark ? 'Chế độ Sáng tối giản' : 'Chế độ Tối kính mờ'}
             </div>
           </div>
 
@@ -352,7 +353,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onOpenNameModal || onOpenAuthModal}
-              className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-emerald-500/60 hover:border-emerald-400 shadow-sm transition-transform hover:scale-105 cursor-pointer bg-emerald-600 text-white flex items-center justify-center font-extrabold text-xs"
+              className="relative w-10 h-10 rounded-2xl overflow-hidden border-2 border-emerald-500/70 hover:border-emerald-400 shadow-md shadow-emerald-500/15 transition-transform hover:scale-105 cursor-pointer bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center font-extrabold text-xs"
               aria-label={`Hồ sơ ${displayName}`}
             >
               {avatarSrc ? (
@@ -366,7 +367,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span>{displayName ? getUserInitials(displayName) : <User className="w-4 h-4" />}</span>
               )}
             </button>
-            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-zinc-800 text-white text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-white/10">
+            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900/95 backdrop-blur-md text-white text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-emerald-400/20">
               {displayName} · Hồ sơ học sinh
             </div>
           </div>
@@ -378,36 +379,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="fixed inset-0 z-50 flex md:hidden select-none">
           <div
             onClick={onClose}
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
           />
           <aside
-            className={`relative z-10 w-[272px] h-full flex flex-col border-r p-3.5 justify-between overflow-y-auto ${
+            className={`relative z-10 w-[280px] h-full flex flex-col border-r p-4 justify-between overflow-y-auto backdrop-blur-2xl ${
               isDark
-                ? 'bg-[#0b1019] border-white/10 text-slate-100'
-                : 'bg-white border-slate-200 text-slate-800'
+                ? 'bg-slate-950/95 border-white/[0.08] text-slate-100'
+                : 'bg-[#f8fafc]/98 border-slate-200/70 text-slate-800'
             }`}
           >
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 to-teal-400">
+                  <div className="w-10 h-10 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-500 to-teal-400 shadow-sm">
                     <img
                       src="/max10-avatar.jpg"
                       alt="Max10 AI"
-                      className="w-full h-full object-cover rounded-[9px]"
+                      className="w-full h-full object-cover rounded-[12px]"
                     />
                   </div>
                   <div>
-                    <div className="text-sm font-black">Max10 AI</div>
-                    <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                    <div className="font-display text-sm font-black tracking-tight">Max10 AI</div>
+                    <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
                       {displayName}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                      Tác giả: Mạc Khánh Duy
                     </div>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800"
+                  className="p-2 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -420,14 +424,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onNewChat();
                   onClose();
                 }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-emerald-600 text-white font-bold text-xs shadow-sm"
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-extrabold text-xs btn-3d-emerald cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 stroke-[2.5]" />
                 <span>Đặt câu hỏi mới</span>
               </button>
 
-              <div className="space-y-1">
-                <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+              <div className="space-y-1.5">
+                <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
                   Không gian học tập
                 </div>
                 {mobileSubTools.map((tool) => {
@@ -441,10 +445,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         setActiveTab(tool.id);
                         onClose();
                       }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${
                         active
-                          ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold'
-                          : 'hover:bg-slate-100 dark:hover:bg-zinc-800/70'
+                          ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-extrabold border border-emerald-400/30 shadow-xs'
+                          : isDark
+                          ? 'hover:bg-white/[0.06] text-slate-200'
+                          : 'hover:bg-white hover:shadow-xs text-slate-700'
                       }`}
                     >
                       <Icon className={`w-4 h-4 ${tool.accent}`} />
@@ -467,14 +473,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     : undefined
                 }
               />
-              <div className="pt-3 border-t border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
+              <div className="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     onOpenAdminNotifications?.();
                     onClose();
                   }}
-                  className="relative flex-1 px-3 py-2 rounded-xl bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="relative flex-1 px-3 py-2.5 rounded-2xl bg-emerald-500/12 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Bell className="w-3.5 h-3.5" />
                   <span>Thông báo</span>
@@ -485,7 +491,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button
                   type="button"
                   onClick={onToggleTheme}
-                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs font-bold flex items-center gap-1.5"
+                  className={`px-3 py-2.5 rounded-2xl border text-xs font-bold flex items-center gap-1.5 btn-3d-surface cursor-pointer ${
+                    isDark
+                      ? 'bg-slate-900 border-white/10 text-slate-100'
+                      : 'bg-white border-slate-200/70 text-slate-700'
+                  }`}
                 >
                   {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-500" />}
                   <span>{isDark ? 'Sáng' : 'Tối'}</span>

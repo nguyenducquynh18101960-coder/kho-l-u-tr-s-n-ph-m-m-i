@@ -802,13 +802,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
   // Active view mode: 'group' for study groups, 'direct' for 1-on-1 private chat with friends
   const [activeMode, setActiveMode] = useState<'group' | 'direct'>('direct');
-  const [sidebarTab, setSidebarTab] = useState<'groups' | 'friends'>('friends');
   
   // Navigation & layout state
-  const [activeNav, setActiveNav] = useState<'messages' | 'contacts' | 'cloud' | 'settings'>('messages');
   const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'friends' | 'groups'>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | MemberCategory>('all');
-  const [showCategoryDropdown, setShowCategoryDropdown] = useState<boolean>(false);
   const [internalFullscreen, setInternalFullscreen] = useState<boolean>(false);
   const isFullscreen = controlledFullscreen !== undefined ? controlledFullscreen : internalFullscreen;
 
@@ -822,10 +819,6 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
       onExitFullscreen();
     }
   };
-  const [showRightDrawer, setShowRightDrawer] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1200 : false
-  );
-  const [rightDrawerTab, setRightDrawerTab] = useState<'members' | 'files'>('members');
   const [discordChannel, setDiscordChannel] = useState<string>('general');
   const [joinedCommunities, setJoinedCommunities] = useState<Record<string, boolean>>(() => {
     try {
@@ -866,14 +859,6 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     if (peerDecorationsMap[memberId]) return peerDecorationsMap[memberId];
     return getMemberDecoration({ id: memberId, role, isAi });
   };
-  const [collapsedDiscordCats, setCollapsedDiscordCats] = useState<{
-    text: boolean;
-    voice: boolean;
-    dm: boolean;
-    servers: boolean;
-  }>({ text: false, voice: false, dm: false, servers: false });
-  const [discordMicMuted, setDiscordMicMuted] = useState<boolean>(false);
-  const [discordDeafened, setDiscordDeafened] = useState<boolean>(false);
   const [mobileShowChat, setMobileShowChat] = useState<boolean>(false);
   const [showComposerPlusMenu, setShowComposerPlusMenu] = useState<boolean>(false);
   const [replyingTo, setReplyingTo] = useState<{ id: string; senderName: string; content: string } | null>(null);
@@ -906,7 +891,6 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
   const [showEmojiPicker, setShowEmojiPicker] = useState<boolean>(false);
   const [showSearchInChat, setShowSearchInChat] = useState<boolean>(false);
   const [chatSearchText, setChatSearchText] = useState<string>('');
-  const [sharedFilesTab, setSharedFilesTab] = useState<'media' | 'files'>('media');
 
   // Member Public Profile (no password/gmail/phone) + Quiz Duel Competition state
   const [profileTargetMember, setProfileTargetMember] = useState<PublicMemberProfile | null>(null);
@@ -1564,8 +1548,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     setShowCommunitiesView(false);
     setActiveMode('group');
     setActiveGroupId('community-game-max10');
-    setSidebarTab('groups');
-    setCollapsedDiscordCats((prev) => ({ ...prev, text: false }));
+    setFilterTab('all');
     setDiscordChannel(preferredChannel || 'game_all');
     setWelcomeAnswers({});
     setMobileShowChat(false);
@@ -1623,8 +1606,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     setShowCommunitiesView(false);
     setActiveMode('group');
     setActiveGroupId('community-chat-max10');
-    setSidebarTab('groups');
-    setCollapsedDiscordCats((prev) => ({ ...prev, text: false }));
+    setFilterTab('all');
     setDiscordChannel(preferredChannel || 'tro_chuyen_chung');
     setWelcomeAnswers({});
     setMobileShowChat(true);
@@ -3165,10 +3147,11 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     }
 
     const isBotTrigger =
-      /^\/(ve|sodo|ai)(\s|$)/i.test(text) ||
+      /^\/(ve|sodo|video|ai)(\s|$)/i.test(text) ||
       /^@ai(\s|$|[.,!?])/i.test(lower) ||
       lower.startsWith('vẽ ') ||
       lower.startsWith('ve ') ||
+      ['tạo video', 'làm video', 'hoạt hình', 'tạo clip', 'làm clip'].some((kw) => lower.includes(kw)) ||
       lower.includes('sơ đồ tư duy') ||
       lower.includes('so do tu duy');
 
@@ -3444,7 +3427,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
       setActiveGroupId(communityPayload.id);
       setActiveMode('group');
-      setSidebarTab('groups');
+      setFilterTab('groups');
       setShowCommunitiesView(false);
       setShowCreateGroupModal(false);
       setNewGroupName('');
@@ -3511,7 +3494,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
       setActiveGroupId(groupId);
       setActiveMode('group');
-      setSidebarTab('groups');
+      setFilterTab('groups');
       setShowCommunitiesView(false);
       setShowCreateGroupModal(false);
       setNewGroupName('');
@@ -3583,7 +3566,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
     setActiveGroupId(newGroup.id);
     setActiveMode('group');
-    setSidebarTab('groups');
+    setFilterTab('groups');
     setShowCommunitiesView(false);
     setShowCreateGroupModal(false);
     setNewGroupName('');
@@ -3683,7 +3666,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
       setShowCommunitiesView(false);
       setActiveGroupId(targetGroup.id);
       setActiveMode('group');
-      setSidebarTab('groups');
+      setFilterTab('all');
       setShowSearchGroupsModal(false);
       await syncGroupMessages(targetGroup.id);
       return;
@@ -3729,7 +3712,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
       setShowCommunitiesView(false);
       setActiveGroupId(targetGroup.id);
       setActiveMode('group');
-      setSidebarTab('groups');
+      setFilterTab('all');
     }
     setShowSearchGroupsModal(false);
     await syncGroupMessages(targetGroup.id);
@@ -3916,7 +3899,9 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     }
 
     // Add groups (including class groups with unlimited members)
-    groups.forEach((g) => {
+    groups
+      .filter((g) => !LEGACY_SEPARATE_GAME_IDS.has(g.id))
+      .forEach((g) => {
       const msgs = groupMessages[g.id] || [];
       const lastMsg = msgs[msgs.length - 1];
       let snippet = g.description || 'Nhóm học tập';
@@ -3932,7 +3917,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         icon: g.avatarIcon || '📚',
         lastMessage: snippet,
         lastTimestamp: time,
-        unreadCount: 0,
+        unreadCount: getUnreadCountInServer(g.id),
         data: g,
       });
     });
@@ -4717,1033 +4702,25 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         </div>
       )}
 
-      {/* DISCORD 4-COLUMN WORKSPACE: 1. Server Rail | 2. Channels / DM Sidebar | 3. Chat Area | 4. Member List */}
+      {/* ZALO WEB / MESSENGER MINIMALIST 2-COLUMN WORKSPACE: 1. Conversation List | 2. Main Chat Area */}
       <div className="flex flex-1 min-h-0 w-full overflow-hidden relative">
-        {/* 1. DISCORD SERVER / GUILD RAIL */}
-        <div
+        {/* 1. LEFT CONVERSATION LIST SIDEBAR */}
+        <aside
           className={`${
             mobileShowChat || showCommunitiesView ? 'hidden md:flex' : 'flex'
-          } w-[68px] flex-col items-center py-3 gap-2 shrink-0 select-none overflow-y-auto scrollbar-none border-r ${
+          } w-full md:w-[320px] lg:w-[340px] flex-col shrink-0 border-r select-none ${
             isDark
-              ? 'bg-[#1e1f22] border-[#111214]'
-              : 'bg-[#e3e5e8] border-slate-300/70'
+              ? 'bg-slate-950/90 border-white/[0.08] text-slate-200'
+              : 'bg-white border-slate-200/90 text-slate-800'
           }`}
         >
-          {/* Home / Direct Messages Blurple Button */}
-          <div className="relative flex items-center justify-center w-full group">
-            <span
-              className={`absolute left-0 rounded-r-full transition-all duration-200 ${
-                activeMode === 'direct' && !showCommunitiesView
-                  ? 'h-10 w-1 bg-slate-900 dark:bg-white'
-                  : 'h-0 group-hover:h-5 w-1 bg-slate-900 dark:bg-white'
-              }`}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setShowCommunitiesView(false);
-                setActiveMode('direct');
-                setActiveNav('messages');
-                if (!activeFriendId) setActiveFriendId('all_broadcast');
-              }}
-              className={`w-12 h-12 flex items-center justify-center transition-all duration-200 cursor-pointer ${
-                activeMode === 'direct' && !showCommunitiesView
-                  ? 'rounded-[16px] bg-[#5865f2] text-white shadow-sm'
-                  : isDark
-                  ? 'rounded-[24px] hover:rounded-[16px] bg-[#313338] text-[#dbdee1] hover:bg-[#5865f2] hover:text-white'
-                  : 'rounded-[24px] hover:rounded-[16px] bg-white text-slate-700 hover:bg-[#5865f2] hover:text-white shadow-2xs'
-              }`}
-              title="Tin nhắn trực tiếp (DM) & Bạn bè"
-            >
-              <MessageCircle className="w-6 h-6" />
-            </button>
-          </div>
-
-          <div className={`w-8 h-[2px] rounded-full shrink-0 my-0.5 ${isDark ? 'bg-[#35363c]' : 'bg-slate-300'}`} />
-
-          {/* Server Icons for Communities & Study Groups */}
-          <div className="flex flex-col items-center gap-2 w-full">
-            {groups
-              .filter((g) => !LEGACY_SEPARATE_GAME_IDS.has(g.id))
-              .map((g) => {
-              const isSelectedServer = activeMode === 'group' && activeGroupId === g.id && !showCommunitiesView;
-              const unreadCount = getUnreadCountInServer(g.id);
-              const hasUnreadInServer = unreadCount > 0;
-              return (
-                <div key={g.id} className="relative flex items-center justify-center w-full group">
-                  <span
-                    className={`absolute left-0 rounded-r-full transition-all duration-200 ${
-                      isSelectedServer
-                        ? 'h-10 w-1 bg-slate-900 dark:bg-white'
-                        : hasUnreadInServer
-                        ? 'h-2 w-1 bg-slate-900 dark:bg-white group-hover:h-5'
-                        : 'h-0 group-hover:h-5 w-1 bg-slate-900 dark:bg-white'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (g.id === 'community-game-max10') {
-                        handleOpenUnifiedGameCommunity();
-                        return;
-                      }
-                      setShowCommunitiesView(false);
-                      setActiveMode('group');
-                      setActiveGroupId(g.id);
-                      setDiscordChannel(getDefaultChannelForGroup(g.id));
-                      setWelcomeAnswers({});
-                      setMobileShowChat(true);
-                      markGroupServerAsRead(g.id);
-                    }}
-                    className={`relative w-12 h-12 flex items-center justify-center text-lg font-bold transition-all duration-200 cursor-pointer ${
-                      isSelectedServer
-                        ? 'rounded-[16px] bg-[#5865f2] text-white shadow-sm'
-                        : isDark
-                        ? 'rounded-[24px] hover:rounded-[16px] bg-[#313338] text-[#dbdee1] hover:bg-[#5865f2] hover:text-white'
-                        : 'rounded-[24px] hover:rounded-[16px] bg-white text-slate-800 hover:bg-[#5865f2] hover:text-white shadow-2xs'
-                    }`}
-                    title={`${g.name}${
-                      g.channelAdminId ? ` · Admin: @${g.channelAdminId}` : ''
-                    }${
-                      g.isCommunity
-                        ? g.communityCategory === 'game'
-                          ? ' · Cộng đồng Trò chơi (Tất cả trò chơi trong Kênh văn bản)'
-                          : g.communityCategory === 'chat'
-                          ? ' · Cộng đồng Trò chuyện tự do'
-                          : ' · Cộng đồng Học tập'
-                        : ' · Nhóm'
-                    }`}
-                  >
-                    <span>
-                      {g.id === 'community-chat-max10' ? (
-                        <span className="text-sm font-black tracking-tight">M10</span>
-                      ) : (
-                        g.avatarIcon ||
-                        (g.communityCategory === 'game'
-                          ? '🎮'
-                          : g.communityCategory === 'chat'
-                          ? '💬'
-                          : '📚')
-                      )}
-                    </span>
-                    {hasUnreadInServer && !isSelectedServer && (
-                      <span
-                        className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#da373c] border-2 border-[#e3e5e8] dark:border-[#1e1f22] flex items-center justify-center text-[10px] font-black text-white tabular-nums"
-                        title={`${unreadCount} tin nhắn mới`}
-                      >
-                        {unreadCount > 99 ? '99+' : unreadCount}
-                      </span>
-                    )}
-                    {g.isPinnedTrending && (
-                      <span
-                        className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#23a559] border-2 border-[#e3e5e8] dark:border-[#1e1f22] flex items-center justify-center text-[8px] text-white font-black"
-                        title="Thịnh hành"
-                      >
-                        ★
-                      </span>
-                    )}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className={`w-8 h-[2px] rounded-full shrink-0 my-0.5 ${isDark ? 'bg-[#35363c]' : 'bg-slate-300'}`} />
-
-          {/* Discord Community Quick Access (Cộng đồng Prompt · Hỗ trợ Bot · Trò chơi · Học tập) */}
-          <div className="relative flex items-center justify-center w-full group">
-            <button
-              type="button"
-              onClick={() => handleOpenMax10Community('chia_se_prompt')}
-              className={`w-12 h-12 flex items-center justify-center transition-all duration-200 cursor-pointer ${
-                activeMode === 'group' && activeGroupId === 'community-chat-max10' && discordChannel === 'chia_se_prompt'
-                  ? 'rounded-[16px] bg-[#23a559] text-white shadow-sm'
-                  : isDark
-                  ? 'rounded-[24px] hover:rounded-[16px] bg-[#313338] text-[#dbdee1] hover:bg-[#23a559] hover:text-white'
-                  : 'rounded-[24px] hover:rounded-[16px] bg-white text-slate-700 hover:bg-[#23a559] hover:text-white shadow-2xs'
-              }`}
-              title="Cộng đồng Prompt · #chia-sẻ-prompt"
-            >
-              <Wand2 className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="relative flex items-center justify-center w-full group">
-            <button
-              type="button"
-              onClick={() => handleOpenMax10Community('hoi_dap_max10_bot')}
-              className={`w-12 h-12 flex items-center justify-center transition-all duration-200 cursor-pointer ${
-                activeMode === 'group' && activeGroupId === 'community-chat-max10' && discordChannel === 'hoi_dap_max10_bot'
-                  ? 'rounded-[16px] bg-[#5865f2] text-white shadow-sm'
-                  : isDark
-                  ? 'rounded-[24px] hover:rounded-[16px] bg-[#313338] text-[#dbdee1] hover:bg-[#5865f2] hover:text-white'
-                  : 'rounded-[24px] hover:rounded-[16px] bg-white text-slate-700 hover:bg-[#5865f2] hover:text-white shadow-2xs'
-              }`}
-              title="Hỗ trợ Kỹ thuật & Hỏi đáp @Max10 Bot"
-            >
-              <Code2 className="w-5 h-5" />
-            </button>
-          </div>
-
-          {[
-            {
-              cat: 'game' as const,
-              emoji: '🎮',
-              title: 'Cộng đồng Trò chơi (Tất cả trò chơi trong Kênh văn bản)',
-              activeBg: 'bg-[#23a559]',
-            },
-            {
-              cat: 'study' as const,
-              emoji: '📚',
-              title: 'Cộng đồng Học tập',
-              activeBg: 'bg-indigo-500',
-            },
-          ].map((item) => {
-            const isCatSelected =
-              item.cat === 'game'
-                ? (!showCommunitiesView && activeMode === 'group' && activeGroupId === 'community-game-max10') ||
-                  (showCommunitiesView && communityCategoryFilter === 'game')
-                : showCommunitiesView && communityCategoryFilter === item.cat;
-            return (
-              <div key={item.cat} className="relative flex items-center justify-center w-full group">
-                <span
-                  className={`absolute left-0 rounded-r-full transition-all duration-200 ${
-                    isCatSelected
-                      ? 'h-10 w-1 bg-slate-900 dark:bg-white'
-                      : 'h-0 group-hover:h-5 w-1 bg-slate-900 dark:bg-white'
-                  }`}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (item.cat === 'game') {
-                      handleOpenUnifiedGameCommunity();
-                      return;
-                    }
-                    setCommunityCategoryFilter(item.cat);
-                    setShowCommunitiesView(true);
-                    setMobileShowChat(true);
-                  }}
-                  className={`w-12 h-12 flex items-center justify-center text-lg transition-all duration-200 cursor-pointer ${
-                    isCatSelected
-                      ? `rounded-[16px] ${item.activeBg} text-white shadow-sm`
-                      : isDark
-                      ? 'rounded-[24px] hover:rounded-[16px] bg-[#313338] text-[#dbdee1] hover:bg-[#5865f2] hover:text-white'
-                      : 'rounded-[24px] hover:rounded-[16px] bg-white text-slate-700 hover:bg-[#5865f2] hover:text-white shadow-2xs'
-                  }`}
-                  title={item.title}
-                >
-                  <span>{item.emoji}</span>
-                </button>
-              </div>
-            );
-          })}
-
-          {/* Discord Server Rail: Đấu trường Tri thức (Arena & Leaderboard) */}
-          <div className="relative flex items-center justify-center w-full group">
-            <button
-              type="button"
-              onClick={() => {
-                setShowCommunitiesView(false);
-                setDuelModalState({
-                  isOpen: true,
-                  contextType: activeGroup ? (activeGroup.isCommunity ? 'community' : 'group') : 'community',
-                  contextId: activeGroup?.id || 'global-arena',
-                  contextName: activeGroup?.name || 'Đấu trường Tri thức Max10',
-                });
-              }}
-              className={`w-12 h-12 rounded-[24px] hover:rounded-[16px] flex items-center justify-center transition-all duration-200 cursor-pointer ${
-                isDark
-                  ? 'bg-[#313338] text-amber-400 hover:bg-amber-500 hover:text-slate-950'
-                  : 'bg-white text-amber-600 hover:bg-amber-500 hover:text-white shadow-2xs'
-              }`}
-              title="Đấu trường Tri thức 1v1 & Bảng xếp hạng"
-            >
-              <Swords className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Discord Green '+' Add Server / Group Button */}
-          <div className="relative flex items-center justify-center w-full group">
-            <button
-              type="button"
-              onClick={() => setShowCreateGroupModal(true)}
-              className={`w-12 h-12 rounded-[24px] hover:rounded-[16px] flex items-center justify-center transition-all duration-200 cursor-pointer ${
-                isDark
-                  ? 'bg-[#313338] text-[#23a559] hover:bg-[#23a559] hover:text-white'
-                  : 'bg-white text-[#23a559] hover:bg-[#23a559] hover:text-white shadow-2xs'
-              }`}
-              title="Tạo Server / Nhóm học tập mới"
-            >
-              <Plus className="w-6 h-6" />
-            </button>
-          </div>
-        </div>
-
-        {/* 2. DISCORD CHANNEL & DM SIDEBAR */}
-        <div
-          className={`${
-            mobileShowChat || showCommunitiesView ? 'hidden md:flex' : 'flex'
-          } flex-1 md:flex-none md:w-[244px] flex-col shrink-0 border-r select-none ${
-            isDark
-              ? 'bg-[#2b2d31] border-[#1f2023] text-[#949ba4]'
-              : 'bg-[#f2f3f5] border-slate-200 text-[#4e5058]'
-          }`}
-        >
-          {/* Sidebar Header */}
-          {activeMode === 'group' && activeGroup ? (
-            <div
-              className={`h-12 px-3.5 border-b flex items-center justify-between gap-2 shrink-0 transition-colors ${
-                isDark
-                  ? 'border-[#1f2023] hover:bg-[#35373c] text-white'
-                  : 'border-slate-200/90 hover:bg-slate-200/60 text-slate-900'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => setShowRulesModal(true)}
-                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
-                title="Xem nội quy & thông tin server"
-              >
-                <span className="text-base shrink-0">{activeGroup.avatarIcon || '📚'}</span>
-                <span className="font-bold text-sm truncate">{activeGroup.name}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAddMemberModal(true)}
-                className={`p-1.5 rounded-[4px] transition-colors cursor-pointer shrink-0 ${
-                  isDark ? 'hover:bg-[#404249] text-[#b5bac1] hover:text-white' : 'hover:bg-slate-300/70 text-slate-600'
-                }`}
-                title="Mời bạn bè vào server"
-              >
-                <UserPlus className="w-4 h-4" />
-              </button>
-            </div>
-          ) : (
-            <div
-              className={`h-12 px-2.5 border-b flex items-center gap-1.5 shrink-0 ${
-                isDark ? 'border-[#1f2023]' : 'border-slate-200/90'
-              }`}
-            >
-              <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#949ba4] pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm hoặc bắt đầu cuộc trò chuyện"
-                  className={`w-full pl-8 pr-6 py-1.5 rounded-[4px] text-xs outline-none transition-colors ${
-                    isDark
-                      ? 'bg-[#1e1f22] text-[#dbdee1] placeholder-[#949ba4]'
-                      : 'bg-[#e3e5e8] text-slate-900 placeholder-slate-500'
-                  }`}
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#949ba4] hover:text-white cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Scrollable Channels / DMs List */}
-          <div className="flex-1 overflow-y-auto px-2 py-2.5 space-y-3">
-            {activeMode === 'group' && activeGroup ? (
-              <>
-                {activeGroup.id === 'community-chat-max10' ? (
-                  <>
-                    {/* Nhóm kênh Thông tin chung */}
-                    <div>
-                      <div className="px-2 text-[11px] font-bold uppercase tracking-wider mb-1 text-[#949ba4]">
-                        Thông tin chung
-                      </div>
-                      <div className="space-y-0.5">
-                        {CORE_COMMUNITY_CONFIGS['community-chat-max10'].subChannels
-                          .filter((sc) => sc.category === 'Thông tin chung')
-                          .map((ch) => {
-                            const isActiveCh = discordChannel === ch.id;
-                            return (
-                              <button
-                                key={ch.id}
-                                type="button"
-                                onClick={() => handleSelectGameChannel(ch.id)}
-                                className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[5px] text-sm font-medium transition-colors cursor-pointer ${
-                                  isActiveCh
-                                    ? isDark
-                                      ? 'bg-[#404249] text-white font-semibold'
-                                      : 'bg-[#d4d7dc] text-slate-900 font-semibold'
-                                    : isDark
-                                    ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                                    : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                                }`}
-                                title={ch.desc}
-                              >
-                                {ch.iconType === 'bullhorn' ? (
-                                  <Megaphone className="w-4 h-4 shrink-0 text-[#80848e]" />
-                                ) : (
-                                  <BookOpen className="w-4 h-4 shrink-0 text-[#80848e]" />
-                                )}
-                                <span className="truncate">{ch.label}</span>
-                              </button>
-                            );
-                          })}
-                      </div>
-                    </div>
-
-                    {/* Nhóm kênh Thảo luận & AI */}
-                    <div>
-                      <div className="px-2 text-[11px] font-bold uppercase tracking-wider mb-1 text-[#949ba4]">
-                        Thảo luận &amp; AI
-                      </div>
-                      <div className="space-y-0.5">
-                        {CORE_COMMUNITY_CONFIGS['community-chat-max10'].subChannels
-                          .filter((sc) => sc.category === 'Thảo luận & AI')
-                          .map((ch) => {
-                            const isActiveCh = discordChannel === ch.id;
-                            return (
-                              <button
-                                key={ch.id}
-                                type="button"
-                                onClick={() => handleSelectGameChannel(ch.id)}
-                                className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[5px] text-sm font-medium transition-colors cursor-pointer ${
-                                  isActiveCh
-                                    ? isDark
-                                      ? 'bg-[#404249] text-white font-semibold'
-                                      : 'bg-[#d4d7dc] text-slate-900 font-semibold'
-                                    : isDark
-                                    ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                                    : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                                }`}
-                                title={ch.desc}
-                              >
-                                {ch.iconType === 'bot' ? (
-                                  <Bot className="w-4 h-4 shrink-0 text-[#5865f2]" />
-                                ) : (
-                                  <Hash className="w-4 h-4 shrink-0 text-[#80848e]" />
-                                )}
-                                <span className="truncate">{ch.label}</span>
-                              </button>
-                            );
-                          })}
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                /* TEXT CHANNELS CATEGORY */
-                <div>
-                  <div className="flex items-center justify-between px-1 mb-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCollapsedDiscordCats((prev) => ({ ...prev, text: !prev.text }))
-                      }
-                      className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider hover:text-slate-900 dark:hover:text-[#dbdee1] cursor-pointer"
-                    >
-                      {collapsedDiscordCats.text ? (
-                        <ChevronRight className="w-3 h-3" />
-                      ) : (
-                        <ChevronDown className="w-3 h-3" />
-                      )}
-                      <span>Kênh văn bản</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowCreateGroupModal(true)}
-                      className="hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                      title="Tạo nhóm / kênh mới"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {!collapsedDiscordCats.text && (
-                    <div className="space-y-1">
-                      {activeGroup.id === 'community-game-max10' && (
-                        <div className="px-1 pb-1">
-                          <div className="relative">
-                            <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-[#949ba4] pointer-events-none" />
-                            <input
-                              type="text"
-                              value={gameChannelSearch}
-                              onChange={(e) => setGameChannelSearch(e.target.value)}
-                              placeholder="Tìm trò chơi..."
-                              className={`w-full pl-6 pr-6 py-1 rounded-[4px] text-[11px] outline-none transition-colors ${
-                                isDark
-                                  ? 'bg-[#1e1f22] text-[#dbdee1] placeholder-[#949ba4]'
-                                  : 'bg-[#e3e5e8] text-slate-900 placeholder-slate-500'
-                              }`}
-                            />
-                            {gameChannelSearch && (
-                              <button
-                                type="button"
-                                onClick={() => setGameChannelSearch('')}
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#949ba4] hover:text-white cursor-pointer"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="space-y-0.5">
-                      {(CORE_COMMUNITY_CONFIGS[activeGroup.id]
-                        ? [
-                            ...CORE_COMMUNITY_CONFIGS[activeGroup.id].subChannels.map((sc) => ({
-                              id: sc.id,
-                              label: sc.label,
-                              title: sc.desc,
-                              isSubChannel: true,
-                              externalGameGroup: null as ChatGroup | null,
-                            })),
-                            ...(activeGroup.id === 'community-game-max10'
-                              ? approvedGameCommunities
-                                  .filter((cg) => cg.id !== 'community-game-max10')
-                                  .map((cg) => ({
-                                    id: `custom_game_${cg.id}`,
-                                    label: `${cg.avatarIcon || '🎮'} ${cg.gameTitle || cg.name}`,
-                                    title: cg.description,
-                                    isSubChannel: true,
-                                    externalGameGroup: cg,
-                                  }))
-                              : []),
-                            {
-                              id: 'duel',
-                              label: activeGroup.id === 'community-game-max10' ? '⚔️ Đấu trường Tri thức 1v1' : 'thi-đấu-kiến-thức',
-                              title: 'Mở kèo Thi đấu kiến thức cùng thành viên',
-                              isSubChannel: false,
-                              externalGameGroup: null as ChatGroup | null,
-                            },
-                            {
-                              id: 'admin_news',
-                              label: 'thông-báo-admin',
-                              title: 'Thông báo hệ thống & Nhắn hỏi Admin',
-                              isSubChannel: false,
-                              externalGameGroup: null as ChatGroup | null,
-                            },
-                            {
-                              id: 'ai_tutor',
-                              label: 'hỏi-bài-ai',
-                              title: 'Hỏi bài trực tiếp cùng Gia sư @Max10 AI',
-                              isSubChannel: false,
-                              externalGameGroup: null as ChatGroup | null,
-                            },
-                          ]
-                        : [
-                            {
-                              id: 'admin_news',
-                              label: 'thông-báo-admin',
-                              title: 'Thông báo hệ thống & Nhắn hỏi Admin',
-                              isSubChannel: false,
-                              externalGameGroup: null as ChatGroup | null,
-                            },
-                            {
-                              id: 'general',
-                              label: 'thảo-luận-chung',
-                              title: 'Kênh thảo luận chung của cộng đồng / nhóm',
-                              isSubChannel: false,
-                              externalGameGroup: null as ChatGroup | null,
-                            },
-                            {
-                              id: 'ai_tutor',
-                              label: 'hỏi-bài-ai',
-                              title: 'Hỏi bài trực tiếp cùng Gia sư @Max10 AI',
-                              isSubChannel: false,
-                              externalGameGroup: null as ChatGroup | null,
-                            },
-                            {
-                              id: 'duel',
-                              label: 'thi-đấu-kiến-thức',
-                              title: 'Mở kèo Thi đấu kiến thức cùng thành viên',
-                              isSubChannel: false,
-                              externalGameGroup: null as ChatGroup | null,
-                            },
-                          ]
-                      )
-                        .filter((ch) => {
-                          if (activeGroup.id !== 'community-game-max10' || !gameChannelSearch.trim()) return true;
-                          const q = gameChannelSearch.trim().toLowerCase();
-                          return ch.label.toLowerCase().includes(q) || ch.title.toLowerCase().includes(q);
-                        })
-                        .map((ch) => {
-                        const isActiveCh = discordChannel === ch.id;
-                        return (
-                          <button
-                            key={ch.id}
-                            type="button"
-                            onClick={() => {
-                              if (ch.externalGameGroup) {
-                                handleJoinGroup(ch.externalGameGroup);
-                                return;
-                              }
-                              handleSelectGameChannel(ch.id);
-                            }}
-                            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[5px] text-sm font-medium transition-colors cursor-pointer ${
-                              isActiveCh
-                                ? isDark
-                                  ? 'bg-[#404249] text-white font-semibold'
-                                  : 'bg-[#d4d7dc] text-slate-900 font-semibold'
-                                : isDark
-                                ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                                : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                            }`}
-                            title={ch.title}
-                          >
-                            <Hash className="w-4 h-4 shrink-0 text-[#80848e]" />
-                            <span className="truncate">{ch.label}</span>
-                          </button>
-                        );
-                      })}
-
-                      <button
-                        type="button"
-                        onClick={() => setShowRulesModal(true)}
-                        className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[5px] text-sm font-medium transition-colors cursor-pointer ${
-                          isDark
-                            ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                            : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                        }`}
-                      >
-                        <ShieldCheck className="w-4 h-4 shrink-0 text-[#80848e]" />
-                        <span className="truncate">noi-quy-nhom</span>
-                      </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                )}
-
-                {/* VOICE & VIDEO CHANNELS CATEGORY */}
-                <div>
-                  <div className="flex items-center justify-between px-1 mb-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCollapsedDiscordCats((prev) => ({ ...prev, voice: !prev.voice }))
-                      }
-                      className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider hover:text-slate-900 dark:hover:text-[#dbdee1] cursor-pointer"
-                    >
-                      {collapsedDiscordCats.voice ? (
-                        <ChevronRight className="w-3 h-3" />
-                      ) : (
-                        <ChevronDown className="w-3 h-3" />
-                      )}
-                      <span>Kênh thoại &amp; Học nhóm</span>
-                    </button>
-                  </div>
-
-                  {!collapsedDiscordCats.voice && (
-                    <div className="space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCallModal({
-                            active: true,
-                            type: 'voice',
-                            roomType: 'group',
-                            targetId: activeGroup.id,
-                            targetName: `${activeGroup.name} · Phòng Học Nhóm 1`,
-                            targetBadge: activeConversationBadge,
-                            roomCallKey: `voice-${activeGroup.id}-study1`,
-                            participants: activeGroup.members.map((m) => ({
-                              id: m.id,
-                              name: m.name,
-                              role: m.role === 'admin' ? 'Trưởng nhóm' : 'Thành viên',
-                              avatar: m.avatar,
-                            })),
-                          })
-                        }
-                        className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[5px] text-sm font-medium transition-colors cursor-pointer ${
-                          isDark
-                            ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                            : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                        }`}
-                      >
-                        <Volume2 className="w-4 h-4 shrink-0 text-[#23a559]" />
-                        <span className="truncate">Phòng Học Nhóm 1</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCallModal({
-                            active: true,
-                            type: 'video',
-                            roomType: 'group',
-                            targetId: activeGroup.id,
-                            targetName: `${activeGroup.name} · Kênh Thoại & Cam`,
-                            targetBadge: activeConversationBadge,
-                            roomCallKey: `voice-${activeGroup.id}-cam`,
-                            participants: activeGroup.members.map((m) => ({
-                              id: m.id,
-                              name: m.name,
-                              role: m.role === 'admin' ? 'Trưởng nhóm' : 'Thành viên',
-                              avatar: m.avatar,
-                            })),
-                          })
-                        }
-                        className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[5px] text-sm font-medium transition-colors cursor-pointer ${
-                          isDark
-                            ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                            : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                        }`}
-                      >
-                        <Video className="w-4 h-4 shrink-0 text-[#5865f2]" />
-                        <span className="truncate">Kênh Thoại &amp; Cam</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Quick Back to DMs + Other Servers shortcut */}
-                <div className="pt-2 border-t border-black/10 dark:border-[#35363c] space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveMode('direct');
-                      setShowCommunitiesView(false);
-                      if (!activeFriendId) setActiveFriendId('all_broadcast');
-                    }}
-                    className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[5px] text-xs font-semibold transition-colors cursor-pointer ${
-                      isDark
-                        ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-white'
-                        : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                    }`}
-                  >
-                    <MessageCircle className="w-3.5 h-3.5 text-[#5865f2]" />
-                    <span className="truncate">Chuyển sang Tin nhắn 1-1</span>
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                {/* Discord DM Home Top Nav Items */}
-                <div className="space-y-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenFriendsModal('find_friends')}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-sm font-semibold transition-colors cursor-pointer ${
-                      isDark
-                        ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                        : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Users className="w-4 h-4 shrink-0" />
-                      <span>Bạn bè</span>
-                    </span>
-                    {friendRequests.incoming.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#da373c] text-white text-[10px] font-black leading-none">
-                        {friendRequests.incoming.length}
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleOpenMax10Community()}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-sm font-semibold transition-colors cursor-pointer ${
-                      isDark
-                        ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                        : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <span className="w-5 h-5 rounded-[6px] bg-[#5865f2] text-white text-[9px] font-black flex items-center justify-center shrink-0">
-                        M10
-                      </span>
-                      <span className="truncate">Max10 AI Community</span>
-                    </span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#5865f2]/15 text-[#5865f2] dark:text-[#949cf7]">
-                      AI
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleOpenUnifiedGameCommunity()}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-sm font-semibold transition-colors cursor-pointer ${
-                      isDark
-                        ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                        : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <Gamepad2 className="w-4 h-4 shrink-0 text-[#23a559]" />
-                      <span className="truncate">Cộng đồng Trò chơi</span>
-                    </span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#23a559]/15 text-[#23a559]">
-                      {CORE_COMMUNITY_CONFIGS['community-game-max10'].subChannels.length - 1}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowCommunitiesView(false);
-                      setActiveMode('direct');
-                      setActiveFriendId('all_broadcast');
-                      setMobileShowChat(true);
-                    }}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[5px] text-sm font-semibold transition-colors cursor-pointer ${
-                      activeMode === 'direct' && activeFriendId === 'all_broadcast' && !showCommunitiesView
-                        ? isDark
-                          ? 'bg-[#404249] text-white'
-                          : 'bg-[#d4d7dc] text-slate-900'
-                        : isDark
-                        ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                        : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                    }`}
-                  >
-                    <Bell className="w-4 h-4 shrink-0 text-amber-500" />
-                    <span className="truncate">Thông báo &amp; Admin</span>
-                  </button>
-                </div>
-
-                {/* Role Category Color Filter Strip (Giáo viên / Học sinh / Bạn bè / Quản trị viên) */}
-                <div className="px-1 pt-1">
-                  <div className="flex items-center gap-1 overflow-x-auto scrollbar-none pb-1">
-                    {[
-                      { id: 'teacher' as const, label: 'GV', dot: 'bg-emerald-500', activeCls: 'bg-emerald-500/20 text-emerald-500 border-emerald-500/40' },
-                      { id: 'student' as const, label: 'HS', dot: 'bg-amber-500', activeCls: 'bg-amber-500/20 text-amber-500 border-amber-500/40' },
-                      { id: 'friend' as const, label: 'Bạn', dot: 'bg-purple-500', activeCls: 'bg-purple-500/20 text-purple-400 border-purple-500/40' },
-                      { id: 'admin' as const, label: 'QTV', dot: 'bg-blue-500', activeCls: 'bg-blue-500/20 text-blue-400 border-blue-500/40' },
-                    ].map((cat) => {
-                      const isCatActive = categoryFilter === cat.id;
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => setCategoryFilter(isCatActive ? 'all' : cat.id)}
-                          className={`px-2 py-0.5 rounded-[4px] border text-[10px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
-                            isCatActive
-                              ? cat.activeCls
-                              : isDark
-                              ? 'bg-[#1e1f22]/70 border-transparent text-[#949ba4] hover:text-[#dbdee1]'
-                              : 'bg-white/80 border-slate-200 text-slate-600 hover:text-slate-900'
-                          }`}
-                          title={`Lọc theo ${cat.label}`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-[2px] ${cat.dot}`} />
-                          <span>{cat.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* REAL ADMIN COMPOSER CARD */}
-                {isRealAdmin && (
-                  <div className="p-2 rounded-[6px] border border-amber-500/30 bg-amber-500/10 space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] font-black text-amber-500 uppercase tracking-wider">
-                      <span>👑 Admin: {ADMIN_NAME}</span>
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={adminQuickBroadcastText}
-                      onChange={(e) => setAdminQuickBroadcastText(e.target.value)}
-                      placeholder="Soạn thông báo gửi toàn hệ thống..."
-                      className={`w-full px-2 py-1 rounded-[4px] border text-[11px] outline-none resize-none ${
-                        isDark
-                          ? 'bg-[#1e1f22] border-amber-500/30 text-white placeholder-zinc-500'
-                          : 'bg-white border-amber-300 text-slate-900 placeholder-slate-400'
-                      }`}
-                    />
-                    <div className="grid grid-cols-2 gap-1">
-                      <button
-                        type="button"
-                        disabled={!adminQuickBroadcastText.trim() || isSendingBroadcast}
-                        onClick={() => handleAdminQuickBroadcast(false)}
-                        className="py-1 px-1.5 rounded-[4px] bg-[#5865f2] hover:bg-[#4752c4] disabled:opacity-40 text-white font-bold text-[10px] cursor-pointer"
-                      >
-                        📢 Gửi Tin
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!adminQuickBroadcastText.trim() || isSendingBroadcast}
-                        onClick={() => handleAdminQuickBroadcast(true)}
-                        className="py-1 px-1.5 rounded-[4px] bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-[10px] cursor-pointer"
-                      >
-                        🚀 Cập nhật App
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* DIRECT MESSAGES HEADER */}
-                <div>
-                  <div className="flex items-center justify-between px-1.5 mb-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCollapsedDiscordCats((prev) => ({ ...prev, dm: !prev.dm }))
-                      }
-                      className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider hover:text-slate-900 dark:hover:text-[#dbdee1] cursor-pointer"
-                    >
-                      {collapsedDiscordCats.dm ? (
-                        <ChevronRight className="w-3 h-3" />
-                      ) : (
-                        <ChevronDown className="w-3 h-3" />
-                      )}
-                      <span>Tin nhắn trực tiếp</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenFriendsModal('find_friends')}
-                      className="hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                      title="Thêm bạn nhắn tin trực tiếp"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {!collapsedDiscordCats.dm && (
-                    <div className="space-y-0.5">
-                      {unifiedConversations
-                        .filter((item) => item.type === 'direct')
-                        .map((item) => {
-                          const isSelected =
-                            activeMode === 'direct' && activeFriendId === item.id && !showCommunitiesView;
-                          return (
-                            <div
-                              key={`${item.type}-${item.id}`}
-                              onClick={() => handleSelectConversation(item)}
-                              className={`group flex items-center gap-2.5 px-2 py-1.5 rounded-[5px] cursor-pointer transition-colors ${
-                                isSelected
-                                  ? isDark
-                                    ? 'bg-[#404249] text-white'
-                                    : 'bg-[#d4d7dc] text-slate-900'
-                                  : isDark
-                                  ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                                  : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                              }`}
-                            >
-                              <div className="shrink-0">
-                                <UserAvatarWithStatus
-                                  name={item.name}
-                                  src={item.avatar}
-                                  presenceStatus={item.presenceStatus || 'online'}
-                                  size="sm"
-                                  onClick={
-                                    item.id !== 'all_broadcast'
-                                      ? (e) => {
-                                          e.stopPropagation();
-                                          handleOpenSafeMemberProfile(
-                                            {
-                                              id: item.id,
-                                              name: item.name,
-                                              avatar: item.avatar,
-                                              role: item.data?.role,
-                                              school: item.data?.school,
-                                              presenceStatus: item.presenceStatus,
-                                            },
-                                            'Bạn bè 1-1'
-                                          );
-                                        }
-                                      : undefined
-                                  }
-                                />
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="text-[13px] font-medium truncate leading-tight">
-                                  {item.name}
-                                </div>
-                                <div className="text-[11px] opacity-75 truncate leading-tight">
-                                  {item.lastMessage}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-
-                      {unifiedConversations.filter((item) => item.type === 'direct').length === 0 && (
-                        <div className="px-2 py-4 text-center space-y-2">
-                          <p className="text-[11px]">Chưa có bạn bè phù hợp</p>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenFriendsModal('find_friends')}
-                            className="w-full py-1.5 px-2 rounded-[4px] bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer"
-                          >
-                            + Tìm &amp; Kết bạn
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* GROUPS & COMMUNITIES SHORTCUT LIST IN SIDEBAR */}
-                {unifiedConversations.some((item) => item.type === 'group') && (
-                  <div>
-                    <div className="flex items-center justify-between px-1.5 mb-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCollapsedDiscordCats((prev) => ({ ...prev, servers: !prev.servers }))
-                        }
-                        className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider hover:text-slate-900 dark:hover:text-[#dbdee1] cursor-pointer"
-                      >
-                        {collapsedDiscordCats.servers ? (
-                          <ChevronRight className="w-3 h-3" />
-                        ) : (
-                          <ChevronDown className="w-3 h-3" />
-                        )}
-                        <span>Nhóm &amp; Cộng đồng</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowCreateGroupModal(true)}
-                        className="hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                        title="Tạo nhóm học tập mới"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {!collapsedDiscordCats.servers && (
-                      <div className="space-y-0.5">
-                        {unifiedConversations
-                          .filter((item) => item.type === 'group')
-                          .map((item) => (
-                            <div
-                              key={`${item.type}-${item.id}`}
-                              onClick={() => handleSelectConversation(item)}
-                              className={`flex items-center gap-2 px-2 py-1.5 rounded-[5px] cursor-pointer transition-colors ${
-                                isDark
-                                  ? 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'
-                                  : 'text-[#4e5058] hover:bg-[#e3e5e8] hover:text-slate-900'
-                              }`}
-                            >
-                              <span className="w-6 h-6 rounded-[6px] bg-[#5865f2]/15 text-sm flex items-center justify-center shrink-0">
-                                {item.icon || '📚'}
-                              </span>
-                              <div className="min-w-0 flex-1">
-                                <div className="text-[13px] font-medium truncate">{item.name}</div>
-                              </div>
-                            </div>
-                          ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* BOTTOM DISCORD USER STATUS & VOICE CONTROL DOCK */}
+          {/* Left Top Header: User Profile + Tìm bạn + Tạo nhóm */}
           <div
-            className={`h-[56px] px-2 flex items-center justify-between gap-1 shrink-0 border-t ${
-              isDark
-                ? 'bg-[#232428] border-[#1f2023] text-[#dbdee1]'
-                : 'bg-[#ebedef] border-slate-200/90 text-slate-900'
+            className={`px-3.5 pt-3.5 pb-2.5 flex items-center justify-between gap-2 shrink-0 border-b ${
+              isDark ? 'border-white/[0.06]' : 'border-slate-100'
             }`}
           >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="flex items-center gap-2.5 min-w-0">
               <UserAvatarWithStatus
                 name={activeUserName}
                 src={activeUserAvatar}
@@ -5752,114 +4729,390 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 size="sm"
                 isEditable={true}
                 onStatusChange={handleUpdatePresenceStatus}
+                onClick={() => {
+                  if (onOpenAvatarModal) onOpenAvatarModal();
+                  else setShowDecorationModal(true);
+                }}
               />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold truncate leading-tight">{activeUserName}</div>
-                <div className="text-[10px] text-[#949ba4] truncate leading-tight">
-                  {PRESENCE_STATUS_CONFIG[userPresence]?.shortLabel || 'Online'}
-                </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
+                  Tin nhắn &amp; Nhóm
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {activeUserName} · {PRESENCE_STATUS_CONFIG[userPresence]?.shortLabel || 'Trực tuyến'}
+                </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-0.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                onClick={() => setShowDecorationModal(true)}
-                className={`w-7 h-7 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
+                onClick={() => handleOpenFriendsModal('find_friends')}
+                className={`relative p-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                   isDark
-                    ? 'text-amber-300 hover:bg-[#35373c] hover:text-amber-200'
-                    : 'text-[#5865f2] hover:bg-slate-300/60'
+                    ? 'bg-white/[0.05] hover:bg-white/[0.1] text-slate-200'
+                    : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700'
                 }`}
-                title="Trang trí hồ sơ (Ảnh đại diện, Khung viền, Dải nền tên & Huy hiệu)"
+                title="Tìm bạn mới & Lời mời kết bạn"
               >
-                <Palette className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !discordMicMuted;
-                  setDiscordMicMuted(next);
-                  setToastMessage(next ? 'Đã tắt Micro' : 'Đã bật Micro');
-                  setTimeout(() => setToastMessage(''), 1800);
-                }}
-                className={`w-7 h-7 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
-                  discordMicMuted
-                    ? 'text-[#da373c] hover:bg-[#35373c]/40'
-                    : isDark
-                    ? 'text-[#b5bac1] hover:bg-[#35373c] hover:text-white'
-                    : 'text-slate-600 hover:bg-slate-300/60'
-                }`}
-                title={discordMicMuted ? 'Bật Micro' : 'Tắt Micro'}
-              >
-                {discordMicMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !discordDeafened;
-                  setDiscordDeafened(next);
-                  setToastMessage(next ? 'Đã tắt âm thanh nghe' : 'Đã bật âm thanh nghe');
-                  setTimeout(() => setToastMessage(''), 1800);
-                }}
-                className={`w-7 h-7 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer relative ${
-                  discordDeafened
-                    ? 'text-[#da373c] hover:bg-[#35373c]/40'
-                    : isDark
-                    ? 'text-[#b5bac1] hover:bg-[#35373c] hover:text-white'
-                    : 'text-slate-600 hover:bg-slate-300/60'
-                }`}
-                title={discordDeafened ? 'Bật tai nghe' : 'Tắt tai nghe'}
-              >
-                <Headphones className="w-4 h-4" />
-                {discordDeafened && (
-                  <span className="absolute w-4 h-[2px] bg-[#da373c] rotate-45 rounded-full" />
+                <UserPlus className="w-4 h-4 text-emerald-500" />
+                {friendRequests.incoming.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
+                    {friendRequests.incoming.length}
+                  </span>
                 )}
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  if (onOpenAvatarModal) {
-                    onOpenAvatarModal();
-                  } else {
-                    setShowDecorationModal(true);
-                  }
-                }}
-                className={`w-7 h-7 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
+                onClick={() => setShowCreateGroupModal(true)}
+                className={`p-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                   isDark
-                    ? 'text-[#b5bac1] hover:bg-[#35373c] hover:text-white'
-                    : 'text-slate-600 hover:bg-slate-300/60'
+                    ? 'bg-white/[0.05] hover:bg-white/[0.1] text-slate-200'
+                    : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700'
                 }`}
-                title="Đổi ảnh đại diện & Cài đặt hồ sơ"
+                title="Tạo nhóm học tập mới"
               >
-                <Settings className="w-4 h-4" />
+                <Users className="w-4 h-4 text-emerald-500" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowDecorationModal(true)}
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark
+                    ? 'bg-white/[0.05] hover:bg-white/[0.1] text-amber-300'
+                    : 'bg-slate-100 hover:bg-slate-200/80 text-amber-600'
+                }`}
+                title="Trang trí hồ sơ & Huy hiệu"
+              >
+                <Palette className="w-4 h-4" />
               </button>
 
               {onLogout && (
                 <button
                   type="button"
                   onClick={onLogout}
-                  className={`w-7 h-7 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
+                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
                     isDark
-                      ? 'text-[#b5bac1] hover:bg-[#da373c]/20 hover:text-[#da373c]'
-                      : 'text-slate-600 hover:bg-rose-100 hover:text-[#da373c]'
+                      ? 'bg-white/[0.05] hover:bg-rose-500/20 text-slate-400 hover:text-rose-400'
+                      : 'bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600'
                   }`}
-                  title="Đăng xuất / Đổi tài khoản"
+                  title="Đăng xuất"
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
               )}
             </div>
           </div>
-        </div>
 
-        {/* 3. DISCORD MAIN CHAT PANE */}
+          {/* Search Input + 3 Filter Tabs */}
+          <div className="px-3.5 pt-2.5 pb-2 space-y-2.5 shrink-0">
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm kiếm bạn bè, nhóm học tập..."
+                className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs outline-none transition-colors ${
+                  isDark
+                    ? 'bg-slate-900 border border-white/[0.08] text-slate-100 placeholder-slate-500 focus:border-emerald-500/60'
+                    : 'bg-slate-100 border border-transparent text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-500'
+                }`}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* 3 Clean Filter Tabs: Tất cả | Nhóm học tập | Bạn bè */}
+            <div
+              className={`grid grid-cols-3 gap-1 p-1 rounded-xl ${
+                isDark ? 'bg-slate-900/90 border border-white/[0.06]' : 'bg-slate-100'
+              }`}
+            >
+              {[
+                { id: 'all' as const, label: 'Tất cả' },
+                { id: 'groups' as const, label: 'Nhóm học tập' },
+                { id: 'friends' as const, label: 'Bạn bè' },
+              ].map((tab) => {
+                const isActive = filterTab === tab.id && categoryFilter === 'all';
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter('all');
+                      setFilterTab(tab.id);
+                    }}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer truncate ${
+                      isActive
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : isDark
+                        ? 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick Community & Role Pills Strip */}
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+              <button
+                type="button"
+                onClick={() => handleOpenMax10Community()}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
+                  !showCommunitiesView && activeMode === 'group' && activeGroupId === 'community-chat-max10'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : isDark
+                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Sparkles className="w-3 h-3 text-emerald-400" />
+                <span>Cộng đồng Max10</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOpenUnifiedGameCommunity()}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
+                  !showCommunitiesView && activeMode === 'group' && activeGroupId === 'community-game-max10'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : isDark
+                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Gamepad2 className="w-3 h-3 text-emerald-500" />
+                <span>Trò chơi</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCommunityCategoryFilter('all');
+                  setShowCommunitiesView(true);
+                  setMobileShowChat(true);
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
+                  showCommunitiesView
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : isDark
+                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Globe className="w-3 h-3 text-sky-500" />
+                <span>Khám phá</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCommunitiesView(false);
+                  setDuelModalState({
+                    isOpen: true,
+                    contextType: activeGroup ? (activeGroup.isCommunity ? 'community' : 'group') : 'community',
+                    contextId: activeGroup?.id || 'global-arena',
+                    contextName: activeGroup?.name || 'Đấu trường Tri thức Max10',
+                  });
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
+                  isDark
+                    ? 'bg-white/[0.04] border-white/[0.08] text-amber-300 hover:bg-white/[0.08]'
+                    : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                }`}
+              >
+                <Swords className="w-3 h-3" />
+                <span>Đấu trường</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Admin Quick Broadcast Card (Preserved for Real Admin) */}
+          {isRealAdmin && (
+            <div className="mx-3.5 mb-2 p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 space-y-1.5 shrink-0">
+              <div className="flex items-center justify-between text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+                <span>👑 Admin: {ADMIN_NAME}</span>
+              </div>
+              <textarea
+                rows={2}
+                value={adminQuickBroadcastText}
+                onChange={(e) => setAdminQuickBroadcastText(e.target.value)}
+                placeholder="Soạn thông báo gửi toàn hệ thống..."
+                className={`w-full px-2.5 py-1.5 rounded-lg border text-[11px] outline-none resize-none ${
+                  isDark
+                    ? 'bg-slate-900 border-amber-500/30 text-white placeholder-slate-500'
+                    : 'bg-white border-amber-300 text-slate-900 placeholder-slate-400'
+                }`}
+              />
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={!adminQuickBroadcastText.trim() || isSendingBroadcast}
+                  onClick={() => handleAdminQuickBroadcast(false)}
+                  className="py-1 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[10px] cursor-pointer"
+                >
+                  📢 Gửi Tin
+                </button>
+                <button
+                  type="button"
+                  disabled={!adminQuickBroadcastText.trim() || isSendingBroadcast}
+                  onClick={() => handleAdminQuickBroadcast(true)}
+                  className="py-1 px-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-[10px] cursor-pointer"
+                >
+                  🚀 Cập nhật App
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Scrollable Unified Conversation List (Zalo / Messenger clean rows) */}
+          <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1">
+            {unifiedConversations.length === 0 ? (
+              <div className="px-4 py-10 text-center space-y-3">
+                <div className="w-12 h-12 mx-auto rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                  <MessageCircle className="w-6 h-6" />
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Không tìm thấy cuộc trò chuyện nào phù hợp.
+                </p>
+                <div className="flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenFriendsModal('find_friends')}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                  >
+                    + Tìm bạn mới
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateGroupModal(true)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                      isDark ? 'border-white/10 text-slate-200 hover:bg-white/5' : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    + Tạo nhóm
+                  </button>
+                </div>
+              </div>
+            ) : (
+              unifiedConversations.map((item) => {
+                const isSelected =
+                  !showCommunitiesView &&
+                  ((item.type === 'direct' && activeMode === 'direct' && activeFriendId === item.id) ||
+                    (item.type === 'group' && activeMode === 'group' && activeGroupId === item.id));
+                const unreadCount = item.type === 'group' ? item.unreadCount : 0;
+
+                return (
+                  <div
+                    key={`${item.type}-${item.id}`}
+                    onClick={() => {
+                      if (item.type === 'group' && item.id === 'community-game-max10') {
+                        handleOpenUnifiedGameCommunity();
+                        return;
+                      }
+                      handleSelectConversation(item);
+                    }}
+                    className={`group flex items-center gap-3 px-3 py-2.5 rounded-2xl cursor-pointer transition-all ${
+                      isSelected
+                        ? isDark
+                          ? 'bg-emerald-500/15 border border-emerald-500/30 text-white'
+                          : 'bg-emerald-50 border border-emerald-200/80 text-slate-900'
+                        : isDark
+                        ? 'border border-transparent hover:bg-white/[0.04] text-slate-200'
+                        : 'border border-transparent hover:bg-slate-100/80 text-slate-800'
+                    }`}
+                  >
+                    {/* Circular Avatar + Online Indicator */}
+                    <div className="relative shrink-0">
+                      {item.type === 'direct' ? (
+                        <UserAvatarWithStatus
+                          name={item.name}
+                          src={item.avatar}
+                          presenceStatus={item.presenceStatus || 'online'}
+                          size="md"
+                          onClick={
+                            item.id !== 'all_broadcast'
+                              ? (e) => {
+                                  e.stopPropagation();
+                                  handleOpenSafeMemberProfile(
+                                    {
+                                      id: item.id,
+                                      name: item.name,
+                                      avatar: item.avatar,
+                                      role: item.data?.role,
+                                      school: item.data?.school,
+                                      presenceStatus: item.presenceStatus,
+                                    },
+                                    'Bạn bè 1-1'
+                                  );
+                                }
+                              : undefined
+                          }
+                        />
+                      ) : (
+                        <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 flex items-center justify-center text-lg">
+                          <span>{item.icon || '📚'}</span>
+                          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-950" />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Name + Preview + Time / Unread */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[13.5px] font-bold truncate ${
+                            isSelected ? 'text-emerald-700 dark:text-emerald-300' : ''
+                          }`}
+                        >
+                          {item.name}
+                        </span>
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
+                          {item.lastTimestamp}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 mt-0.5">
+                        <p
+                          className={`text-xs truncate ${
+                            unreadCount > 0 && !isSelected
+                              ? 'font-semibold text-slate-900 dark:text-white'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {item.lastMessage}
+                        </p>
+                        {unreadCount > 0 && !isSelected && (
+                          <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-emerald-600 text-white text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums">
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* 2. MAIN CHAT AREA */}
         <div
           className={`${
             mobileShowChat || showCommunitiesView ? 'flex' : 'hidden md:flex'
-          } flex-1 flex-col h-full min-w-0 ${isDark ? 'bg-[#313338]' : 'bg-white'}`}
+          } flex-1 flex-col h-full min-w-0 ${isDark ? 'bg-slate-950' : 'bg-[#f4f6f9]'}`}
         >
         {showCommunitiesView ? (
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
@@ -6692,25 +5945,25 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileShowChat(false)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[#5865f2] text-white text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Danh sách kênh &amp; bạn bè</span>
+                <span>Danh sách trò chuyện</span>
               </button>
             </div>
-            <div className="w-20 h-20 rounded-[24px] bg-[#5865f2]/15 border border-[#5865f2]/30 flex items-center justify-center mb-5 text-[#5865f2] shadow-sm">
+            <div className="w-20 h-20 rounded-3xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mb-5 text-emerald-500 shadow-sm">
               <MessageCircle className="w-10 h-10" />
             </div>
             <h2 className="text-xl font-black text-slate-900 dark:text-white mb-2">
-              Chào mừng đến với Cộng đồng &amp; Chat
+              Chào mừng đến với Cộng đồng &amp; Chat Max10
             </h2>
-            <p className="text-sm text-slate-500 dark:text-[#949ba4] max-w-md mb-6 leading-relaxed">
-              Chọn một Server nhóm, kênh thoại hoặc bạn bè bên trái để trò chuyện kiểu Discord. Gõ <strong className="text-amber-500">@Admin</strong> để hỏi Quản trị viên hoặc <strong className="text-[#5865f2]">@Max10 AI</strong> để giải bài trực tiếp!
+            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mb-6 leading-relaxed">
+              Chọn một cuộc trò chuyện hoặc nhóm học tập bên trái để bắt đầu nhắn tin. Gõ <strong className="text-amber-500">@Admin</strong> để hỏi Quản trị viên hoặc <strong className="text-emerald-500">@Max10 AI</strong> để giải bài trực tiếp!
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 mb-6">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 mb-6">
               <button
                 onClick={() => handleOpenUnifiedGameCommunity()}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-[4px] bg-[#248046] hover:bg-[#1a6334] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
               >
                 <Gamepad2 className="w-4 h-4" />
                 <span>Cộng đồng Trò chơi ({CORE_COMMUNITY_CONFIGS['community-game-max10'].subChannels.length - 1} game)</span>
@@ -6721,104 +5974,139 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   setShowCommunitiesView(true);
                   setMobileShowChat(true);
                 }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-[4px] bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold shadow-xs transition-all cursor-pointer"
               >
                 <Globe className="w-4 h-4" />
                 <span>Tất cả Cộng đồng ({approvedCommunities.length})</span>
               </button>
               <button
                 onClick={() => handleOpenFriendsModal('find_friends')}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-[4px] text-xs font-bold border transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                   isDark
-                    ? 'bg-[#2b2d31] border-[#1f2023] hover:bg-[#35373c] text-[#dbdee1]'
-                    : 'bg-[#f2f3f5] border-slate-200 hover:bg-[#e3e5e8] text-slate-800'
+                    ? 'bg-slate-900 border-white/10 hover:bg-white/[0.06] text-slate-200'
+                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
                 }`}
               >
-                <UserPlus className="w-4 h-4 text-[#23a559]" />
-                <span>+ Tìm &amp; Kết bạn mới</span>
+                <UserPlus className="w-4 h-4 text-emerald-500" />
+                <span>Tìm bạn mới</span>
               </button>
               <button
                 onClick={() => setShowCreateGroupModal(true)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-[4px] text-xs font-bold border transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                   isDark
-                    ? 'bg-[#2b2d31] border-[#1f2023] hover:bg-[#35373c] text-[#dbdee1]'
-                    : 'bg-[#f2f3f5] border-slate-200 hover:bg-[#e3e5e8] text-slate-800'
+                    ? 'bg-slate-900 border-white/10 hover:bg-white/[0.06] text-slate-200'
+                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
                 }`}
               >
-                <Users className="w-4 h-4 text-[#5865f2]" />
-                <span>+ Tạo Server / Nhóm học tập</span>
+                <Users className="w-4 h-4 text-emerald-500" />
+                <span>Tạo nhóm học tập</span>
               </button>
             </div>
           </div>
         ) : (
           <>
-            {/* DISCORD TOP CHANNEL HEADER BAR */}
+            {/* ZALO / MESSENGER MINIMALIST CHAT HEADER */}
             <div
-              className={`h-12 px-3 sm:px-4 border-b flex items-center justify-between gap-2 shrink-0 ${
+              className={`h-14 px-3 sm:px-4 border-b flex items-center justify-between gap-2 shrink-0 ${
                 isDark
-                  ? 'bg-[#313338] border-[#1f2023] text-[#f2f3f5]'
+                  ? 'bg-slate-950/90 border-white/[0.08] text-white'
                   : 'bg-white border-slate-200/90 text-slate-900'
               }`}
             >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={() => setMobileShowChat(false)}
-                  className={`md:hidden p-1.5 rounded-[4px] shrink-0 cursor-pointer ${
-                    isDark ? 'hover:bg-[#35373c] text-[#b5bac1]' : 'hover:bg-slate-100 text-slate-600'
+                  className={`md:hidden p-1.5 rounded-xl shrink-0 cursor-pointer ${
+                    isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-600'
                   }`}
-                  title="Quay lại danh sách Server & Kênh"
+                  title="Quay lại danh sách trò chuyện"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
 
-                {activeMode === 'group' ? (
-                  <Hash className="w-5 h-5 text-[#80848e] shrink-0" />
-                ) : (
-                  <AtSign className="w-5 h-5 text-[#80848e] shrink-0" />
-                )}
-
-                <h2 className="text-sm sm:text-[15px] font-bold truncate">
-                  {activeMode === 'group'
-                    ? getActiveChannelMeta(discordChannel, activeGroupId).label
-                    : activeConversationTitle}
-                </h2>
-
-                {activeMode === 'direct' && activeFriend && (
-                  <span
-                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                      activeFriend.presenceStatus === 'dnd'
-                        ? 'bg-[#da373c]'
-                        : activeFriend.presenceStatus === 'gaming'
-                        ? 'bg-[#f0b232]'
-                        : activeFriend.presenceStatus === 'offline'
-                        ? 'bg-[#80848e]'
-                        : 'bg-[#23a559]'
-                    }`}
-                    title={activeConversationStatus}
+                {/* Active Conversation Avatar + Green Online Dot */}
+                {activeMode === 'direct' && activeFriend ? (
+                  <UserAvatarWithStatus
+                    name={activeFriend.name}
+                    src={activeFriend.avatar}
+                    presenceStatus={activeFriend.presenceStatus || 'online'}
+                    size="sm"
+                    onClick={
+                      activeFriend.id !== 'all_broadcast'
+                        ? () =>
+                            handleOpenSafeMemberProfile(
+                              {
+                                id: activeFriend.id,
+                                name: activeFriend.name,
+                                avatar: activeFriend.avatar,
+                                role: (activeFriend as any).role,
+                                school: activeFriend.school,
+                                presenceStatus: activeFriend.presenceStatus,
+                              },
+                              'Bạn bè 1-1'
+                            )
+                        : undefined
+                    }
                   />
+                ) : (
+                  <div className="relative w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-base shrink-0">
+                    <span>{activeGroup?.avatarIcon || '📚'}</span>
+                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-950" />
+                  </div>
                 )}
 
-                {(() => {
-                  const cat =
-                    activeMode === 'direct'
-                      ? getSenderCategory({ name: activeFriend?.name }, { isDirectFriend: true })
-                      : getSenderCategory({ name: activeGroup?.name, role: 'admin' }, { isGroupAdmin: true });
-                  return <ClassificationSquare category={cat} className="hidden sm:inline-flex" />;
-                })()}
-
-                <span className="hidden lg:inline-block h-5 w-px bg-black/10 dark:bg-white/10 mx-1 shrink-0" />
-                <p className="hidden lg:block text-xs text-[#80848e] dark:text-[#949ba4] truncate">
-                  {activeMode === 'group'
-                    ? `${activeGroup?.name}${
-                        activeGroup?.channelAdminId ? ` · Quản trị viên: @${activeGroup.channelAdminId}` : ''
-                      } · ${getActiveChannelMeta(discordChannel, activeGroupId).desc}`
-                    : activeConversationStatus}
-                </p>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h2 className="text-sm font-extrabold truncate">
+                      {activeConversationTitle}
+                    </h2>
+                    {(() => {
+                      const cat =
+                        activeMode === 'direct'
+                          ? getSenderCategory({ name: activeFriend?.name }, { isDirectFriend: true })
+                          : getSenderCategory({ name: activeGroup?.name, role: 'admin' }, { isGroupAdmin: true });
+                      return <ClassificationSquare category={cat} className="hidden sm:inline-flex shrink-0" />;
+                    })()}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {activeMode === 'group'
+                      ? `#${getActiveChannelMeta(discordChannel, activeGroupId).label} · ${(activeGroup?.members || []).filter((m) => !isAiEntity(m)).length} thành viên`
+                      : activeConversationStatus}
+                  </p>
+                </div>
               </div>
 
-              {/* Discord Header Right Toolbar */}
+              {/* Minimalist Header Actions: Tìm bạn mới | Tạo nhóm | Thi đấu | Gọi | Thành viên | Nội quy | Tìm kiếm */}
               <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleOpenFriendsModal('find_friends')}
+                  className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                    isDark
+                      ? 'border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200'
+                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                  }`}
+                  title="Tìm bạn mới & Kết bạn"
+                >
+                  <UserPlus className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Tìm bạn mới</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowCreateGroupModal(true)}
+                  className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                    isDark
+                      ? 'border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200'
+                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                  }`}
+                  title="Tạo nhóm học tập"
+                >
+                  <Plus className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Tạo nhóm học tập</span>
+                </button>
+
                 {!(activeMode === 'direct' && activeFriendId === 'all_broadcast') && (
                   <button
                     type="button"
@@ -6837,8 +6125,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           : null
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#248046] hover:bg-[#1a6334] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    title="Tạo trận thi đấu kiến thức trong Cộng đồng / Nhóm / Bạn bè"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    title="Tạo trận thi đấu kiến thức"
                   >
                     <Swords className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Thi đấu</span>
@@ -6849,10 +6137,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowRulesModal(true)}
-                    className={`p-1.5 rounded-[4px] transition-colors cursor-pointer ${
-                      isDark ? 'text-[#b5bac1] hover:text-white hover:bg-[#35373c]' : 'text-slate-600 hover:bg-slate-100'
+                    className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                      isDark ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'
                     }`}
-                    title="Xem Nội quy & Tin ghim"
+                    title="Nội quy & Tin ghim"
                   >
                     <Pin className="w-4 h-4" />
                   </button>
@@ -6880,10 +6168,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           : undefined,
                     })
                   }
-                  className={`p-1.5 rounded-[4px] transition-colors cursor-pointer ${
-                    isDark ? 'text-[#b5bac1] hover:text-white hover:bg-[#35373c]' : 'text-slate-600 hover:bg-slate-100'
+                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                    isDark ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'
                   }`}
-                  title="Bắt đầu cuộc gọi Thoại"
+                  title="Gọi Thoại"
                 >
                   <Phone className="w-4 h-4" />
                 </button>
@@ -6910,27 +6198,27 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           : undefined,
                     })
                   }
-                  className={`p-1.5 rounded-[4px] transition-colors cursor-pointer ${
-                    isDark ? 'text-[#b5bac1] hover:text-white hover:bg-[#35373c]' : 'text-slate-600 hover:bg-slate-100'
+                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                    isDark ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'
                   }`}
-                  title="Bắt đầu cuộc gọi Video HD (Camera & Mic thật)"
+                  title="Gọi Video HD"
                 >
                   <Video className="w-4 h-4" />
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setShowRightDrawer(!showRightDrawer)}
-                  className={`p-1.5 rounded-[4px] transition-colors cursor-pointer ${
-                    showRightDrawer
-                      ? isDark
-                        ? 'text-white bg-[#404249]'
-                        : 'text-slate-900 bg-slate-200'
-                      : isDark
-                      ? 'text-[#b5bac1] hover:text-white hover:bg-[#35373c]'
-                      : 'text-slate-600 hover:bg-slate-100'
+                  onClick={() => {
+                    if (activeMode === 'group' && activeGroup) {
+                      setShowMembersModal(true);
+                    } else {
+                      handleOpenFriendsModal('my_friends');
+                    }
+                  }}
+                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                    isDark ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'
                   }`}
-                  title="Ẩn / Hiện Danh sách thành viên"
+                  title={activeMode === 'group' ? 'Danh sách thành viên nhóm' : 'Danh sách bạn bè'}
                 >
                   <Users className="w-4 h-4" />
                 </button>
@@ -6938,47 +6226,199 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowSearchInChat(!showSearchInChat)}
-                  className={`p-1.5 rounded-[4px] transition-colors cursor-pointer ${
+                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
                     showSearchInChat
-                      ? 'bg-[#5865f2] text-white'
+                      ? 'bg-emerald-600 text-white'
                       : isDark
-                      ? 'text-[#b5bac1] hover:text-white hover:bg-[#35373c]'
+                      ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
-                  title="Tìm kiếm tin nhắn trong kênh"
+                  title="Tìm kiếm tin nhắn"
                 >
                   <Search className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
+            {/* Compact Sub-Channel & Voice Room Strip for Multi-Channel Groups & Communities */}
+            {activeMode === 'group' && activeGroup && (
+              <div
+                className={`px-3 sm:px-4 py-2 border-b flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0 ${
+                  isDark ? 'bg-slate-900/70 border-white/[0.06]' : 'bg-white/90 border-slate-200/80'
+                }`}
+              >
+                {activeGroup.id === 'community-game-max10' && (
+                  <div className="relative shrink-0 w-36 mr-1">
+                    <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={gameChannelSearch}
+                      onChange={(e) => setGameChannelSearch(e.target.value)}
+                      placeholder="Tìm trò chơi..."
+                      className={`w-full pl-7 pr-6 py-1 rounded-lg text-[11px] outline-none border ${
+                        isDark
+                          ? 'bg-slate-950 border-white/10 text-slate-200 placeholder-slate-500'
+                          : 'bg-slate-100 border-transparent text-slate-900 placeholder-slate-400'
+                      }`}
+                    />
+                    {gameChannelSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setGameChannelSearch('')}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {(activeGroup.id === 'community-chat-max10'
+                  ? CORE_COMMUNITY_CONFIGS['community-chat-max10'].subChannels.map((sc) => ({
+                      id: sc.id,
+                      label: sc.label,
+                      title: sc.desc,
+                      externalGameGroup: null as ChatGroup | null,
+                    }))
+                  : CORE_COMMUNITY_CONFIGS[activeGroup.id]
+                  ? [
+                      ...CORE_COMMUNITY_CONFIGS[activeGroup.id].subChannels.map((sc) => ({
+                        id: sc.id,
+                        label: sc.label,
+                        title: sc.desc,
+                        externalGameGroup: null as ChatGroup | null,
+                      })),
+                      ...(activeGroup.id === 'community-game-max10'
+                        ? approvedGameCommunities
+                            .filter((cg) => cg.id !== 'community-game-max10')
+                            .map((cg) => ({
+                              id: `custom_game_${cg.id}`,
+                              label: `${cg.avatarIcon || '🎮'} ${cg.gameTitle || cg.name}`,
+                              title: cg.description,
+                              externalGameGroup: cg,
+                            }))
+                        : []),
+                      {
+                        id: 'duel',
+                        label: activeGroup.id === 'community-game-max10' ? '⚔️ Đấu trường 1v1' : 'Thi đấu',
+                        title: 'Mở kèo Thi đấu kiến thức cùng thành viên',
+                        externalGameGroup: null as ChatGroup | null,
+                      },
+                      {
+                        id: 'admin_news',
+                        label: 'Thông báo Admin',
+                        title: 'Thông báo hệ thống & Nhắn hỏi Admin',
+                        externalGameGroup: null as ChatGroup | null,
+                      },
+                      {
+                        id: 'ai_tutor',
+                        label: 'Hỏi bài AI',
+                        title: 'Hỏi bài trực tiếp cùng Gia sư @Max10 AI',
+                        externalGameGroup: null as ChatGroup | null,
+                      },
+                    ]
+                  : [
+                      {
+                        id: 'general',
+                        label: 'Thảo luận chung',
+                        title: 'Kênh thảo luận chung của cộng đồng / nhóm',
+                        externalGameGroup: null as ChatGroup | null,
+                      },
+                      {
+                        id: 'ai_tutor',
+                        label: 'Hỏi bài AI',
+                        title: 'Hỏi bài trực tiếp cùng Gia sư @Max10 AI',
+                        externalGameGroup: null as ChatGroup | null,
+                      },
+                      {
+                        id: 'duel',
+                        label: 'Thi đấu kiến thức',
+                        title: 'Mở kèo Thi đấu kiến thức cùng thành viên',
+                        externalGameGroup: null as ChatGroup | null,
+                      },
+                      {
+                        id: 'admin_news',
+                        label: 'Thông báo Admin',
+                        title: 'Thông báo hệ thống & Nhắn hỏi Admin',
+                        externalGameGroup: null as ChatGroup | null,
+                      },
+                    ]
+                )
+                  .filter((ch) => {
+                    if (activeGroup.id !== 'community-game-max10' || !gameChannelSearch.trim()) return true;
+                    const q = gameChannelSearch.trim().toLowerCase();
+                    return ch.label.toLowerCase().includes(q) || ch.title.toLowerCase().includes(q);
+                  })
+                  .map((ch) => {
+                    const isActiveCh = discordChannel === ch.id;
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => {
+                          if (ch.externalGameGroup) {
+                            handleJoinGroup(ch.externalGameGroup);
+                            return;
+                          }
+                          handleSelectGameChannel(ch.id);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
+                          isActiveCh
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : isDark
+                            ? 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                        }`}
+                        title={ch.title}
+                      >
+                        <span>#{ch.label}</span>
+                      </button>
+                    );
+                  })}
+
+                <button
+                  type="button"
+                  onClick={() => setShowAddMemberModal(true)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 border ${
+                    isDark
+                      ? 'border-white/10 text-emerald-300 hover:bg-white/[0.06]'
+                      : 'border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                  }`}
+                  title="Mời bạn bè vào nhóm"
+                >
+                  <UserPlus className="w-3 h-3" />
+                  <span>Mời bạn</span>
+                </button>
+              </div>
+            )}
+
         {/* In-chat search bar */}
         {showSearchInChat && (
           <div
             className={`px-4 py-2 border-b flex items-center gap-2 ${
-              isDark ? 'bg-[#2b2d31] border-[#1f2023]' : 'bg-[#f2f3f5] border-slate-200'
+              isDark ? 'bg-slate-900 border-white/[0.06]' : 'bg-white border-slate-200'
             }`}
           >
-            <Search className="w-4 h-4 text-[#5865f2]" />
+            <Search className="w-4 h-4 text-emerald-500" />
             <input
               type="text"
               value={chatSearchText}
               onChange={(e) => setChatSearchText(e.target.value)}
               placeholder="Tìm tin nhắn theo nội dung hoặc người gửi..."
-              className="flex-1 bg-transparent border-none text-xs outline-none text-slate-900 dark:text-[#dbdee1] placeholder-[#949ba4]"
+              className="flex-1 bg-transparent border-none text-xs outline-none text-slate-900 dark:text-slate-100 placeholder-slate-400"
               autoFocus
             />
             {chatSearchText && (
               <button
                 onClick={() => setChatSearchText('')}
-                className="text-[#949ba4] hover:text-slate-800 dark:hover:text-white text-xs cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-white text-xs cursor-pointer"
               >
                 Xóa
               </button>
             )}
             <button
               onClick={() => setShowSearchInChat(false)}
-              className="p-1 rounded-[4px] text-[#949ba4] hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+              className="p-1 rounded-lg text-slate-400 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -6990,7 +6430,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           <div
             className={`px-4 py-1.5 border-b flex items-center justify-between text-xs ${
               isDark
-                ? 'bg-[#2b2d31]/80 border-[#1f2023] text-[#dbdee1]'
+                ? 'bg-slate-900/90 border-white/[0.06] text-slate-200'
                 : 'bg-amber-50/90 border-amber-200 text-amber-900'
             }`}
           >
@@ -7000,7 +6440,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
             <button
               onClick={() => setShowRulesModal(true)}
-              className="text-[11px] font-bold text-[#5865f2] dark:text-[#949cf7] hover:underline shrink-0 ml-2 cursor-pointer"
+              className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline shrink-0 ml-2 cursor-pointer"
             >
               Nội quy
             </button>
@@ -7011,19 +6451,19 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           <div className="flex-1 overflow-y-auto p-4 sm:p-8 flex items-center justify-center">
             <div
               className={`w-full max-w-lg rounded-2xl border p-6 sm:p-7 shadow-xl space-y-5 ${
-                isDark ? 'bg-[#2b2d31] border-[#1f2023]' : 'bg-[#f8f9fa] border-slate-200'
+                isDark ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'
               }`}
             >
               <div className="space-y-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-[#5865f2]/15 flex items-center justify-center text-2xl shrink-0">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 flex items-center justify-center text-2xl shrink-0">
                     {activeGroup.avatarIcon || '🎉'}
                   </div>
                   <div className="min-w-0">
                     <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-tight">
                       Chào mừng tới {activeGroup.name}
                     </h3>
-                    <p className="text-xs text-[#4e5058] dark:text-[#b5bac1] mt-0.5">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       Hãy trả lời nhanh vài câu hỏi làm quen để mở khóa tất cả phòng chat và giới thiệu bản thân tới mọi người!
                     </p>
                   </div>
@@ -7033,7 +6473,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               <form onSubmit={handleCompleteWelcome} className="space-y-4">
                 {CORE_COMMUNITY_CONFIGS[activeGroup.id].questions.map((question, idx) => (
                   <div key={idx}>
-                    <label className="block text-xs sm:text-sm font-bold mb-1.5 text-slate-800 dark:text-[#f2f3f5]">
+                    <label className="block text-xs sm:text-sm font-bold mb-1.5 text-slate-800 dark:text-slate-100">
                       {idx + 1}. {question}
                     </label>
                     <input
@@ -7044,10 +6484,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       }
                       placeholder="Nhập câu trả lời của bạn..."
                       required
-                      className={`w-full px-3.5 py-2.5 rounded-lg text-sm outline-none border transition-colors ${
+                      className={`w-full px-3.5 py-2.5 rounded-xl text-sm outline-none border transition-colors ${
                         isDark
-                          ? 'bg-[#1e1f22] border-[#111214] text-white focus:border-[#5865f2]'
-                          : 'bg-white border-slate-300 text-slate-900 focus:border-[#5865f2]'
+                          ? 'bg-slate-950 border-white/10 text-white focus:border-emerald-500'
+                          : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-emerald-500'
                       }`}
                     />
                   </div>
@@ -7055,7 +6495,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full py-3 px-4 rounded-xl bg-[#5865f2] hover:bg-[#4752c4] text-white font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                  className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Gửi câu trả lời &amp; Tham gia ngay</span>
@@ -7065,26 +6505,26 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           </div>
         ) : (
         <>
-        {/* DISCORD MESSAGES FEED */}
+        {/* MESSAGES FEED */}
         <div className="flex-1 overflow-y-auto py-4">
-          {/* Beginning of Channel / DM Discord Welcome Header */}
+          {/* Beginning of Channel / DM Welcome Header */}
           <div className="px-4 pb-5 mb-2 border-b border-black/[0.06] dark:border-white/[0.06]">
             {activeMode === 'group' && activeGroup ? (
               <div className="space-y-2">
                 <div
-                  className={`w-16 h-16 rounded-full flex items-center justify-center ${
-                    isDark ? 'bg-[#41434a] text-white' : 'bg-[#e3e5e8] text-slate-800'
+                  className={`w-14 h-14 rounded-2xl flex items-center justify-center ${
+                    isDark ? 'bg-slate-800 text-emerald-400' : 'bg-emerald-50 text-emerald-600'
                   }`}
                 >
-                  <Hash className="w-9 h-9" />
+                  <Hash className="w-7 h-7" />
                 </div>
-                <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+                <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
                   Chào mừng đến với #{getActiveChannelMeta(discordChannel, activeGroupId).label}!
                 </h3>
-                <p className="text-xs sm:text-sm text-[#4e5058] dark:text-[#b5bac1]">
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                   {discordChannel === 'admin_news'
                     ? 'Kênh chính thức cập nhật tính năng Max10 AI & nhắn hỏi trực tiếp Quản trị viên (Tự động trả lời hoặc Admin trả lời).'
-                    : `${getActiveChannelMeta(discordChannel, activeGroupId).desc} · Bấm vào ảnh đại diện thành viên để xem hồ sơ Discord, kết bạn & thách đấu!`}
+                    : `${getActiveChannelMeta(discordChannel, activeGroupId).desc} · Bấm vào ảnh đại diện thành viên để xem hồ sơ, kết bạn & thách đấu!`}
                 </p>
                 {discordChannel === 'duel' && (
                   <div className="pt-1">
@@ -7171,8 +6611,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 {activeGroup.id === 'community-chat-max10' && (
                   <div className="pt-3 space-y-3">
                     {/* Max10 AI Bot Welcome Card */}
-                    <div className={`flex items-start gap-3 p-3 rounded-lg transition-colors ${isDark ? 'bg-[#2e3035]/70' : 'bg-[#f2f3f5]'}`}>
-                      <div className="w-10 h-10 rounded-full bg-[#5865f2] flex items-center justify-center text-white font-bold text-sm shrink-0">
+                    <div className={`flex items-start gap-3 p-3 rounded-2xl border transition-colors ${isDark ? 'bg-slate-900/80 border-white/[0.08]' : 'bg-slate-50 border-slate-200'}`}>
+                      <div className="w-10 h-10 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
                         AI
                       </div>
                       <div className="min-w-0 flex-1">
@@ -7180,16 +6620,16 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           <span className="font-semibold text-sm text-slate-900 dark:text-white">
                             Max10 AI Bot
                           </span>
-                          <span className="bg-[#5865f2] text-white text-[10px] px-1.5 py-0.5 rounded font-bold uppercase">
-                            BOT
+                          <span className="bg-emerald-600 text-white text-[10px] px-1.5 py-0.5 rounded font-bold uppercase">
+                            AI
                           </span>
-                          <span className="text-xs text-[#80848e] dark:text-gray-400">
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
                             Trực tuyến
                           </span>
                         </div>
-                        <p className="text-sm text-slate-700 dark:text-gray-300 mt-1 leading-relaxed">
+                        <p className="text-sm text-slate-700 dark:text-slate-300 mt-1 leading-relaxed">
                           Chào mừng bạn đến với cộng đồng <strong>Max10 AI</strong>! Hãy nhập tin nhắn bên dưới hoặc gõ{' '}
-                          <code className="px-1.5 py-0.5 rounded bg-[#5865f2]/15 text-[#5865f2] dark:text-[#949cf7] font-mono text-xs">
+                          <code className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-mono text-xs">
                             @Max10
                           </code>{' '}
                           kèm câu hỏi để nhận phản hồi tự động nhé.
@@ -7441,28 +6881,17 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
           )}
 
-          {/* DISCORD FLAT LEFT-ALIGNED GROUPED MESSAGE ROWS */}
+          {/* CHAT-BUBBLE MESSAGE FEED (ZALO / MESSENGER MINIMALIST) */}
+          <div className="space-y-3 py-1">
           {activeMode === 'direct' ? (
-            displayedDirectMsgs.map((msg, idx) => {
-              const prev = idx > 0 ? displayedDirectMsgs[idx - 1] : null;
+            displayedDirectMsgs.map((msg) => {
               const isAiDm = msg.senderId === 'ai-max10-dm' || (msg.senderName || '').includes('Max10 AI');
               const isAdminSender =
                 msg.senderId === ADMIN_ID ||
                 msg.senderId === 'all_broadcast' ||
                 Boolean((msg as any).isAdminUpdate) ||
                 (msg.senderName || '').includes('Quản trị');
-              const isGrouped = Boolean(
-                prev &&
-                  !msg.replyTo &&
-                  !prev.challengeId &&
-                  prev.senderId === msg.senderId &&
-                  Math.abs((msg.createdAt || 0) - (prev.createdAt || 0)) < 5 * 60 * 1000
-              );
               const isMe = msg.senderId === activeUserId;
-              const senderCat = getSenderCategory(
-                { id: msg.senderId, name: msg.senderName },
-                { isDirectFriend: !isAdminSender, isGroupAdmin: isAdminSender }
-              );
 
               const msgDeco = resolveMemberDecoration(
                 msg.senderId,
@@ -7470,42 +6899,21 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 isAiDm,
                 msg.senderName
               );
-              const msgNp = getNameplateById(msgDeco.nameplateId);
 
               return (
                 <div
                   key={msg.id}
-                  className={`group relative px-4 py-[3px] transition-colors ${
-                    isDark ? 'hover:bg-[#2e3035]' : 'hover:bg-[#f7f7f8]'
-                  } ${isGrouped ? 'mt-0' : 'mt-3.5'}`}
+                  className={`group flex w-full px-3 sm:px-5 ${isMe ? 'justify-end' : 'justify-start'}`}
                 >
-                  {/* Discord Reply Reference Spine */}
-                  {msg.replyTo && (
-                    <div className="flex items-center gap-1.5 mb-0.5 text-xs text-[#4e5058] dark:text-[#b5bac1]">
-                      <div className="w-7 h-2.5 ml-[19px] mt-1.5 border-l-2 border-t-2 border-[#b5bac1] dark:border-[#4e5058] rounded-tl-[6px] shrink-0" />
-                      <span className="font-semibold text-[#5865f2] dark:text-[#949cf7] shrink-0">
-                        @{msg.replyTo.senderName}
-                      </span>
-                      <span className="truncate opacity-80">{msg.replyTo.content}</span>
-                    </div>
-                  )}
-
-                  <div className="flex items-start gap-3.5 sm:gap-4">
-                    {/* Left 40px Avatar / Hover Timestamp Column */}
-                    <div className="w-10 shrink-0 flex justify-center">
-                      {!isGrouped ? (
+                  <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[72%] ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
+                    {!isMe && (
+                      <div className="shrink-0 mb-1">
                         <UserAvatarWithStatus
                           name={msg.senderName}
                           src={msg.senderAvatar}
-                          presenceStatus={
-                            isMe
-                              ? userPresence
-                              : isAiDm || isAdminSender
-                              ? 'online'
-                              : activeFriend?.presenceStatus || 'online'
-                          }
+                          presenceStatus={isAiDm || isAdminSender ? 'online' : activeFriend?.presenceStatus || 'online'}
                           frameId={msgDeco.frameId}
-                          size="md"
+                          size="sm"
                           onClick={
                             !isAiDm && msg.senderId !== 'all_broadcast'
                               ? () =>
@@ -7521,84 +6929,168 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                               : undefined
                           }
                         />
-                      ) : (
-                        <span className="text-[10px] text-[#80848e] opacity-0 group-hover:opacity-100 select-none pt-1 tabular-nums">
-                          {formatAccurateTime(msg.createdAt, msg.timestamp)}
-                        </span>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
-                    {/* Message Body Column */}
-                    <div className="min-w-0 flex-1">
-                      {!isGrouped && (
-                        <div className="flex items-center gap-1.5 flex-wrap leading-snug mb-1">
-                          <NameplateBannerStrip
-                            nameplateId={msgDeco.nameplateId}
-                            compact
-                            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg shadow-2xs max-w-full"
+                    <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} min-w-0`}>
+                      {!isMe && (
+                        <div className="flex items-center gap-1.5 px-1 mb-1 flex-wrap">
+                          <span
+                            onClick={
+                              !isAiDm && msg.senderId !== 'all_broadcast'
+                                ? () =>
+                                    handleOpenSafeMemberProfile(
+                                      {
+                                        id: msg.senderId,
+                                        name: msg.senderName,
+                                        avatar: msg.senderAvatar,
+                                        presenceStatus: activeFriend?.presenceStatus,
+                                      },
+                                      'Bạn bè 1-1'
+                                    )
+                                : undefined
+                            }
+                            className={`text-xs font-bold text-slate-700 dark:text-slate-200 ${
+                              !isAiDm && msg.senderId !== 'all_broadcast' ? 'hover:underline cursor-pointer' : ''
+                            }`}
                           >
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span
-                                onClick={
-                                  !isAiDm && msg.senderId !== 'all_broadcast'
-                                    ? () =>
-                                        handleOpenSafeMemberProfile(
-                                          {
-                                            id: msg.senderId,
-                                            name: msg.senderName,
-                                            avatar: msg.senderAvatar,
-                                            presenceStatus: activeFriend?.presenceStatus,
-                                          },
-                                          'Bạn bè 1-1'
-                                        )
-                                    : undefined
-                                }
-                                className={`text-[13.5px] font-black drop-shadow-xs ${
-                                  !isAiDm && msg.senderId !== 'all_broadcast' ? 'hover:underline cursor-pointer' : ''
-                                } ${msgNp.textColorClass}`}
-                              >
-                                {msg.senderName}
-                              </span>
-
-                              <UserBadgesStrip
-                                role={isAdminSender ? 'admin' : isAiDm ? 'ai_tutor' : 'student'}
-                                isAi={isAiDm}
-                                countryCode={isMe ? countryCode : undefined}
-                                level={isMe ? currentUserLevel : isAdminSender ? 99 : undefined}
-                                badges={msgDeco.badges}
-                                maxCustomBadges={2}
-                                size="xs"
-                              />
-                            </div>
-                          </NameplateBannerStrip>
-
-                          <span className="text-[11px] text-[#80848e] dark:text-[#949ba4] ml-0.5 tabular-nums">
-                            {formatAccurateTime(msg.createdAt, msg.timestamp)}
+                            {msg.senderName}
                           </span>
+                          <UserBadgesStrip
+                            role={isAdminSender ? 'admin' : isAiDm ? 'ai_tutor' : 'student'}
+                            isAi={isAiDm}
+                            level={isAdminSender ? 99 : undefined}
+                            badges={msgDeco.badges}
+                            maxCustomBadges={2}
+                            size="xs"
+                          />
                         </div>
                       )}
 
-                      <div
-                        className={`prose dark:prose-invert max-w-none text-[14px] leading-[1.45] break-words ${
-                          isDark ? 'text-[#dbdee1]' : 'text-[#2e3338]'
-                        }`}
-                      >
-                        <Markdown>{formatDolaMath(msg.content)}</Markdown>
+                      <div className="relative flex items-center gap-1.5">
+                        {isMe && (
+                          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleReaction(msg.id, '👍')}
+                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
+                              title="Thả 👍"
+                            >
+                              👍
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReplyingTo({
+                                  id: msg.id,
+                                  senderName: msg.senderName,
+                                  content: msg.content,
+                                })
+                              }
+                              className="p-1 rounded-full text-slate-400 hover:text-emerald-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                              title="Trả lời"
+                            >
+                              <Reply className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+
+                        <div
+                          className={`px-3.5 py-2.5 rounded-2xl shadow-2xs break-words ${
+                            isMe
+                              ? 'bg-emerald-600 text-white rounded-br-sm'
+                              : isDark
+                              ? 'bg-slate-800/90 text-slate-100 border border-white/[0.08] rounded-bl-sm'
+                              : 'bg-white text-slate-900 border border-slate-200/80 rounded-bl-sm'
+                          }`}
+                        >
+                          {msg.replyTo && (
+                            <div
+                              className={`mb-2 px-2.5 py-1 rounded-lg border-l-2 text-[11px] ${
+                                isMe
+                                  ? 'bg-black/15 border-white/70 text-emerald-50'
+                                  : isDark
+                                  ? 'bg-slate-900/70 border-emerald-500 text-slate-300'
+                                  : 'bg-slate-100 border-emerald-500 text-slate-600'
+                              }`}
+                            >
+                              <div className="font-bold">@{msg.replyTo.senderName}</div>
+                              <div className="truncate opacity-85">{msg.replyTo.content}</div>
+                            </div>
+                          )}
+
+                          <div
+                            className={`prose max-w-none text-[13.5px] leading-relaxed break-words ${
+                              isMe ? 'prose-invert text-white' : isDark ? 'prose-invert text-slate-100' : 'text-slate-900'
+                            }`}
+                          >
+                            <Markdown>{formatDolaMath(msg.content)}</Markdown>
+                          </div>
+
+                          {renderChallengeCard(msg.challengeId, false)}
+                        </div>
+
+                        {!isMe && (
+                          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleReaction(msg.id, '👍')}
+                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
+                              title="Thả 👍"
+                            >
+                              👍
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleReaction(msg.id, '❤️')}
+                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
+                              title="Thả ❤️"
+                            >
+                              ❤️
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReplyingTo({
+                                  id: msg.id,
+                                  senderName: msg.senderName,
+                                  content: msg.content,
+                                })
+                              }
+                              className="p-1 rounded-full text-slate-400 hover:text-emerald-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                              title="Trả lời"
+                            >
+                              <Reply className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator?.clipboard?.writeText(msg.content);
+                                setToastMessage('Đã sao chép nội dung tin nhắn!');
+                                setTimeout(() => setToastMessage(''), 2000);
+                              }}
+                              className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                              title="Sao chép"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
 
-                      {renderChallengeCard(msg.challengeId, false)}
-
-                      {/* Inline Reply shortcut in Admin broadcast + Discord Reaction Pill */}
-                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      <div className={`flex items-center gap-2 mt-1 px-1 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`}>
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                          {formatAccurateTime(msg.createdAt, msg.timestamp)}
+                        </span>
                         {msg.reaction && (
                           <button
                             type="button"
                             onClick={() => handleToggleReaction(msg.id, msg.reaction!)}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] border border-[#5865f2]/40 bg-[#5865f2]/15 hover:bg-[#5865f2]/25 text-xs cursor-pointer transition-colors"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-[11px] cursor-pointer"
                             title="Bấm để gỡ cảm xúc"
                           >
                             <span>{msg.reaction}</span>
-                            <span className="text-[11px] font-bold text-[#5865f2] dark:text-[#c9cdfb]">1</span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">1</span>
                           </button>
                         )}
                         {activeFriendId === 'all_broadcast' && (
@@ -7611,7 +7103,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                                 content: msg.content,
                               })
                             }
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5865f2] dark:text-[#949cf7] hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
                           >
                             <Reply className="w-3 h-3" />
                             <span>Trả lời</span>
@@ -7620,61 +7112,11 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       </div>
                     </div>
                   </div>
-
-                  {/* Discord Floating Hover Action Pill */}
-                  <div
-                    className={`hidden group-hover:flex items-center gap-0.5 absolute -top-3.5 right-4 p-0.5 rounded-[4px] border shadow-md text-xs z-20 ${
-                      isDark ? 'bg-[#313338] border-[#1f2023]' : 'bg-white border-slate-200'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleToggleReaction(msg.id, '👍')}
-                      className="px-1.5 py-1 rounded-[3px] hover:bg-black/5 dark:hover:bg-[#404249] transition-colors cursor-pointer"
-                      title="Thả 👍"
-                    >
-                      👍
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleReaction(msg.id, '❤️')}
-                      className="px-1.5 py-1 rounded-[3px] hover:bg-black/5 dark:hover:bg-[#404249] transition-colors cursor-pointer"
-                      title="Thả ❤️"
-                    >
-                      ❤️
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setReplyingTo({
-                          id: msg.id,
-                          senderName: msg.senderName,
-                          content: msg.content,
-                        })
-                      }
-                      className="p-1.5 rounded-[3px] text-[#4e5058] dark:text-[#b5bac1] hover:text-[#5865f2] hover:bg-black/5 dark:hover:bg-[#404249] transition-colors cursor-pointer"
-                      title="Trả lời trích dẫn"
-                    >
-                      <Reply className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator?.clipboard?.writeText(msg.content);
-                        setToastMessage('Đã sao chép nội dung tin nhắn!');
-                        setTimeout(() => setToastMessage(''), 2000);
-                      }}
-                      className="p-1.5 rounded-[3px] text-[#4e5058] dark:text-[#b5bac1] hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-[#404249] transition-colors cursor-pointer"
-                      title="Sao chép tin nhắn"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
                 </div>
               );
             })
           ) : (
-            displayedGroupMsgs.map((msg, idx) => {
+            displayedGroupMsgs.map((msg) => {
               const isMe = msg.senderId === activeUserId;
               const isAi = msg.isAi || msg.senderRole === 'ai_tutor';
 
@@ -7682,18 +7124,18 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 return (
                   <div
                     key={msg.id}
-                    className={`mx-4 my-3 p-4 rounded-xl border shadow-sm ${
+                    className={`mx-4 my-2 p-4 rounded-2xl border shadow-2xs ${
                       isDark
-                        ? 'bg-[#2b2d31] border-[#23a559]/50 text-[#f2f3f5]'
-                        : 'bg-emerald-50/90 border-emerald-200 text-slate-900'
+                        ? 'bg-slate-900 border-emerald-500/40 text-slate-100'
+                        : 'bg-emerald-50 border-emerald-200 text-slate-900'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#23a559]">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-600 dark:text-emerald-400">
                         <Sparkles className="w-4 h-4" />
                         <span>{msg.senderName || 'Hệ thống Chào mừng'}</span>
                       </span>
-                      <span className="text-[10px] text-[#80848e] shrink-0 tabular-nums">
+                      <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
                         {formatAccurateTime(msg.createdAt, msg.timestamp)}
                       </span>
                     </div>
@@ -7708,27 +7150,22 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 return (
                   <div
                     key={msg.id}
-                    className={`mx-4 my-2 px-3 py-2 rounded-[4px] border-l-2 border-[#5865f2] text-xs flex items-center justify-between gap-2 ${
-                      isDark ? 'bg-[#2b2d31]/80 text-[#b5bac1]' : 'bg-[#f2f3f5] text-slate-700'
-                    }`}
+                    className="mx-4 my-1.5 flex justify-center"
                   >
-                    <span className="font-medium">{msg.content}</span>
-                    <span className="text-[10px] text-[#80848e] shrink-0 tabular-nums">
-                      {formatAccurateTime(msg.createdAt, msg.timestamp)}
-                    </span>
+                    <div
+                      className={`px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-2 ${
+                        isDark ? 'bg-slate-900/80 text-slate-400 border border-white/[0.06]' : 'bg-slate-200/70 text-slate-600'
+                      }`}
+                    >
+                      <span>{msg.content}</span>
+                      <span className="text-[10px] opacity-70 tabular-nums">
+                        {formatAccurateTime(msg.createdAt, msg.timestamp)}
+                      </span>
+                    </div>
                   </div>
                 );
               }
 
-              const prev = idx > 0 ? displayedGroupMsgs[idx - 1] : null;
-              const isGrouped = Boolean(
-                prev &&
-                  !prev.isSystemNotice &&
-                  !msg.replyTo &&
-                  !prev.challengeId &&
-                  prev.senderId === msg.senderId &&
-                  Math.abs((msg.createdAt || 0) - (prev.createdAt || 0)) < 5 * 60 * 1000
-              );
               const isGrpAdmin =
                 msg.senderRole === 'admin' || isAdminForGroup(activeGroup, msg.senderId);
               const cat = getSenderCategory(
@@ -7742,36 +7179,21 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 isAi,
                 msg.senderName
               );
-              const grpMsgNp = getNameplateById(grpMsgDeco.nameplateId);
 
               return (
                 <div
                   key={msg.id}
-                  className={`group relative px-4 py-[3px] transition-colors ${
-                    isDark ? 'hover:bg-[#2e3035]' : 'hover:bg-[#f7f7f8]'
-                  } ${isGrouped ? 'mt-0' : 'mt-3.5'}`}
+                  className={`group flex w-full px-3 sm:px-5 ${isMe ? 'justify-end' : 'justify-start'}`}
                 >
-                  {/* Discord Reply Reference Spine */}
-                  {msg.replyTo && (
-                    <div className="flex items-center gap-1.5 mb-0.5 text-xs text-[#4e5058] dark:text-[#b5bac1]">
-                      <div className="w-7 h-2.5 ml-[19px] mt-1.5 border-l-2 border-t-2 border-[#b5bac1] dark:border-[#4e5058] rounded-tl-[6px] shrink-0" />
-                      <span className="font-semibold text-[#5865f2] dark:text-[#949cf7] shrink-0">
-                        @{msg.replyTo.senderName}
-                      </span>
-                      <span className="truncate opacity-80">{msg.replyTo.content}</span>
-                    </div>
-                  )}
-
-                  <div className="flex items-start gap-3.5 sm:gap-4">
-                    {/* Left 40px Avatar / Hover Timestamp Column */}
-                    <div className="w-10 shrink-0 flex justify-center">
-                      {!isGrouped ? (
+                  <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[74%] ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
+                    {!isMe && (
+                      <div className="shrink-0 mb-1">
                         <UserAvatarWithStatus
                           name={msg.senderName}
                           src={msg.senderAvatar}
-                          presenceStatus={isMe ? userPresence : 'online'}
+                          presenceStatus="online"
                           frameId={grpMsgDeco.frameId}
-                          size="md"
+                          size="sm"
                           onClick={
                             !isAi
                               ? () =>
@@ -7784,252 +7206,292 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                               : undefined
                           }
                         />
-                      ) : (
-                        <span className="text-[10px] text-[#80848e] opacity-0 group-hover:opacity-100 select-none pt-1 tabular-nums">
-                          {formatAccurateTime(msg.createdAt, msg.timestamp)}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Message Body Column */}
-                    <div className="min-w-0 flex-1">
-                      {!isGrouped && (
-                        <div className="flex items-center gap-1.5 flex-wrap leading-snug mb-1">
-                          <NameplateBannerStrip
-                            nameplateId={grpMsgDeco.nameplateId}
-                            compact
-                            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg shadow-2xs max-w-full"
-                          >
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span
-                                onClick={
-                                  !isAi
-                                    ? () =>
-                                        handleOpenSafeMemberProfile({
-                                          id: msg.senderId,
-                                          name: msg.senderName,
-                                          avatar: msg.senderAvatar,
-                                          role: msg.senderRole,
-                                        })
-                                    : undefined
-                                }
-                                className={`text-[13.5px] font-black drop-shadow-xs ${
-                                  !isAi ? 'hover:underline cursor-pointer' : ''
-                                } ${grpMsgNp.textColorClass}`}
-                              >
-                                {msg.senderName}
-                              </span>
-
-                              <UserBadgesStrip
-                                role={isAi ? 'ai_tutor' : isGrpAdmin ? 'admin' : cat === 'teacher' ? 'teacher' : 'student'}
-                                isAi={isAi}
-                                countryCode={isMe ? countryCode : undefined}
-                                level={isMe ? currentUserLevel : isGrpAdmin ? 99 : undefined}
-                                badges={grpMsgDeco.badges}
-                                maxCustomBadges={2}
-                                size="xs"
-                              />
-                            </div>
-                          </NameplateBannerStrip>
-
-                          <span className="text-[11px] text-[#80848e] dark:text-[#949ba4] ml-0.5 tabular-nums">
-                            {formatAccurateTime(msg.createdAt, msg.timestamp)}
-                          </span>
-                        </div>
-                      )}
-
-                      <div
-                        className={`prose dark:prose-invert max-w-none text-[14px] leading-[1.45] break-words ${
-                          isDark ? 'text-[#dbdee1]' : 'text-[#2e3338]'
-                        }`}
-                      >
-                        <Markdown>{formatDolaMath(msg.content)}</Markdown>
                       </div>
+                    )}
 
-                      {msg.attachment && msg.attachment.type === 'image' && msg.attachment.url && (
-                        <div
-                          className={`mt-2.5 rounded-xl overflow-hidden border shadow-sm max-w-md ${
-                            isDark ? 'bg-[#2b2d31] border-[#1f2023]' : 'bg-slate-50 border-slate-200'
-                          }`}
-                        >
-                          {brokenAttachmentIds[msg.id] ? (
-                            <div className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[140px]">
-                              <ImageIcon className="w-7 h-7 text-[#5865f2] opacity-80" />
-                              <p className="text-xs text-[#949ba4]">
-                                Không tải được ảnh trực tiếp. Bấm thử lại để tải lại ảnh.
-                              </p>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: false }));
-                                  const fb = msg.attachment?.fallbackUrl || msg.attachment?.url || '';
-                                  if (fb) {
-                                    setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
-                                  }
-                                }}
-                                className="px-3 py-1 rounded-lg bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-bold cursor-pointer"
-                              >
-                                Thử tải lại
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="relative group/img">
-                              <img
-                                src={attachmentOverrides[msg.id] || msg.attachment.url}
-                                alt={msg.attachment.name || 'AI Bot Attachment'}
-                                referrerPolicy="no-referrer"
-                                className="w-full max-h-[360px] object-contain cursor-pointer transition-transform duration-200 group-hover/img:scale-[1.01]"
-                                onClick={() =>
-                                  setZoomedAttachmentUrl(attachmentOverrides[msg.id] || msg.attachment!.url)
-                                }
-                                onError={() => {
-                                  const currUrl = attachmentOverrides[msg.id] || msg.attachment?.url;
-                                  const fb = msg.attachment?.fallbackUrl;
-                                  if (fb && currUrl !== fb) {
-                                    setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
-                                  } else {
-                                    setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: true }));
-                                  }
-                                }}
-                              />
-                              <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover/img:opacity-100 transition-opacity">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setZoomedAttachmentUrl(attachmentOverrides[msg.id] || msg.attachment!.url)
-                                  }
-                                  className="p-1.5 rounded-lg bg-black/70 hover:bg-black text-white cursor-pointer"
-                                  title="Phóng to ảnh"
-                                >
-                                  <Maximize2 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleDownloadAttachment(
-                                      attachmentOverrides[msg.id] || msg.attachment!.url,
-                                      msg.attachment!.name || 'ai-bot-image'
-                                    )
-                                  }
-                                  className="p-1.5 rounded-lg bg-[#248046] hover:bg-[#1a6334] text-white cursor-pointer"
-                                  title="Tải ảnh về máy"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                          {msg.attachment.name && (
-                            <div
-                              className={`px-3 py-1.5 text-[11px] border-t truncate ${
-                                isDark ? 'border-[#1f2023] text-[#949ba4]' : 'border-slate-200 text-slate-500'
-                              }`}
-                            >
-                              {msg.attachment.name}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {msg.video && (
-                        <div className="mt-2.5 max-w-md">
-                          <ChatGPTVideoPlayer
-                            video={msg.video}
-                            isDark={isDark}
-                            onOpenVideoStudio={onOpenVideoStudio}
+                    <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} min-w-0`}>
+                      {!isMe && (
+                        <div className="flex items-center gap-1.5 px-1 mb-1 flex-wrap">
+                          <span
+                            onClick={
+                              !isAi
+                                ? () =>
+                                    handleOpenSafeMemberProfile({
+                                      id: msg.senderId,
+                                      name: msg.senderName,
+                                      avatar: msg.senderAvatar,
+                                      role: msg.senderRole,
+                                    })
+                                : undefined
+                            }
+                            className={`text-xs font-bold text-slate-700 dark:text-slate-200 ${
+                              !isAi ? 'hover:underline cursor-pointer' : ''
+                            }`}
+                          >
+                            {msg.senderName}
+                          </span>
+                          <UserBadgesStrip
+                            role={isAi ? 'ai_tutor' : isGrpAdmin ? 'admin' : cat === 'teacher' ? 'teacher' : 'student'}
+                            isAi={isAi}
+                            level={isGrpAdmin ? 99 : undefined}
+                            badges={grpMsgDeco.badges}
+                            maxCustomBadges={2}
+                            size="xs"
                           />
                         </div>
                       )}
 
-                      {renderChallengeCard(msg.challengeId, false)}
+                      <div className="relative flex items-center gap-1.5">
+                        {isMe && (
+                          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleReaction(msg.id, '👍')}
+                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
+                              title="Thả 👍"
+                            >
+                              👍
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReplyingTo({
+                                  id: msg.id,
+                                  senderName: msg.senderName,
+                                  content: msg.content,
+                                })
+                              }
+                              className="p-1 rounded-full text-slate-400 hover:text-emerald-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                              title="Trả lời"
+                            >
+                              <Reply className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
 
-                      {msg.reaction && (
-                        <div className="mt-1">
+                        <div
+                          className={`px-3.5 py-2.5 rounded-2xl shadow-2xs break-words ${
+                            isMe
+                              ? 'bg-emerald-600 text-white rounded-br-sm'
+                              : isDark
+                              ? 'bg-slate-800/90 text-slate-100 border border-white/[0.08] rounded-bl-sm'
+                              : 'bg-white text-slate-900 border border-slate-200/80 rounded-bl-sm'
+                          }`}
+                        >
+                          {msg.replyTo && (
+                            <div
+                              className={`mb-2 px-2.5 py-1 rounded-lg border-l-2 text-[11px] ${
+                                isMe
+                                  ? 'bg-black/15 border-white/70 text-emerald-50'
+                                  : isDark
+                                  ? 'bg-slate-900/70 border-emerald-500 text-slate-300'
+                                  : 'bg-slate-100 border-emerald-500 text-slate-600'
+                              }`}
+                            >
+                              <div className="font-bold">@{msg.replyTo.senderName}</div>
+                              <div className="truncate opacity-85">{msg.replyTo.content}</div>
+                            </div>
+                          )}
+
+                          <div
+                            className={`prose max-w-none text-[13.5px] leading-relaxed break-words ${
+                              isMe ? 'prose-invert text-white' : isDark ? 'prose-invert text-slate-100' : 'text-slate-900'
+                            }`}
+                          >
+                            <Markdown>{formatDolaMath(msg.content)}</Markdown>
+                          </div>
+
+                          {msg.attachment && msg.attachment.type === 'image' && msg.attachment.url && (
+                            <div
+                              className={`mt-2.5 rounded-xl overflow-hidden border shadow-xs max-w-sm ${
+                                isDark ? 'bg-slate-900 border-white/10' : 'bg-slate-50 border-slate-200'
+                              }`}
+                            >
+                              {brokenAttachmentIds[msg.id] ? (
+                                <div className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[120px]">
+                                  <ImageIcon className="w-6 h-6 text-emerald-500 opacity-80" />
+                                  <p className="text-xs text-slate-400">
+                                    Không tải được ảnh trực tiếp. Bấm thử lại để tải lại ảnh.
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: false }));
+                                      const fb = msg.attachment?.fallbackUrl || msg.attachment?.url || '';
+                                      if (fb) {
+                                        setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
+                                      }
+                                    }}
+                                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                                  >
+                                    Thử tải lại
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="relative group/img">
+                                  <img
+                                    src={attachmentOverrides[msg.id] || msg.attachment.url}
+                                    alt={msg.attachment.name || 'AI Bot Attachment'}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full max-h-[320px] object-contain cursor-pointer transition-transform duration-200 group-hover/img:scale-[1.01]"
+                                    onClick={() =>
+                                      setZoomedAttachmentUrl(attachmentOverrides[msg.id] || msg.attachment!.url)
+                                    }
+                                    onError={() => {
+                                      const currUrl = attachmentOverrides[msg.id] || msg.attachment?.url;
+                                      const fb = msg.attachment?.fallbackUrl;
+                                      if (fb && currUrl !== fb) {
+                                        setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
+                                      } else {
+                                        setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: true }));
+                                      }
+                                    }}
+                                  />
+                                  <div className="absolute top-2 right-2 flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setZoomedAttachmentUrl(attachmentOverrides[msg.id] || msg.attachment!.url)
+                                      }
+                                      className="p-1.5 rounded-lg bg-black/65 hover:bg-black text-white cursor-pointer"
+                                      title="Phóng to ảnh"
+                                    >
+                                      <Maximize2 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleDownloadAttachment(
+                                          attachmentOverrides[msg.id] || msg.attachment!.url,
+                                          msg.attachment!.name || 'ai-bot-image'
+                                        )
+                                      }
+                                      className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                                      title="Tải ảnh về máy"
+                                    >
+                                      <Download className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                              {msg.attachment.name && (
+                                <div
+                                  className={`px-3 py-1.5 text-[11px] border-t truncate ${
+                                    isDark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'
+                                  }`}
+                                >
+                                  {msg.attachment.name}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {msg.video && (
+                            <div className="mt-2.5 max-w-md">
+                              <ChatGPTVideoPlayer
+                                video={msg.video}
+                                isDark={isDark}
+                                onOpenVideoStudio={onOpenVideoStudio}
+                              />
+                            </div>
+                          )}
+
+                          {renderChallengeCard(msg.challengeId, false)}
+                        </div>
+
+                        {!isMe && (
+                          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleReaction(msg.id, '👍')}
+                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
+                              title="Thả 👍"
+                            >
+                              👍
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleReaction(msg.id, '❤️')}
+                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
+                              title="Thả ❤️"
+                            >
+                              ❤️
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReplyingTo({
+                                  id: msg.id,
+                                  senderName: msg.senderName,
+                                  content: msg.content,
+                                })
+                              }
+                              className="p-1 rounded-full text-slate-400 hover:text-emerald-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                              title="Trả lời"
+                            >
+                              <Reply className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator?.clipboard?.writeText(msg.content);
+                                setToastMessage('Đã sao chép tin nhắn!');
+                                setTimeout(() => setToastMessage(''), 2000);
+                              }}
+                              className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                              title="Sao chép"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className={`flex items-center gap-2 mt-1 px-1 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`}>
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                          {formatAccurateTime(msg.createdAt, msg.timestamp)}
+                        </span>
+                        {msg.reaction && (
                           <button
                             type="button"
                             onClick={() => handleToggleReaction(msg.id, msg.reaction!)}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] border border-[#5865f2]/40 bg-[#5865f2]/15 hover:bg-[#5865f2]/25 text-xs cursor-pointer transition-colors"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-[11px] cursor-pointer"
                             title="Bấm để gỡ cảm xúc"
                           >
                             <span>{msg.reaction}</span>
-                            <span className="text-[11px] font-bold text-[#5865f2] dark:text-[#c9cdfb]">1</span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">1</span>
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
-
-                  {/* Discord Floating Hover Action Pill */}
-                  <div
-                    className={`hidden group-hover:flex items-center gap-0.5 absolute -top-3.5 right-4 p-0.5 rounded-[4px] border shadow-md text-xs z-20 ${
-                      isDark ? 'bg-[#313338] border-[#1f2023]' : 'bg-white border-slate-200'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleToggleReaction(msg.id, '👍')}
-                      className="px-1.5 py-1 rounded-[3px] hover:bg-black/5 dark:hover:bg-[#404249] transition-colors cursor-pointer"
-                      title="Thả 👍"
-                    >
-                      👍
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleReaction(msg.id, '❤️')}
-                      className="px-1.5 py-1 rounded-[3px] hover:bg-black/5 dark:hover:bg-[#404249] transition-colors cursor-pointer"
-                      title="Thả ❤️"
-                    >
-                      ❤️
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setReplyingTo({
-                          id: msg.id,
-                          senderName: msg.senderName,
-                          content: msg.content,
-                        })
-                      }
-                      className="p-1.5 rounded-[3px] text-[#4e5058] dark:text-[#b5bac1] hover:text-[#5865f2] hover:bg-black/5 dark:hover:bg-[#404249] transition-colors cursor-pointer"
-                      title="Trả lời trích dẫn"
-                    >
-                      <Reply className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator?.clipboard?.writeText(msg.content);
-                        setToastMessage('Đã sao chép tin nhắn!');
-                        setTimeout(() => setToastMessage(''), 2000);
-                      }}
-                      className="p-1.5 rounded-[3px] text-[#4e5058] dark:text-[#b5bac1] hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-[#404249] transition-colors cursor-pointer"
-                      title="Sao chép tin nhắn"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
                   </div>
                 </div>
               );
             })
           )}
+          </div>
 
           <div ref={messagesEndRef} />
         </div>
 
-        {/* DISCORD MESSAGE COMPOSER REGION */}
-        <div className="px-4 pb-4 pt-1 relative shrink-0">
+        {/* MINIMALIST MESSAGE COMPOSER REGION */}
+        <div
+          className={`px-3 sm:px-4 pb-3 pt-2 border-t relative shrink-0 ${
+            isDark ? 'bg-slate-950/95 border-white/[0.06]' : 'bg-white border-slate-200/80'
+          }`}
+        >
           {/* LIVE @MENTION POPOVER */}
           {mentionQuery !== null && mentionCandidates.length > 0 && (
             <div
-              className={`absolute bottom-full left-4 right-4 mb-2 max-h-60 overflow-y-auto rounded-[8px] border shadow-2xl z-40 p-1.5 space-y-0.5 ${
+              className={`absolute bottom-full left-4 right-4 mb-2 max-h-60 overflow-y-auto rounded-2xl border shadow-2xl z-40 p-1.5 space-y-0.5 ${
                 isDark
-                  ? 'bg-[#2b2d31] border-[#1f2023] text-[#dbdee1]'
+                  ? 'bg-slate-900 border-white/10 text-slate-100'
                   : 'bg-white border-slate-200 text-slate-800'
               }`}
             >
-              <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#949ba4] border-b border-black/10 dark:border-white/10 mb-1">
+              <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-black/10 dark:border-white/10 mb-1">
                 <span>Tag Admin, Thành viên hoặc AI (@)</span>
-                <span className="text-[#5865f2] dark:text-[#949cf7]">↑↓ Enter để chọn</span>
+                <span className="text-emerald-500">↑↓ Enter để chọn</span>
               </div>
               {mentionCandidates.map((cand, idx) => {
                 const isSelected = idx === mentionActiveIdx;
@@ -8038,18 +7500,18 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     key={cand.id}
                     type="button"
                     onClick={() => handleInsertMention(cand.name)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[4px] text-left transition-colors cursor-pointer ${
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#5865f2] text-white'
+                        ? 'bg-emerald-600 text-white'
                         : isDark
-                        ? 'hover:bg-[#35373c] text-[#dbdee1]'
+                        ? 'hover:bg-white/[0.06] text-slate-200'
                         : 'hover:bg-slate-100 text-slate-800'
                     }`}
                   >
                     {cand.avatar ? (
                       <img src={cand.avatar} alt={cand.name} className="w-6 h-6 rounded-full object-cover shrink-0" />
                     ) : (
-                      <div className="w-6 h-6 rounded-full bg-[#5865f2]/20 text-[#5865f2] flex items-center justify-center text-[10px] font-bold shrink-0">
+                      <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center text-[10px] font-bold shrink-0">
                         {cand.name.slice(0, 2).toUpperCase()}
                       </div>
                     )}
@@ -8057,17 +7519,17 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-bold truncate">@{cand.name}</span>
                         {cand.isAdmin && (
-                          <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/20 text-amber-400 font-black">
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400 font-black">
                             ADMIN
                           </span>
                         )}
                         {cand.isAi && (
-                          <span className="text-[9px] px-1 py-0.2 rounded bg-[#5865f2] text-white font-black">
-                            APP
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-600 text-white font-black">
+                            AI
                           </span>
                         )}
                       </div>
-                      <p className={`text-[10px] truncate ${isSelected ? 'text-indigo-100' : 'text-[#949ba4]'}`}>
+                      <p className={`text-[10px] truncate ${isSelected ? 'text-emerald-100' : 'text-slate-400'}`}>
                         {cand.roleLabel}
                       </p>
                     </div>
@@ -8080,9 +7542,9 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           {/* Quick + Actions Menu */}
           {showComposerPlusMenu && (
             <div
-              className={`absolute bottom-full left-4 mb-2 w-56 rounded-[6px] border shadow-xl z-40 p-1.5 space-y-1 text-xs ${
+              className={`absolute bottom-full left-4 mb-2 w-60 rounded-2xl border shadow-xl z-40 p-1.5 space-y-0.5 text-xs ${
                 isDark
-                  ? 'bg-[#2b2d31] border-[#1f2023] text-[#dbdee1]'
+                  ? 'bg-slate-900 border-white/10 text-slate-200'
                   : 'bg-white border-slate-200 text-slate-800'
               }`}
             >
@@ -8094,7 +7556,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   if (!trimmed) setInputMessage('@Max10 AI ');
                   else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] hover:bg-[#5865f2] hover:text-white cursor-pointer transition-colors"
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>Gọi @Max10 AI giải bài</span>
@@ -8108,7 +7570,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     if (!trimmed) setInputMessage('@Admin ');
                     else if (!trimmed.toLowerCase().includes('@admin')) setInputMessage(`@Admin ${trimmed}`);
                   }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] hover:bg-[#5865f2] hover:text-white cursor-pointer transition-colors"
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
                 >
                   <Crown className="w-4 h-4 text-amber-400" />
                   <span>Hỏi @Admin trực tiếp</span>
@@ -8121,9 +7583,9 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     setShowComposerPlusMenu(false);
                     handleStartDuelWithMember(null);
                   }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] hover:bg-[#248046] hover:text-white cursor-pointer transition-colors"
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
                 >
-                  <Swords className="w-4 h-4 text-[#23a559]" />
+                  <Swords className="w-4 h-4 text-emerald-500" />
                   <span>Mở trận Thi đấu kiến thức</span>
                 </button>
               )}
@@ -8133,7 +7595,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   setShowComposerPlusMenu(false);
                   setInputMessage('/ve ');
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] hover:bg-[#5865f2] hover:text-white cursor-pointer transition-colors"
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
               >
                 <ImageIcon className="w-4 h-4 text-sky-400" />
                 <span>Lệnh /ve (Vẽ ảnh AI)</span>
@@ -8142,9 +7604,20 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 type="button"
                 onClick={() => {
                   setShowComposerPlusMenu(false);
+                  setInputMessage('/video ');
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+              >
+                <Video className="w-4 h-4 text-violet-400" />
+                <span>Lệnh /video (Tạo video AI)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowComposerPlusMenu(false);
                   setInputMessage('/sodo ');
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] hover:bg-[#5865f2] hover:text-white cursor-pointer transition-colors"
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
               >
                 <Rocket className="w-4 h-4 text-emerald-400" />
                 <span>Lệnh /sodo (Vẽ sơ đồ tư duy)</span>
@@ -8155,7 +7628,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   setShowComposerPlusMenu(false);
                   setInputMessage('/ai ');
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] hover:bg-[#5865f2] hover:text-white cursor-pointer transition-colors"
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
               >
                 <Bot className="w-4 h-4 text-indigo-400" />
                 <span>Lệnh /ai (Hỏi AI Bot)</span>
@@ -8166,7 +7639,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   setShowComposerPlusMenu(false);
                   handleSendQuickLike();
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] hover:bg-[#5865f2] hover:text-white cursor-pointer transition-colors"
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
               >
                 <ThumbsUp className="w-4 h-4" />
                 <span>Gửi Like 👍 nhanh</span>
@@ -8177,8 +7650,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           {/* Quick Emoji Picker Drawer */}
           {showEmojiPicker && (
             <div
-              className={`mb-2 px-3 py-2 rounded-[8px] border flex items-center gap-2 overflow-x-auto ${
-                isDark ? 'bg-[#2b2d31] border-[#1f2023]' : 'bg-[#f2f3f5] border-slate-200'
+              className={`mb-2 px-3 py-2 rounded-2xl border flex items-center gap-2 overflow-x-auto ${
+                isDark ? 'bg-slate-900 border-white/10' : 'bg-slate-50 border-slate-200'
               }`}
             >
               {['👍', '❤️', '😊', '🎉', '🔥', '📚', '📐', '🎯', '💯', '✨', '✍️', '🙏'].map((emoji) => (
@@ -8200,14 +7673,14 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           {/* Quoted Replying Bar docked above composer */}
           {replyingTo && (
             <div
-              className={`px-3 py-1.5 rounded-t-[8px] flex items-center justify-between text-xs border-b ${
+              className={`px-3 py-1.5 rounded-t-2xl flex items-center justify-between text-xs border-x border-t ${
                 isDark
-                  ? 'bg-[#2b2d31] border-[#1f2023] text-[#b5bac1]'
-                  : 'bg-[#e3e5e8] border-slate-300/70 text-slate-700'
+                  ? 'bg-slate-900 border-white/10 text-slate-300'
+                  : 'bg-slate-100 border-slate-200 text-slate-700'
               }`}
             >
               <div className="flex items-center gap-2 truncate">
-                <Reply className="w-3.5 h-3.5 text-[#5865f2] shrink-0" />
+                <Reply className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 <span className="truncate">
                   Đang trả lời <strong className="text-slate-900 dark:text-white">@{replyingTo.senderName}</strong>:{' '}
                   <span className="opacity-80">"{replyingTo.content}"</span>
@@ -8216,7 +7689,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setReplyingTo(null)}
-                className="p-0.5 rounded-full text-[#949ba4] hover:text-rose-500 cursor-pointer shrink-0"
+                className="p-0.5 rounded-full text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
                 title="Hủy trả lời"
               >
                 <X className="w-3.5 h-3.5" />
@@ -8224,22 +7697,26 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
           )}
 
-          {/* DISCORD ROUNDED COMPOSER BAR */}
+          {/* MINIMALIST ROUNDED COMPOSER BAR */}
           <form
             onSubmit={handleSendMessage}
-            className={`flex items-center gap-2 px-3 py-2 ${
-              replyingTo ? 'rounded-b-[8px]' : 'rounded-[8px]'
-            } ${isDark ? 'bg-[#383a40]' : 'bg-[#ebedef]'}`}
+            className={`flex items-center gap-2 px-3 py-2 border ${
+              replyingTo ? 'rounded-b-2xl' : 'rounded-2xl'
+            } ${
+              isDark
+                ? 'bg-slate-900 border-white/[0.08]'
+                : 'bg-slate-100 border-transparent focus-within:bg-white focus-within:border-emerald-500/60'
+            }`}
           >
             <button
               type="button"
               onClick={() => setShowComposerPlusMenu((prev) => !prev)}
-              className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+              className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                 isDark
-                  ? 'bg-[#b5bac1] text-[#313338] hover:bg-white'
-                  : 'bg-[#4e5058] text-white hover:bg-slate-900'
+                  ? 'bg-white/10 text-slate-200 hover:bg-emerald-600 hover:text-white'
+                  : 'bg-slate-200 text-slate-700 hover:bg-emerald-600 hover:text-white'
               }`}
-              title="Thêm tiện ích (@Max10 AI, @Admin, Thi đấu)"
+              title="Thêm tiện ích (@Max10 AI, @Admin, /ve, /video, Thi đấu)"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
             </button>
@@ -8316,7 +7793,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 if (!trimmed) setInputMessage('@Max10 AI ');
                 else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
               }}
-              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[#5865f2]/15 hover:bg-[#5865f2]/25 text-[#5865f2] dark:text-[#949cf7] text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
               title="Gọi Gia sư @Max10 AI giải bài trực tiếp"
             >
               <Sparkles className="w-3 h-3" />
@@ -8326,7 +7803,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             <button
               type="button"
               onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-              className="p-1 text-[#4e5058] dark:text-[#b5bac1] hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
+              className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
               title="Chọn biểu tượng cảm xúc"
             >
               <Smile className="w-5 h-5" />
@@ -8336,7 +7813,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               <button
                 type="submit"
                 disabled={isSendingDm || isAiReplying}
-                className="p-1.5 px-2.5 rounded-[4px] bg-[#5865f2] hover:bg-[#4752c4] text-white font-bold text-xs transition-colors flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                className="p-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
                 title="Gửi tin nhắn"
               >
                 <Send className="w-3.5 h-3.5" />
@@ -8346,7 +7823,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               <button
                 type="button"
                 onClick={handleSendQuickLike}
-                className="p-1 text-[#4e5058] dark:text-[#b5bac1] hover:text-[#5865f2] cursor-pointer shrink-0"
+                className="p-1 text-slate-500 dark:text-slate-400 hover:text-emerald-500 cursor-pointer shrink-0"
                 title="Gửi Like 👍 nhanh"
               >
                 <ThumbsUp className="w-5 h-5" />
@@ -8359,471 +7836,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           </>
         )}
       </div>
-
-      {/* 4. DISCORD RIGHT MEMBER LIST & INFO SIDEBAR */}
-      {showRightDrawer && (
-        <>
-          <div
-            onClick={() => setShowRightDrawer(false)}
-            className="xl:hidden fixed inset-0 bg-black/45 z-30"
-          />
-          <aside
-            className={`fixed inset-y-0 right-0 z-40 xl:static xl:z-auto w-[252px] border-l flex flex-col shrink-0 overflow-hidden select-none shadow-2xl xl:shadow-none ${
-              isDark
-                ? 'bg-[#2b2d31] border-[#1f2023] text-[#949ba4]'
-                : 'bg-[#f2f3f5] border-slate-200 text-[#4e5058]'
-            }`}
-          >
-            {/* Sidebar Header & Tabs */}
-            <div
-              className={`h-12 px-3 border-b flex items-center justify-between gap-2 shrink-0 ${
-                isDark ? 'border-[#1f2023]' : 'border-slate-200/90'
-              }`}
-            >
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setRightDrawerTab('members')}
-                  className={`px-2.5 py-1 rounded-[4px] text-xs font-bold transition-colors cursor-pointer ${
-                    rightDrawerTab === 'members'
-                      ? isDark
-                        ? 'bg-[#404249] text-white'
-                        : 'bg-[#d4d7dc] text-slate-900'
-                      : 'hover:bg-black/5 dark:hover:bg-[#35373c]'
-                  }`}
-                >
-                  Thành viên
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRightDrawerTab('files')}
-                  className={`px-2.5 py-1 rounded-[4px] text-xs font-bold transition-colors cursor-pointer ${
-                    rightDrawerTab === 'files'
-                      ? isDark
-                        ? 'bg-[#404249] text-white'
-                        : 'bg-[#d4d7dc] text-slate-900'
-                      : 'hover:bg-black/5 dark:hover:bg-[#35373c]'
-                  }`}
-                >
-                  Tài liệu &amp; Cài đặt
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowRightDrawer(false)}
-                className="p-1 rounded-[4px] hover:bg-black/10 dark:hover:bg-[#35373c] cursor-pointer"
-                title="Đóng danh sách"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-3 space-y-4">
-              {rightDrawerTab === 'members' ? (
-                activeMode === 'group' && activeGroup ? (
-                  (() => {
-                    const humanMembers = activeGroup.members.filter((m) => !isAiEntity(m));
-                    const admins = humanMembers.filter(
-                      (m) => m.role === 'admin' || isAdminForGroup(activeGroup, m.id)
-                    );
-                    const nonAdmins = humanMembers.filter(
-                      (m) => m.role !== 'admin' && !isAdminForGroup(activeGroup, m.id)
-                    );
-                    const onlineMembers = nonAdmins.filter(
-                      (m) => (m.id === activeUserId ? userPresence : m.presenceStatus || 'online') !== 'offline'
-                    );
-                    const offlineMembers = nonAdmins.filter(
-                      (m) => (m.id === activeUserId ? userPresence : m.presenceStatus || 'online') === 'offline'
-                    );
-
-                    const renderMemberGroup = (
-                      title: string,
-                      list: GroupMember[],
-                      forceOfflineStyle = false
-                    ) => {
-                      if (list.length === 0) return null;
-                      return (
-                        <div className="space-y-1.5">
-                          <div className="px-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-[#80848e] dark:text-[#949ba4]">
-                            {title} — {list.length}
-                          </div>
-                          {list.map((member, mIdx) => {
-                            const isGrpAdmin =
-                              member.role === 'admin' || isAdminForGroup(activeGroup, member.id);
-                            const isSelfMember = member.id === activeUserId;
-                            const cat = getSenderCategory(member, {
-                              isGroupAdmin: isGrpAdmin,
-                              isDirectFriend: isFriend(member.id),
-                            });
-                            const memberStatus: UserPresenceStatus = isSelfMember
-                              ? userPresence
-                              : member.presenceStatus || 'online';
-                            const mDeco = resolveMemberDecoration(
-                              member.id,
-                              isGrpAdmin ? 'admin' : member.role,
-                              false,
-                              member.name
-                            );
-                            const mNp = getNameplateById(mDeco.nameplateId);
-
-                            return (
-                              <NameplateBannerStrip
-                                key={`${member.id}-${mIdx}`}
-                                nameplateId={mDeco.nameplateId}
-                                compact
-                                onClick={() =>
-                                  handleOpenSafeMemberProfile({
-                                    id: member.id,
-                                    name: member.name,
-                                    avatar: member.avatar,
-                                    role: member.role,
-                                    school: member.school,
-                                    presenceStatus: memberStatus,
-                                  })
-                                }
-                                className={`rounded-xl px-2 py-1.5 shadow-xs ${
-                                  forceOfflineStyle ? 'opacity-65 hover:opacity-100' : ''
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <UserAvatarWithStatus
-                                    name={member.name}
-                                    src={member.avatar}
-                                    presenceStatus={memberStatus}
-                                    frameId={mDeco.frameId}
-                                    size="sm"
-                                  />
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1 flex-wrap">
-                                      <span
-                                        className={`text-[12.5px] font-black truncate drop-shadow-xs ${
-                                          cat === 'admin'
-                                            ? 'text-amber-200'
-                                            : cat === 'teacher'
-                                            ? 'text-emerald-200'
-                                            : mNp.textColorClass
-                                        }`}
-                                      >
-                                        {member.name}
-                                      </span>
-                                    </div>
-                                    <div className="mt-0.5 flex items-center gap-1 flex-wrap">
-                                      <UserBadgesStrip
-                                        role={isGrpAdmin ? 'admin' : cat === 'teacher' ? 'teacher' : 'student'}
-                                        countryCode={isSelfMember ? countryCode : undefined}
-                                        level={isSelfMember ? currentUserLevel : isGrpAdmin ? 99 : undefined}
-                                        badges={mDeco.badges}
-                                        maxCustomBadges={2}
-                                        size="xs"
-                                      />
-                                    </div>
-                                  </div>
-                                </div>
-                              </NameplateBannerStrip>
-                            );
-                          })}
-                        </div>
-                      );
-                    };
-
-                    const aiDeco = resolveMemberDecoration('ai-max10-group', 'ai_tutor', true, 'Max10 AI');
-
-                    return (
-                      <>
-                        <div className="flex items-center justify-between px-1">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {activeGroup.name}
-                          </span>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setShowDecorationModal(true)}
-                              className="text-[11px] font-bold text-amber-500 hover:underline flex items-center gap-0.5 cursor-pointer"
-                              title="Tùy chỉnh Dải nền tên, Khung Avatar & Huy hiệu"
-                            >
-                              <Palette className="w-3 h-3" />
-                              <span>Trang trí</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setShowAddMemberModal(true)}
-                              className="text-[11px] font-bold text-[#5865f2] dark:text-[#949cf7] hover:underline flex items-center gap-1 cursor-pointer"
-                            >
-                              <UserPlus className="w-3 h-3" />
-                              <span>Mời bạn</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {renderMemberGroup('ADMIN', admins)}
-
-                        {/* MAX10 AI BOT */}
-                        <div className="space-y-1.5">
-                          <div className="px-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-[#80848e] dark:text-[#949ba4]">
-                            TRỰC TUYẾN BOT — 1
-                          </div>
-                          <NameplateBannerStrip
-                            nameplateId={aiDeco.nameplateId}
-                            compact
-                            onClick={() => {
-                              setDiscordChannel(
-                                activeGroup.id === 'community-chat-max10' ? 'hoi_dap_max10_bot' : 'ai_tutor'
-                              );
-                              if (!inputMessage.toLowerCase().includes('@max10')) {
-                                setInputMessage('@Max10 ');
-                              }
-                            }}
-                            className="rounded-xl px-2 py-1.5 shadow-xs"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <UserAvatarWithStatus
-                                name="Max10 AI"
-                                src="/max10-avatar.jpg"
-                                presenceStatus="online"
-                                frameId={aiDeco.frameId}
-                                size="sm"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-[12.5px] font-black text-white truncate drop-shadow-xs">
-                                    Max10 AI
-                                  </span>
-                                  <span className="bg-[#5865f2] text-[9px] px-1.5 py-0.5 rounded text-white font-bold uppercase">
-                                    BOT
-                                  </span>
-                                </div>
-                                <div className="text-[10px] text-white/80 truncate">
-                                  Đang hỗ trợ cộng đồng
-                                </div>
-                              </div>
-                            </div>
-                          </NameplateBannerStrip>
-                        </div>
-
-                        {renderMemberGroup('TRỰC TUYẾN', onlineMembers)}
-                        {renderMemberGroup('NGOẠI TUYẾN', offlineMembers, true)}
-                      </>
-                    );
-                  })()
-                ) : activeMode === 'direct' && activeFriend ? (
-                  (() => {
-                    const dmDeco = resolveMemberDecoration(
-                      activeFriend.id,
-                      (activeFriend as any).role,
-                      false,
-                      activeFriend.name
-                    );
-                    const dmNp = getNameplateById(dmDeco.nameplateId);
-                    return (
-                      <div className="space-y-4">
-                        <div
-                          className={`rounded-2xl border overflow-hidden text-center ${
-                            isDark ? 'bg-[#1e1f22] border-[#111214]' : 'bg-white border-slate-200'
-                          }`}
-                        >
-                          <NameplateBannerStrip nameplateId={dmDeco.nameplateId} className="px-3 pt-4 pb-3">
-                            <div className="mx-auto inline-block">
-                              <UserAvatarWithStatus
-                                name={activeFriend.name}
-                                src={activeFriend.avatar}
-                                presenceStatus={activeFriend.presenceStatus || 'online'}
-                                frameId={dmDeco.frameId}
-                                size="xl"
-                                onClick={
-                                  activeFriend.id !== 'all_broadcast'
-                                    ? () =>
-                                        handleOpenSafeMemberProfile(
-                                          {
-                                            id: activeFriend.id,
-                                            name: activeFriend.name,
-                                            avatar: activeFriend.avatar,
-                                            role: (activeFriend as any).role,
-                                            school: activeFriend.school,
-                                            presenceStatus: activeFriend.presenceStatus,
-                                          },
-                                          'Bạn bè 1-1'
-                                        )
-                                    : undefined
-                                }
-                              />
-                            </div>
-                            <h3 className={`text-sm font-black mt-2 ${dmNp.textColorClass}`}>
-                              {activeConversationTitle}
-                            </h3>
-                            <p className={`text-[11px] ${dmNp.subTextColorClass}`}>{activeConversationStatus}</p>
-                            <div className="mt-1.5 flex justify-center">
-                              <UserBadgesStrip
-                                role={(activeFriend as any).role === 'admin' ? 'admin' : 'student'}
-                                badges={dmDeco.badges}
-                                size="xs"
-                              />
-                            </div>
-                          </NameplateBannerStrip>
-
-                          <div className="p-3 space-y-1.5">
-                            {activeFriend.id !== 'all_broadcast' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleOpenSafeMemberProfile(
-                                      {
-                                        id: activeFriend.id,
-                                        name: activeFriend.name,
-                                        avatar: activeFriend.avatar,
-                                        role: (activeFriend as any).role,
-                                        school: activeFriend.school,
-                                        presenceStatus: activeFriend.presenceStatus,
-                                      },
-                                      'Bạn bè 1-1'
-                                    )
-                                  }
-                                  className="w-full py-1.5 px-2.5 rounded-[4px] bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-bold cursor-pointer"
-                                >
-                                  Xem hồ sơ Discord
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleStartDuelWithMember(
-                                      buildSafePublicProfile({
-                                        id: activeFriend.id,
-                                        name: activeFriend.name,
-                                        avatar: activeFriend.avatar,
-                                        role: (activeFriend as any).role,
-                                        school: activeFriend.school,
-                                        presenceStatus: activeFriend.presenceStatus,
-                                        isFriend: isFriend(activeFriend.id),
-                                      })
-                                    )
-                                  }
-                                  className="w-full py-1.5 px-2.5 rounded-[4px] bg-[#248046] hover:bg-[#1a6334] text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
-                                >
-                                  <Swords className="w-3.5 h-3.5" />
-                                  <span>Thách đấu kiến thức</span>
-                                </button>
-                              </>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setShowDecorationModal(true)}
-                              className={`w-full py-1.5 px-2.5 rounded-[4px] border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer ${
-                                isDark
-                                  ? 'border-white/10 hover:bg-[#35373c] text-amber-300'
-                                  : 'border-slate-200 hover:bg-slate-100 text-[#5865f2]'
-                              }`}
-                            >
-                              <Palette className="w-3.5 h-3.5" />
-                              <span>Trang trí hồ sơ của tôi</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()
-                ) : null
-              ) : (
-                <>
-                  {/* Shared Media & Files Tabs */}
-                  <div>
-                    <div className="flex items-center gap-1.5 mb-3">
-                      <button
-                        onClick={() => setSharedFilesTab('media')}
-                        className={`flex-1 py-1.5 text-xs font-bold rounded-[4px] transition-colors cursor-pointer ${
-                          sharedFilesTab === 'media'
-                            ? 'bg-[#5865f2] text-white'
-                            : 'hover:bg-black/5 dark:hover:bg-[#35373c]'
-                        }`}
-                      >
-                        Hình ảnh (4)
-                      </button>
-                      <button
-                        onClick={() => setSharedFilesTab('files')}
-                        className={`flex-1 py-1.5 text-xs font-bold rounded-[4px] transition-colors cursor-pointer ${
-                          sharedFilesTab === 'files'
-                            ? 'bg-[#5865f2] text-white'
-                            : 'hover:bg-black/5 dark:hover:bg-[#35373c]'
-                        }`}
-                      >
-                        Tài liệu (3)
-                      </button>
-                    </div>
-
-                    {sharedFilesTab === 'media' ? (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="aspect-square rounded-[6px] bg-white dark:bg-[#1e1f22] border border-slate-200 dark:border-[#111214] flex flex-col items-center justify-center p-2 text-center text-[10px]">
-                          <span className="text-xl mb-1">📐</span>
-                          <span className="font-semibold line-clamp-1">Hinh_tron_O.png</span>
-                        </div>
-                        <div className="aspect-square rounded-[6px] bg-white dark:bg-[#1e1f22] border border-slate-200 dark:border-[#111214] flex flex-col items-center justify-center p-2 text-center text-[10px]">
-                          <span className="text-xl mb-1">📝</span>
-                          <span className="font-semibold line-clamp-1">So_do_tu_duy.jpg</span>
-                        </div>
-                        <div className="aspect-square rounded-[6px] bg-white dark:bg-[#1e1f22] border border-slate-200 dark:border-[#111214] flex flex-col items-center justify-center p-2 text-center text-[10px]">
-                          <span className="text-xl mb-1">📊</span>
-                          <span className="font-semibold line-clamp-1">Do_thi_ham_so.png</span>
-                        </div>
-                        <div className="aspect-square rounded-[6px] bg-white dark:bg-[#1e1f22] border border-slate-200 dark:border-[#111214] flex flex-col items-center justify-center p-2 text-center text-[10px]">
-                          <span className="text-xl mb-1">🎓</span>
-                          <span className="font-semibold line-clamp-1">De_thi_chuyen.jpg</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <div className="p-2.5 rounded-[6px] bg-white dark:bg-[#1e1f22] border border-slate-200 dark:border-[#111214] flex items-center justify-between text-xs">
-                          <div className="min-w-0">
-                            <p className="font-bold text-slate-800 dark:text-[#dbdee1] truncate">De_thi_thu_vao_10_2026.pdf</p>
-                            <p className="text-[10px] text-[#949ba4]">1.4 MB · 19:30</p>
-                          </div>
-                          <Download className="w-4 h-4 text-[#5865f2] shrink-0 cursor-pointer" />
-                        </div>
-                        <div className="p-2.5 rounded-[6px] bg-white dark:bg-[#1e1f22] border border-slate-200 dark:border-[#111214] flex items-center justify-between text-xs">
-                          <div className="min-w-0">
-                            <p className="font-bold text-slate-800 dark:text-[#dbdee1] truncate">De_cuong_Toan_chuong_3.docx</p>
-                            <p className="text-[10px] text-[#949ba4]">520 KB · Hôm qua</p>
-                          </div>
-                          <Download className="w-4 h-4 text-[#5865f2] shrink-0 cursor-pointer" />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Privacy & Settings */}
-                  <div className="pt-2 border-t border-black/10 dark:border-[#35363c] space-y-2 text-xs">
-                    {activeMode === 'direct' && activeFriend && activeFriend.id !== 'all_broadcast' ? (
-                      <>
-                        <button
-                          onClick={() => handleToggleFriend(activeFriend)}
-                          className="w-full py-2 px-3 rounded-[4px] border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 transition-colors font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <UserMinus className="w-4 h-4" />
-                          <span>Hủy kết bạn</span>
-                        </button>
-                        <button
-                          onClick={() => setUserToBlock({ id: activeFriend.id, name: activeFriend.name })}
-                          className="w-full py-2 px-3 rounded-[4px] border border-black/10 dark:border-[#35363c] hover:bg-black/5 dark:hover:bg-[#35373c] transition-colors font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <Ban className="w-4 h-4 text-rose-500" />
-                          <span>Chặn người này</span>
-                        </button>
-                      </>
-                    ) : activeMode === 'group' && activeGroup ? (
-                      <button
-                        onClick={() => setGroupToDelete(activeGroup)}
-                        className="w-full py-2 px-3 rounded-[4px] border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 transition-colors font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        <span>Xóa / Rời khỏi nhóm này</span>
-                      </button>
-                    ) : null}
-                  </div>
-                </>
-              )}
-            </div>
-          </aside>
-        </>
-      )}
       </div>
+
 
       {/* 5. VIDEO & AUDIO CALL MODAL WITH REAL CAMERA & MIC */}
       {callModal && (
@@ -11008,7 +10022,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                             onClick={() => {
                               setActiveGroupId(grp.id);
                               setActiveMode('group');
-                              setSidebarTab('groups');
+                              setFilterTab('all');
                               setShowSearchGroupsModal(false);
                             }}
                             className="py-2 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"

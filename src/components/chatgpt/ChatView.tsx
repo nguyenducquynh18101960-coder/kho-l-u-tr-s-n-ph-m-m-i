@@ -108,6 +108,7 @@ interface ChatViewProps {
       quizSubject?: QuizTopicId;
       quizRole?: QuizRole;
       isImageMode?: boolean;
+      isVideoMode?: boolean;
     }
   ) => void;
   onRegenerate: () => void;
@@ -217,7 +218,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
     isImage: boolean;
     size: number;
   } | null>(null);
-  const [isImageMode, setIsImageMode] = useState(false);
+  const [mediaMode, setMediaMode] = useState<'auto' | 'image' | 'video'>('auto');
+  const [showMediaModeMenu, setShowMediaModeMenu] = useState(false);
+  const [pendingMediaKind, setPendingMediaKind] = useState<
+    'text' | 'image' | 'video' | 'edit_image' | 'edit_video'
+  >('text');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
   const [failedImgUrls, setFailedImgUrls] = useState<Record<string, boolean>>({});
@@ -593,6 +598,68 @@ export const ChatView: React.FC<ChatViewProps> = ({
     ? SLASH_COMMANDS.filter((c) => c.command.startsWith(trimmedInput.toLowerCase()))
     : [];
 
+  const detectPendingMediaKind = (
+    rawText: string,
+    modeOverride: 'auto' | 'image' | 'video'
+  ): 'text' | 'image' | 'video' | 'edit_image' | 'edit_video' => {
+    const lower = rawText.toLowerCase().trim();
+    const lastAssistantWithMedia = [...messages]
+      .reverse()
+      .find((m) => m.role === 'assistant' && (m.generatedVideo || m.generatedImage || m.generatedImages?.length));
+    const hasPrevVideo = Boolean(lastAssistantWithMedia?.generatedVideo);
+    const hasPrevImage = Boolean(
+      lastAssistantWithMedia && (lastAssistantWithMedia.generatedImage || lastAssistantWithMedia.generatedImages?.length)
+    );
+    const looksLikeEdit =
+      /^(thêm|đổi|bỏ|xóa|sửa|chỉnh|làm|biến|chuyển|tô|tăng tốc|giảm tốc)\b/i.test(lower) ||
+      ['đổi màu', 'sang màu', 'thay nền', 'đổi nền', 'chuyển động nhanh', 'nhanh hơn', 'chậm hơn', 'chậm lại', 'sửa ảnh', 'sửa video', 'lời thoại'].some((k) =>
+        lower.includes(k)
+      );
+
+    if (modeOverride === 'video') return hasPrevVideo && looksLikeEdit ? 'edit_video' : 'video';
+    if (modeOverride === 'image') return hasPrevImage && looksLikeEdit ? 'edit_image' : 'image';
+
+    const videoKw = [
+      'tạo video',
+      'làm video',
+      'dựng video',
+      'hoạt hình',
+      'tạo clip',
+      'làm clip',
+      'clip ngắn',
+      'video ngắn',
+      'video bài giảng',
+      'video người ai nói',
+      'animation',
+      'create video',
+    ];
+    if (videoKw.some((k) => lower.includes(k))) return 'video';
+
+    const imageKw = [
+      'vẽ ',
+      'hãy vẽ',
+      'tạo ảnh',
+      'vẽ ảnh',
+      'vẽ hình',
+      'vẽ tranh',
+      'minh họa',
+      'hình ảnh',
+      'tạo poster',
+      'làm poster',
+      'tạo banner',
+      'avatar',
+      'draw ',
+      'create image',
+    ];
+    if (imageKw.some((k) => lower.includes(k))) return 'image';
+
+    if (looksLikeEdit) {
+      if (hasPrevVideo) return 'edit_video';
+      if (hasPrevImage) return 'edit_image';
+    }
+    return 'text';
+  };
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if ((!input.trim() && !attachedImage) || loading) return;
@@ -629,12 +696,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
       (attachedImage && !attachedImage.isImage
         ? `Hãy đọc và phân tích nội dung tệp "${attachedImage.name}" giúp mình.`
         : '');
+
+    const nextPending = attachedImage ? 'text' : detectPendingMediaKind(userTextPayload, mediaMode);
+    setPendingMediaKind(nextPending);
+
     onSendMessage(
       userTextPayload,
       attachedImage,
       deepThinking || selectedModel === 'deepthink',
       activeModePayload,
-      !attachedImage && isImageMode ? { isImageMode: true } : undefined
+      !attachedImage && mediaMode === 'image'
+        ? { isImageMode: true }
+        : !attachedImage && mediaMode === 'video'
+        ? { isVideoMode: true }
+        : undefined
     );
     setInput('');
     setAttachedImage(null);
@@ -657,14 +732,62 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const isEmptyState = messages.length === 0;
 
-  // Quick subject options in Floating Command Bar
+  // Quick subject options in Floating Command Bar (Distinct color coding per subject)
   const quickSubjects = [
-    { id: 'toan', label: 'Toán', prompt: '[Toán] Giải giúp mình bài tập: ', icon: Calculator },
-    { id: 'van', label: 'Văn', prompt: '[Ngữ văn] Lập dàn ý & phân tích: ', icon: PenTool },
-    { id: 'anh', label: 'Anh', prompt: '[Tiếng Anh] Giải thích ngữ pháp & sửa câu: ', icon: BookOpen },
-    { id: 'khtn', label: 'KHTN', prompt: '[KHTN] Giải bài tập & giải thích hiện tượng: ', icon: FlaskConical },
-    { id: 'su_dia', label: 'Sử & Địa', prompt: '[Lịch sử & Địa lý] Tóm tắt trọng tâm: ', icon: Compass },
-    { id: 'all_in_one', label: 'Đa năng AI', prompt: '[Đa năng] Hỗ trợ lập trình, viết bài, dịch thuật hoặc tóm tắt: ', icon: Sparkles },
+    {
+      id: 'toan',
+      label: 'Toán',
+      prompt: '[Toán] Giải giúp mình bài tập: ',
+      icon: Calculator,
+      activeStyle: 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-500 shadow-[0_2px_0_0_#1d4ed8]',
+      iconColor: 'text-blue-500 dark:text-blue-400',
+      idleHover: 'hover:border-blue-400/60',
+    },
+    {
+      id: 'van',
+      label: 'Văn',
+      prompt: '[Ngữ văn] Lập dàn ý & phân tích: ',
+      icon: PenTool,
+      activeStyle: 'bg-gradient-to-r from-rose-500 to-pink-600 text-white border-rose-500 shadow-[0_2px_0_0_#be123c]',
+      iconColor: 'text-rose-500 dark:text-rose-400',
+      idleHover: 'hover:border-rose-400/60',
+    },
+    {
+      id: 'anh',
+      label: 'Anh',
+      prompt: '[Tiếng Anh] Giải thích ngữ pháp & sửa câu: ',
+      icon: BookOpen,
+      activeStyle: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-500 shadow-[0_2px_0_0_#b45309]',
+      iconColor: 'text-amber-500 dark:text-amber-400',
+      idleHover: 'hover:border-amber-400/60',
+    },
+    {
+      id: 'khtn',
+      label: 'KHTN',
+      prompt: '[KHTN] Giải bài tập & giải thích hiện tượng: ',
+      icon: FlaskConical,
+      activeStyle: 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-emerald-500 shadow-[0_2px_0_0_#047857]',
+      iconColor: 'text-emerald-500 dark:text-emerald-400',
+      idleHover: 'hover:border-emerald-400/60',
+    },
+    {
+      id: 'su_dia',
+      label: 'Sử & Địa',
+      prompt: '[Lịch sử & Địa lý] Tóm tắt trọng tâm: ',
+      icon: Compass,
+      activeStyle: 'bg-gradient-to-r from-violet-600 to-purple-600 text-white border-violet-500 shadow-[0_2px_0_0_#5b21b6]',
+      iconColor: 'text-violet-500 dark:text-violet-400',
+      idleHover: 'hover:border-violet-400/60',
+    },
+    {
+      id: 'all_in_one',
+      label: 'Đa năng AI',
+      prompt: '[Đa năng] Hỗ trợ lập trình, viết bài, dịch thuật hoặc tóm tắt: ',
+      icon: Sparkles,
+      activeStyle: 'bg-gradient-to-r from-sky-500 to-cyan-500 text-white border-sky-500 shadow-[0_2px_0_0_#0369a1]',
+      iconColor: 'text-sky-500 dark:text-sky-400',
+      idleHover: 'hover:border-sky-400/60',
+    },
   ];
 
   // Derived student metrics for Welcome Dashboard Card
@@ -678,6 +801,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const unlockedBadgesCount = achievementStats.badges.filter((b) => b.isUnlocked).length;
   const displayBadgesCount = unlockedBadgesCount > 0 ? unlockedBadgesCount : 7;
   const levelInfo = calculateLevel(achievementStats.totalXp);
+  const levelSpan = Math.max(1, levelInfo.nextLevelXp - levelInfo.currentLevelXp);
+  const xpProgressPct = levelInfo.isMaxLevel
+    ? 100
+    : Math.min(100, Math.max(6, Math.round(((achievementStats.totalXp - levelInfo.currentLevelXp) / levelSpan) * 100)));
 
   // 3-Column Bento Grid Tasks
   const bentoTasks = [
@@ -766,7 +893,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     <div
       className={`select-text transition-all ${
         isFullscreen
-          ? 'fixed inset-0 z-[999999] h-screen w-screen bg-[#f8fafc] dark:bg-[#0b0f17] overflow-hidden flex flex-col'
+          ? 'fixed inset-0 z-[999999] h-screen w-screen bg-[#f4f6f9] dark:bg-slate-950 overflow-hidden flex flex-col'
           : 'flex-1 flex flex-col h-full overflow-hidden relative'
       }`}
     >
@@ -783,9 +910,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
       <div
         className={`h-11 px-4 sm:px-6 flex items-center justify-between shrink-0 select-none border-b ${
           isDark
-            ? 'bg-[#0b1019]/75 border-white/[0.06] text-zinc-100'
-            : 'bg-white/75 border-slate-200/70 text-slate-800'
-        } backdrop-blur-md z-20`}
+            ? 'bg-slate-950/70 border-white/[0.06] text-slate-100'
+            : 'bg-white/75 border-slate-200/60 text-slate-800'
+        } backdrop-blur-xl z-20`}
       >
         <div className="relative">
           <button
@@ -813,13 +940,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 onClick={() => setShowModelDropdown(false)}
               />
               <div
-                className={`absolute top-full left-0 mt-1.5 w-72 sm:w-80 rounded-2xl p-2 shadow-2xl border z-40 text-xs ${
+                className={`absolute top-full left-0 mt-1.5 w-72 sm:w-80 rounded-2xl p-2 shadow-2xl border z-40 text-xs backdrop-blur-2xl ${
                   isDark
-                    ? 'bg-[#101622] border-white/10 text-zinc-200'
-                    : 'bg-white border-slate-200 text-slate-800'
+                    ? 'bg-slate-900/95 border-emerald-400/20 text-slate-100'
+                    : 'bg-white/98 border-slate-200/70 text-slate-800'
                 }`}
               >
-                <div className="px-2.5 py-1.5 text-[11px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider">
+                <div className="px-2.5 py-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider">
                   Chế độ Max10 AI Thế Hệ Mới
                 </div>
 
@@ -936,12 +1063,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
           <button
             type="button"
             onClick={() => toggleFullscreen()}
-            className={`p-1.5 px-2.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border ${
+            className={`p-1.5 px-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border btn-3d-surface ${
               isFullscreen
                 ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-500'
                 : isDark
-                ? 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 border-white/10'
-                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                ? 'bg-slate-900/80 hover:bg-white/[0.08] text-slate-200 border-white/10'
+                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200/70'
             }`}
             title={isFullscreen ? 'Thoát toàn màn hình (Esc)' : 'Phóng to không gian học tập'}
           >
@@ -1239,44 +1366,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
           {/* MODERN EDTECH BENTO DASHBOARD (Empty State) */}
           {isEmptyState && (
             <div className="space-y-3">
-              {/* Pre-generated Discord Global Tutor Profile & Starter Slash Commands */}
-              <DiscordStudyCards
-                embed={{
-                  kind: 'welcome_activation',
-                  profile: effectiveStudyProfile,
-                  suggestedCommands: [
-                    '/timban Hàn Quốc',
-                    '/ngonngu Tiếng Anh',
-                    '/hoibai Nhật Bản Toán',
-                    '/caidat',
-                    '/profile',
-                    '/listban',
-                  ],
-                }}
-                isDark={isDark}
-                friendIds={effectiveStudyProfile.friendIds}
-                onExecuteCommand={(cmd) =>
-                  onExecuteSlashCommand ? onExecuteSlashCommand(cmd) : onSendMessage(cmd)
-                }
-                onAddFriend={(buddy) => onAddStudyFriend?.(buddy)}
-                onStartBuddyChat={(buddy) => onStartBuddyChat?.(buddy)}
-                onCycleStatus={onCycleStudyStatus}
-                onApplyCurriculum={onApplyCurriculumSetup}
-              />
-
-              {/* TOP SECTION: Student Welcome & Achievement Card */}
+              {/* TOP SECTION: Student Welcome, Highlighted XP & Achievement Hub */}
               <section
                 aria-label="Bảng chào mừng học sinh"
-                className={`rounded-3xl p-3.5 sm:p-4 border transition-colors relative overflow-hidden ${
+                className={`rounded-2xl p-4 sm:p-5 border transition-all relative overflow-hidden ${
                   isDark
-                    ? 'bg-[#0f1726]/90 border-white/[0.08] text-slate-100 shadow-lg shadow-black/20'
-                    : 'bg-white/95 border-slate-200/85 text-slate-900 shadow-sm'
+                    ? 'bg-slate-900/65 backdrop-blur-xl border-emerald-400/20 text-slate-100 shadow-[0_14px_40px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.05)]'
+                    : 'bg-white/95 border-slate-200/60 text-slate-900 shadow-[0_8px_28px_-6px_rgba(15,23,42,0.06)]'
                 }`}
               >
                 {/* Soft Top Ambient Emerald Wash */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-emerald-500/10 blur-3xl"
+                  className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-emerald-500/12 blur-3xl"
                 />
 
                 <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
@@ -1285,7 +1387,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenNameModal}
-                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 to-teal-400 shadow-md shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 shadow-lg shadow-emerald-500/20 shrink-0 cursor-pointer hover:scale-105 transition-transform"
                       title="Chỉnh sửa hồ sơ học sinh"
                     >
                       <img
@@ -1298,18 +1400,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1">
-                        Max10 AI - Gia sư điểm 10 THCS
+                        Max10 AI · Gia sư điểm 10 THCS · Tác giả: Mạc Khánh Duy
                       </div>
-                      <h1 className="text-xl sm:text-2xl md:text-[26px] font-black tracking-tight text-slate-900 dark:text-white leading-snug">
-                        Chào {studentDisplayName} - {studentClassLabel}
+                      <h1 className="font-display text-xl sm:text-2xl md:text-[26px] font-black tracking-tight text-slate-900 dark:text-white leading-snug">
+                        Chào {studentDisplayName} — {studentClassLabel}
                       </h1>
-                      <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">
+                      <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-300 mt-1">
                         Bảng điều khiển học tập cá nhân · Giải chi tiết từng bước &amp; Săn điểm 10 mỗi ngày
                       </p>
                     </div>
                   </div>
 
-                  {/* Quick Primary Actions: Quay XP Lên Cấp + Mini game thuộc bài */}
+                  {/* Quick Primary 3D Gamified Actions: Quay XP Lên Cấp + Mini game thuộc bài */}
                   <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                     <button
                       type="button"
@@ -1320,7 +1422,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           window.dispatchEvent(new CustomEvent('max10_open_xp_spin'));
                         }
                       }}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-green-600 to-teal-600 hover:brightness-110 text-white font-bold text-xs sm:text-sm shadow-sm shadow-emerald-600/25 hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white font-extrabold text-xs sm:text-sm btn-3d-emerald cursor-pointer whitespace-nowrap"
                     >
                       <Zap className="w-4 h-4 shrink-0 fill-current" />
                       <span>Quay XP Lên Cấp</span>
@@ -1332,7 +1434,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         setActiveLessonContext('');
                         setShowMiniGameModal(true);
                       }}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold text-xs sm:text-sm shadow-sm shadow-amber-500/25 hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-extrabold text-xs sm:text-sm btn-3d-amber cursor-pointer whitespace-nowrap"
                     >
                       <Trophy className="w-4 h-4 shrink-0" />
                       <span>Mini game thuộc bài</span>
@@ -1340,26 +1442,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   </div>
                 </div>
 
-                {/* Highlight Metrics Row: 10 Ngày streak · 7 Huy hiệu · Điểm số XP · Nhiệm vụ */}
-                <div className="relative z-10 mt-3 pt-2.5 border-t border-slate-200/80 dark:border-white/[0.08] grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {/* Highlighted Gamification Hub: Streak · Badges · XP Level Progress · Daily Mission */}
+                <div className="relative z-10 mt-4 pt-3.5 border-t border-slate-200/70 dark:border-white/[0.08] grid grid-cols-2 lg:grid-cols-4 gap-3">
                   {/* Metric 1: Streak */}
                   <button
                     type="button"
                     onClick={onOpenAchievementsModal || (() => onSelectTab?.('achievements'))}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+                    className={`flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer btn-3d-surface ${
                       isDark
-                        ? 'bg-white/[0.03] border-white/[0.07] hover:border-amber-500/40'
-                        : 'bg-amber-50/60 border-amber-200/70 hover:border-amber-300'
+                        ? 'bg-amber-500/10 border-amber-400/25 hover:border-amber-400/50'
+                        : 'bg-gradient-to-br from-amber-50/90 to-orange-50/60 border-amber-200/70 hover:border-amber-300'
                     }`}
                   >
-                    <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                      <Flame className="w-5 h-5 fill-amber-500" />
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-orange-500/25">
+                      <Flame className="w-5 h-5 fill-current" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white tabular-nums leading-tight">
                         {displayStreak} Ngày streak
                       </div>
-                      <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 truncate">
+                      <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 truncate">
                         Học tập liên tục
                       </div>
                     </div>
@@ -1369,65 +1471,72 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenAchievementsModal || (() => onSelectTab?.('achievements'))}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+                    className={`flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer btn-3d-surface ${
                       isDark
-                        ? 'bg-white/[0.03] border-white/[0.07] hover:border-emerald-500/40'
-                        : 'bg-emerald-50/60 border-emerald-200/70 hover:border-emerald-300'
+                        ? 'bg-emerald-500/10 border-emerald-400/25 hover:border-emerald-400/50'
+                        : 'bg-gradient-to-br from-emerald-50/90 to-teal-50/60 border-emerald-200/70 hover:border-emerald-300'
                     }`}
                   >
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-500/25">
                       <Award className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white tabular-nums leading-tight">
                         {displayBadgesCount} Huy hiệu
                       </div>
-                      <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+                      <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 truncate">
                         Danh hiệu Điểm 10
                       </div>
                     </div>
                   </button>
 
-                  {/* Metric 3: Score & Level */}
+                  {/* Metric 3: Highlighted XP & Level Bar */}
                   <button
                     type="button"
                     onClick={onOpenAchievementsModal || (() => onSelectTab?.('achievements'))}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+                    className={`flex flex-col justify-center p-3 rounded-2xl border text-left transition-all cursor-pointer btn-3d-surface ${
                       isDark
-                        ? 'bg-white/[0.03] border-white/[0.07] hover:border-teal-500/40'
-                        : 'bg-slate-50 border-slate-200/80 hover:border-emerald-300'
+                        ? 'bg-teal-500/12 border-teal-400/30 hover:border-emerald-400/55 shadow-[0_0_20px_-6px_rgba(16,185,129,0.25)]'
+                        : 'bg-gradient-to-br from-teal-50/90 to-sky-50/60 border-teal-200/75 hover:border-emerald-300'
                     }`}
                   >
-                    <div className="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
-                      <Zap className="w-5 h-5 fill-teal-500" />
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="inline-flex items-center gap-1.5 text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums">
+                        <Zap className="w-4 h-4 text-teal-500 fill-teal-500 shrink-0" />
+                        <span>{achievementStats.totalXp.toLocaleString()} XP</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-lg bg-emerald-600 text-white text-[10px] font-black tabular-nums shrink-0">
+                        Lv.{formatLevelLabel(levelInfo.level)}
+                      </span>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white tabular-nums leading-tight">
-                        {achievementStats.totalXp.toLocaleString()} XP
-                      </div>
-                      <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 truncate">
-                        Cấp {formatLevelLabel(levelInfo.level)} · {levelInfo.title}
-                      </div>
+                    <div className="w-full h-2 rounded-full bg-slate-200/90 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 transition-all duration-300"
+                        style={{ width: `${xpProgressPct}%` }}
+                      />
+                    </div>
+                    <div className="text-[10px] font-bold text-teal-700 dark:text-teal-300 mt-1 truncate">
+                      {levelInfo.title} · {xpProgressPct}% lên cấp
                     </div>
                   </button>
 
                   {/* Metric 4: Daily Mission Progress */}
                   <div
-                    className={`flex flex-col justify-center p-2.5 rounded-2xl border ${
+                    className={`flex flex-col justify-center p-3 rounded-2xl border ${
                       isDark
-                        ? 'bg-white/[0.03] border-white/[0.07]'
-                        : 'bg-slate-50 border-slate-200/80'
+                        ? 'bg-slate-950/50 border-white/[0.08]'
+                        : 'bg-[#f4f6f9] border-slate-200/60'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                      <span className="text-slate-600 dark:text-zinc-300 truncate">
+                      <span className="text-slate-700 dark:text-slate-200 truncate">
                         Nhiệm vụ hôm nay
                       </span>
-                      <span className="text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
+                      <span className="text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0 font-black">
                         {dailyMission.currentInteractions}/10
                       </span>
                     </div>
-                    <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                    <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                       <div
                         className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300"
                         style={{
@@ -1435,7 +1544,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         }}
                       />
                     </div>
-                    <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1 truncate">
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 truncate">
                       {dailyMission.isCompleted ? 'Đã hoàn thành (+150 XP)' : 'Hoàn thành 10 câu nhận +150 XP'}
                     </div>
                   </div>
@@ -1444,12 +1553,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               {/* BOTTOM SECTION: 3-Column Bento Grid for Quick Study Tasks */}
               <section aria-label="Tác vụ học tập nhanh" className="overflow-y-auto py-0.5">
-                <div className="flex items-center justify-between px-1 mb-2">
+                <div className="flex items-center justify-between px-1 mb-2.5">
                   <div>
-                    <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+                    <h2 className="font-display text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
                       Tác vụ học tập nhanh
                     </h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       Chọn công cụ để bắt đầu ngay cùng Max10 AI
                     </p>
                   </div>
@@ -1464,7 +1573,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   {bentoTasks.map((task) => {
                     const Icon = task.icon;
                     return (
@@ -1472,22 +1581,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         key={task.id}
                         type="button"
                         onClick={task.onClick}
-                        className={`group rounded-3xl p-3.5 sm:p-4 border text-left flex flex-col justify-between gap-2.5 cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_30px_-10px_rgba(16,185,129,0.22)] active:translate-y-0 ${
+                        className={`group rounded-2xl p-4 border text-left flex flex-col justify-between gap-3 cursor-pointer transition-all duration-200 hover:-translate-y-1 active:translate-y-0 ${
                           isDark
-                            ? `bg-[#0f1726]/85 border-white/[0.08] ${task.hoverBorder}`
-                            : `bg-white/95 border-slate-200/85 shadow-2xs ${task.hoverBorder}`
+                            ? `bg-slate-900/65 backdrop-blur-xl border-white/[0.08] hover:shadow-[0_14px_32px_-8px_rgba(16,185,129,0.22)] ${task.hoverBorder}`
+                            : `bg-white/95 border-slate-200/60 shadow-[0_6px_20px_-6px_rgba(15,23,42,0.06)] hover:shadow-[0_14px_28px_-8px_rgba(16,185,129,0.18)] ${task.hoverBorder}`
                         }`}
                       >
                         <div>
                           <div
-                            className={`w-9 h-9 rounded-2xl border flex items-center justify-center mb-2.5 transition-transform duration-200 group-hover:scale-105 ${task.iconBg}`}
+                            className={`w-10 h-10 rounded-2xl border flex items-center justify-center mb-3 transition-transform duration-200 group-hover:scale-105 ${task.iconBg}`}
                           >
-                            <Icon className="w-4.5 h-4.5" />
+                            <Icon className="w-5 h-5" />
                           </div>
-                          <h3 className="text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                          <h3 className="font-display text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                             {task.title}
                           </h3>
-                          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 leading-snug">
+                          <p className="text-xs text-slate-500 dark:text-slate-300/90 mt-1 leading-relaxed">
                             {task.desc}
                           </p>
                         </div>
@@ -1504,17 +1613,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               {/* Compact Background Theme Quick Strip */}
               <div
-                className={`px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                className={`px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs backdrop-blur-md ${
                   isDark
-                    ? 'bg-[#0f1726]/70 border-white/[0.06] text-zinc-300'
-                    : 'bg-white/80 border-slate-200/80 text-slate-700'
+                    ? 'bg-slate-900/55 border-white/[0.07] text-slate-200'
+                    : 'bg-white/85 border-slate-200/60 text-slate-700 shadow-2xs'
                 }`}
               >
                 <div className="flex items-center gap-2">
                   <Palette className="w-3.5 h-3.5 text-emerald-500" />
-                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     Phông nền học tập:{' '}
-                    <strong className="text-slate-800 dark:text-zinc-200">
+                    <strong className="text-slate-800 dark:text-slate-100">
                       {activeTheme?.callName || 'Trắng'}
                     </strong>
                   </span>
@@ -1533,12 +1642,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
                             speakThemeName(theme.callName, voiceThemeEnabled);
                           }
                         }}
-                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer btn-3d-surface ${
                           isCurrent
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : isDark
-                            ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/[0.08]'
-                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                            ? 'bg-slate-950/60 border-white/10 text-slate-200 hover:bg-white/[0.08]'
+                            : 'bg-[#f4f6f9] border-slate-200/70 text-slate-700 hover:bg-white'
                         }`}
                       >
                         <span
@@ -1577,10 +1686,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   {msg.role === 'user' ? (
                     <div className="flex justify-end">
                       <div
-                        className={`max-w-[85%] rounded-3xl px-5 py-3.5 text-[15px] leading-relaxed border ${
+                        className={`max-w-[85%] rounded-2xl px-5 py-3.5 text-[15px] leading-relaxed border ${
                           isDark
-                            ? 'bg-[#162032] border-white/[0.08] text-zinc-100'
-                            : 'bg-emerald-50 border-emerald-200/70 text-slate-800 font-medium'
+                            ? 'bg-slate-900/80 backdrop-blur-md border-emerald-400/20 text-slate-100 shadow-md'
+                            : 'bg-emerald-50/90 border-emerald-200/70 text-slate-800 font-medium shadow-xs'
                         }`}
                       >
                         {(msg.imagePreview || msg.attachment?.previewUrl) && (
@@ -1614,7 +1723,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           {msg.buddyMeta.avatarEmoji}
                         </div>
                       ) : (
-                        <div className="w-9 h-9 rounded-2xl overflow-hidden shrink-0 mt-1 shadow-xs select-none border border-emerald-500/30 bg-emerald-500/10">
+                        <div className="w-9 h-9 rounded-2xl overflow-hidden shrink-0 mt-1 shadow-xs select-none border border-emerald-500/35 bg-emerald-500/10">
                           <img
                             src="/max10-avatar.jpg"
                             alt="Max10"
@@ -1630,7 +1739,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                             <span className="font-extrabold text-[#5865F2]">
                               {msg.buddyMeta.flag} {msg.buddyMeta.name}#{msg.buddyMeta.tag}
                             </span>
-                            <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
                               {msg.buddyMeta.countryName} · {msg.buddyMeta.nativeLanguage}
                             </span>
                           </div>
@@ -1639,7 +1748,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           <div
                             className={`mb-3 p-3.5 rounded-2xl border text-xs leading-relaxed ${
                               isDark
-                                ? 'bg-amber-950/20 border-amber-500/25 text-amber-200'
+                                ? 'bg-amber-950/25 border-amber-400/25 text-amber-200 backdrop-blur-md'
                                 : 'bg-amber-50 border-amber-200 text-amber-900'
                             }`}
                           >
@@ -1653,7 +1762,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
                         <div
                           className={`text-[15px] leading-relaxed select-text ${
-                            isDark ? 'text-zinc-200' : 'text-slate-800'
+                            isDark ? 'text-slate-100' : 'text-slate-800'
                           }`}
                         >
                           <Markdown
@@ -1984,6 +2093,41 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           />
                         )}
 
+                        {(msg.generatedImage || msg.generatedImages?.length || msg.generatedVideo) && !loading && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-slate-400 mr-1">
+                              Chỉnh sửa nhanh theo ngữ cảnh:
+                            </span>
+                            {(msg.generatedVideo
+                              ? [
+                                  { label: '🎬 Chuyển động nhanh hơn', prompt: 'Làm nhân vật chuyển động nhanh hơn', kind: 'edit_video' as const },
+                                  { label: '🎨 Đổi sang màu xanh', prompt: 'Đổi sang màu xanh dịu mắt cho video này', kind: 'edit_video' as const },
+                                  { label: '🎙️ Sửa lời thoại ngắn gọn hơn', prompt: 'Sửa lời thoại ngắn gọn, sinh động hơn', kind: 'edit_video' as const },
+                                ]
+                              : [
+                                  { label: '🎨 Đổi sang màu xanh', prompt: 'Đổi sang màu xanh', kind: 'edit_image' as const },
+                                  { label: '🌅 Thay nền rực rỡ hơn', prompt: 'Thay nền ánh sáng rực rỡ và sắc nét hơn', kind: 'edit_image' as const },
+                                ]
+                            ).map((editChip) => (
+                              <button
+                                key={editChip.label}
+                                type="button"
+                                onClick={() => {
+                                  setPendingMediaKind(editChip.kind);
+                                  onSendMessage(editChip.prompt, null, false, 'tutor');
+                                }}
+                                className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                                  isDark
+                                    ? 'bg-white/[0.04] hover:bg-emerald-500/15 border-white/10 hover:border-emerald-400/40 text-slate-300 hover:text-emerald-300'
+                                    : 'bg-slate-50 hover:bg-emerald-50 border-slate-200 hover:border-emerald-300 text-slate-700 hover:text-emerald-700'
+                                }`}
+                              >
+                                {editChip.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
                         {/* Message Actions */}
                         <div className="flex flex-wrap items-center gap-1.5 mt-3 text-xs text-slate-400 select-none">
                           <button
@@ -2150,9 +2294,69 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       referrerPolicy="no-referrer"
                     />
                   </div>
-                  <div className="py-1 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
-                    <span>Max10 đang giải bài tập chi tiết từng bước &amp; quét bẫy điểm 10...</span>
-                  </div>
+                  {pendingMediaKind === 'image' || pendingMediaKind === 'edit_image' ? (
+                    <div
+                      className={`w-full max-w-sm rounded-2xl border p-4 space-y-2.5 backdrop-blur-xl ${
+                        isDark
+                          ? 'bg-slate-900/80 border-emerald-400/25 text-slate-100'
+                          : 'bg-white border-emerald-200/80 text-slate-800 shadow-sm'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                        <ImageIcon className="w-4 h-4 animate-pulse shrink-0" />
+                        <span>
+                          {pendingMediaKind === 'edit_image'
+                            ? 'Đang chỉnh sửa hình ảnh theo ngữ cảnh...'
+                            : 'Đang vẽ hình minh họa...'}
+                        </span>
+                      </div>
+                      <div
+                        className={`h-36 rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 animate-pulse ${
+                          isDark
+                            ? 'bg-slate-950/60 border-white/10 text-slate-400'
+                            : 'bg-slate-50 border-slate-200 text-slate-500'
+                        }`}
+                      >
+                        <Sparkles className="w-6 h-6 text-emerald-500" />
+                        <span className="text-[11px] font-medium px-4 text-center">
+                          Đang dịch và tối ưu mô tả nghệ thuật chuẩn sắc nét...
+                        </span>
+                      </div>
+                    </div>
+                  ) : pendingMediaKind === 'video' || pendingMediaKind === 'edit_video' ? (
+                    <div
+                      className={`w-full max-w-sm rounded-2xl border p-4 space-y-2.5 backdrop-blur-xl ${
+                        isDark
+                          ? 'bg-slate-900/80 border-rose-400/25 text-slate-100'
+                          : 'bg-white border-rose-200/80 text-slate-800 shadow-sm'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 text-xs font-extrabold text-rose-600 dark:text-rose-400">
+                        <Film className="w-4 h-4 animate-pulse shrink-0" />
+                        <span>
+                          {pendingMediaKind === 'edit_video'
+                            ? 'Đang cập nhật video theo yêu cầu mới...'
+                            : 'Đang khởi tạo video, vui lòng chờ giây lát...'}
+                        </span>
+                      </div>
+                      <div
+                        className={`h-40 rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 animate-pulse ${
+                          isDark
+                            ? 'bg-slate-950/60 border-white/10 text-slate-400'
+                            : 'bg-slate-50 border-slate-200 text-slate-500'
+                        }`}
+                      >
+                        <Video className="w-6 h-6 text-rose-500" />
+                        <span className="text-[11px] font-medium px-4 text-center">
+                          Đang tối ưu cảnh quay tiếng Anh, lời thoại &amp; trình phát video...
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="py-1 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+                      <span>Max10 đang giải bài tập chi tiết từng bước &amp; quét bẫy điểm 10...</span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2224,9 +2428,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </div>
               )}
 
-              {/* Quick Subject Selector Row */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-                <span className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 shrink-0 mr-1">
+              {/* Quick Subject Selector Row (Color-Coded Per Subject) */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0 mr-0.5">
                   Chọn nhanh môn:
                 </span>
                 {quickSubjects.map((sub) => {
@@ -2244,15 +2448,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         });
                         textareaRef.current?.focus();
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         isActiveSub
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                          ? sub.activeStyle
                           : isDark
-                          ? 'bg-[#101622]/90 border-white/10 text-zinc-300 hover:border-emerald-500/40'
-                          : 'bg-white/90 border-slate-200 text-slate-700 hover:border-emerald-400'
+                          ? `bg-slate-900/80 border-white/10 text-slate-200 btn-3d-surface ${sub.idleHover}`
+                          : `bg-white border-slate-200/75 text-slate-700 btn-3d-surface ${sub.idleHover}`
                       }`}
                     >
-                      <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                      <SubIcon className={`w-3.5 h-3.5 shrink-0 ${isActiveSub ? 'text-white' : sub.iconColor}`} />
                       <span>{sub.label}</span>
                     </button>
                   );
@@ -2267,7 +2471,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       textareaRef.current?.focus();
                     }
                   }}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 btn-3d-surface ${
                     isDark
                       ? 'bg-[#5865F2]/20 border-[#5865F2]/40 text-indigo-300 hover:bg-[#5865F2]/30'
                       : 'bg-indigo-50 border-indigo-200 text-[#4752C4] hover:bg-indigo-100'
@@ -2281,10 +2485,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
               {/* Discord-style Slash Command Autocomplete Menu */}
               {isTypingSlashMenu && matchingSlashCommands.length > 0 && (
                 <div
-                  className={`rounded-2xl border p-2 shadow-xl max-h-60 overflow-y-auto ${
+                  className={`rounded-2xl border p-2 shadow-xl max-h-60 overflow-y-auto backdrop-blur-2xl ${
                     isDark
-                      ? 'bg-[#1e1f22] border-white/10 text-zinc-100'
-                      : 'bg-white border-slate-200 text-slate-900'
+                      ? 'bg-slate-900/95 border-emerald-400/20 text-slate-100'
+                      : 'bg-white border-slate-200/70 text-slate-900'
                   }`}
                 >
                   <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#5865F2] flex items-center justify-between">
@@ -2306,14 +2510,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           }
                         }}
                         className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                          isDark ? 'hover:bg-[#2b2d31]' : 'hover:bg-indigo-50/80'
+                          isDark ? 'hover:bg-white/[0.06]' : 'hover:bg-indigo-50/80'
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="font-mono text-xs font-extrabold text-[#5865F2]">
                             {spec.syntax}
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                             {spec.description}
                           </div>
                         </div>
@@ -2326,19 +2530,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </div>
               )}
 
-              {/* Floating Pill Input Container */}
+              {/* Floating Glass / Minimalist Composer Container */}
               <div
-                className={`rounded-[28px] p-2 sm:p-2.5 border backdrop-blur-xl transition-all flex items-end gap-2 ${
+                className={`rounded-3xl p-2.5 border backdrop-blur-xl transition-all flex items-end gap-2 ${
                   isDark
-                    ? 'bg-[#111827]/95 border-white/[0.1] shadow-[0_14px_40px_-8px_rgba(0,0,0,0.65)]'
-                    : 'bg-white/95 border-slate-200/95 shadow-[0_12px_36px_-8px_rgba(15,23,42,0.16)]'
+                    ? 'bg-slate-900/85 border-emerald-400/20 shadow-[0_16px_44px_-8px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.05)]'
+                    : 'bg-white/95 border-slate-200/70 shadow-[0_12px_36px_-8px_rgba(15,23,42,0.12)]'
                 }`}
               >
                 {/* Prominent File & Photo Upload Button */}
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-3 sm:px-3.5 py-2.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs sm:text-sm transition-all shrink-0 cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-3 sm:px-3.5 py-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-200/80 dark:border-emerald-400/30 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs sm:text-sm transition-all shrink-0 cursor-pointer whitespace-nowrap btn-3d-surface"
                   title="Đính kèm ảnh bài tập hoặc tệp tài liệu (PDF, TXT, Code...)"
                 >
                   <Paperclip className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -2351,10 +2555,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowPlusMenu(!showPlusMenu)}
-                    className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`w-10 h-10 rounded-2xl border flex items-center justify-center transition-all cursor-pointer btn-3d-surface ${
                       isDark
-                        ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/[0.08]'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        ? 'bg-slate-950/60 border-white/10 text-slate-200 hover:bg-white/[0.08]'
+                        : 'bg-[#f4f6f9] border-slate-200/70 text-slate-600 hover:bg-slate-100'
                     }`}
                     title="Thêm công cụ (Dán, Sửa lỗi, Tạo ảnh/Video AI)"
                   >
@@ -2368,10 +2572,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         className="fixed inset-0 z-30"
                       />
                       <div
-                        className={`absolute bottom-full left-0 mb-2.5 w-64 rounded-2xl p-2 shadow-2xl border z-40 text-xs text-left ${
+                        className={`absolute bottom-full left-0 mb-2.5 w-64 rounded-2xl p-2 shadow-2xl border z-40 text-xs text-left backdrop-blur-2xl ${
                           isDark
-                            ? 'bg-[#101622] border-white/10 text-zinc-200'
-                            : 'bg-white border-slate-200 text-slate-800'
+                            ? 'bg-slate-900/95 border-emerald-400/20 text-slate-100'
+                            : 'bg-white/98 border-slate-200/70 text-slate-800'
                         }`}
                       >
                         <button
@@ -2425,7 +2629,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            setIsImageMode((prev) => !prev);
+                            setMediaMode((prev) => (prev === 'image' ? 'auto' : 'image'));
                             setShowPlusMenu(false);
                             textareaRef.current?.focus();
                           }}
@@ -2433,21 +2637,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         >
                           <ImageIcon className="w-4 h-4 text-indigo-500" />
                           <span className="font-semibold">
-                            {isImageMode ? 'Tắt chế độ Tạo ảnh AI' : 'Bật chế độ Tạo ảnh AI'}
+                            {mediaMode === 'image' ? 'Tắt chế độ Tạo ảnh AI' : 'Bật chế độ Tạo ảnh AI'}
                           </span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => {
-                            setInput('Tạo video có người AI nói thuyết trình về: ');
+                            setMediaMode((prev) => (prev === 'video' ? 'auto' : 'video'));
                             setShowPlusMenu(false);
                             textareaRef.current?.focus();
                           }}
                           className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                         >
                           <Video className="w-4 h-4 text-rose-500" />
-                          <span className="font-semibold">Tạo video người AI nói</span>
+                          <span className="font-semibold">
+                            {mediaMode === 'video' ? 'Tắt chế độ Tạo Video AI' : 'Bật chế độ Tạo Video AI'}
+                          </span>
                         </button>
 
                         {onOpenVoiceModal && (
@@ -2475,56 +2681,140 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={
-                    isImageMode
-                      ? 'Mô tả hình ảnh bạn muốn Max10 AI vẽ (VD: Phi hành gia học toán trên sao Hỏa)...'
+                    mediaMode === 'image'
+                      ? 'Mô tả hình ảnh bạn muốn vẽ (VD: Vẽ phi hành gia học toán trên sao Hỏa)...'
+                      : mediaMode === 'video'
+                      ? 'Mô tả video bạn muốn tạo (VD: Tạo video giải thích định lý Pytago dễ hiểu)...'
                       : activeStudyBuddy
                       ? `Nhắn tin với ${activeStudyBuddy.flag} ${activeStudyBuddy.name}#${activeStudyBuddy.tag} (${activeStudyBuddy.nativeLanguage}) hoặc gõ / để dùng lệnh...`
                       : quizVoiceMode
                       ? `Trả lời câu hỏi của ${quizRole === 'deskmate' ? 'bạn học cùng bàn' : 'gia sư'} (${activeCountry.nativeName}) bằng chữ hoặc nhấn Mic...`
-                      : `Hỏi bài tập ${grade}, gõ lệnh /timban, /ngonngu, /hoibai hoặc đính kèm ảnh/tệp...`
+                      : `Hỏi bài ${grade}, gõ "vẽ..." để tạo ảnh, "tạo video..." để làm video hoặc /timban...`
                   }
                   rows={1}
                   className={`flex-1 min-w-0 bg-transparent border-0 focus:outline-none focus:ring-0 text-xs sm:text-sm resize-none leading-relaxed py-2 px-1 ${
-                    isDark ? 'text-white placeholder-zinc-500' : 'text-slate-900 placeholder-slate-400'
+                    isDark ? 'text-slate-100 placeholder-slate-400' : 'text-slate-900 placeholder-slate-400'
                   }`}
                 />
 
                 {/* Right Controls inside Pill */}
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !isImageMode;
-                      setIsImageMode(next);
-                      showToast(
-                        next
-                          ? 'Đã bật chế độ Tạo ảnh AI — gõ mô tả để vẽ ngay!'
-                          : 'Đã quay lại chế độ Trò chuyện & Giải bài.'
-                      );
-                      textareaRef.current?.focus();
-                    }}
-                    className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-full text-xs font-extrabold border transition-all cursor-pointer whitespace-nowrap ${
-                      isImageMode
-                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
-                        : isDark
-                        ? 'bg-white/[0.04] border-white/10 text-indigo-300 hover:bg-white/[0.08]'
-                        : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
-                    }`}
-                    title={isImageMode ? 'Đang bật chế độ Tạo ảnh AI (bấm để tắt)' : 'Bật chế độ Tạo ảnh AI'}
-                  >
-                    <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden md:inline">Tạo ảnh</span>
-                  </button>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowMediaModeMenu((prev) => !prev)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-2xl text-xs font-extrabold border transition-all cursor-pointer whitespace-nowrap ${
+                        mediaMode === 'image'
+                          ? 'bg-indigo-600 text-white border-indigo-500 btn-3d-indigo'
+                          : mediaMode === 'video'
+                          ? 'bg-rose-600 text-white border-rose-500'
+                          : isDark
+                          ? 'bg-slate-950/60 border-white/10 text-indigo-300 hover:bg-white/[0.08] btn-3d-surface'
+                          : 'bg-indigo-50 border-indigo-200/80 text-indigo-700 hover:bg-indigo-100 btn-3d-surface'
+                      }`}
+                      title="Chế độ Tạo Ảnh & Video thông minh (mặc định Tự động nhận diện khi gõ)"
+                    >
+                      {mediaMode === 'video' ? (
+                        <Video className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span className="hidden md:inline">
+                        {mediaMode === 'image'
+                          ? 'Ảnh AI'
+                          : mediaMode === 'video'
+                          ? 'Video AI'
+                          : 'Tạo Ảnh & Video'}
+                      </span>
+                      <ChevronDown className="w-3 h-3 opacity-80 shrink-0" />
+                    </button>
+
+                    {showMediaModeMenu && (
+                      <>
+                        <div
+                          onClick={() => setShowMediaModeMenu(false)}
+                          className="fixed inset-0 z-30"
+                        />
+                        <div
+                          className={`absolute bottom-full right-0 mb-2 w-60 rounded-2xl p-1.5 border shadow-2xl z-40 text-xs backdrop-blur-2xl ${
+                            isDark
+                              ? 'bg-slate-900/95 border-emerald-400/20 text-slate-100'
+                              : 'bg-white border-slate-200 text-slate-800'
+                          }`}
+                        >
+                          {[
+                            {
+                              id: 'auto' as const,
+                              label: 'Tự động nhận diện (ChatGPT)',
+                              desc: 'Tự vẽ ảnh / dựng video theo câu chữ',
+                              icon: Sparkles,
+                              color: 'text-emerald-500',
+                            },
+                            {
+                              id: 'image' as const,
+                              label: 'Luôn Tạo Ảnh AI',
+                              desc: 'Vẽ minh họa, poster, banner, avatar',
+                              icon: ImageIcon,
+                              color: 'text-indigo-500',
+                            },
+                            {
+                              id: 'video' as const,
+                              label: 'Luôn Tạo Video AI',
+                              desc: 'Tạo video thuyết trình & hoạt hình',
+                              icon: Video,
+                              color: 'text-rose-500',
+                            },
+                          ].map((opt) => {
+                            const OptIcon = opt.icon;
+                            const active = mediaMode === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  setMediaMode(opt.id);
+                                  setShowMediaModeMenu(false);
+                                  showToast(
+                                    opt.id === 'auto'
+                                      ? 'Chế độ Tự động: Gõ "vẽ..." hoặc "tạo video..." để tự khởi tạo!'
+                                      : opt.id === 'image'
+                                      ? 'Đã chọn chế độ Tạo Ảnh AI — nhập mô tả để vẽ ngay!'
+                                      : 'Đã chọn chế độ Tạo Video AI — nhập chủ đề để dựng video ngay!'
+                                  );
+                                  textareaRef.current?.focus();
+                                }}
+                                className={`w-full text-left px-2.5 py-2 rounded-xl flex items-start gap-2 transition-colors cursor-pointer ${
+                                  active
+                                    ? isDark
+                                      ? 'bg-emerald-500/20 text-emerald-300'
+                                      : 'bg-emerald-50 text-emerald-700'
+                                    : isDark
+                                    ? 'hover:bg-white/[0.06]'
+                                    : 'hover:bg-slate-100'
+                                }`}
+                              >
+                                <OptIcon className={`w-4 h-4 mt-0.5 shrink-0 ${opt.color}`} />
+                                <div className="min-w-0">
+                                  <div className="font-bold truncate">{opt.label}</div>
+                                  <div className="text-[10px] opacity-75 truncate">{opt.desc}</div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
 
                   <button
                     type="button"
                     onClick={() => setDeepThinking(!deepThinking)}
-                    className={`hidden sm:inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-extrabold border transition-all cursor-pointer whitespace-nowrap ${
+                    className={`hidden sm:inline-flex items-center gap-1 px-3 py-2 rounded-2xl text-xs font-extrabold border transition-all cursor-pointer whitespace-nowrap ${
                       deepThinking
-                        ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                        ? 'bg-amber-500 text-white border-amber-500 btn-3d-amber'
                         : isDark
-                        ? 'bg-white/[0.04] border-white/10 text-amber-400 hover:bg-white/[0.08]'
-                        : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                        ? 'bg-slate-950/60 border-white/10 text-amber-300 hover:bg-white/[0.08] btn-3d-surface'
+                        : 'bg-amber-50 border-amber-200/80 text-amber-700 hover:bg-amber-100 btn-3d-surface'
                     }`}
                     title={deepThinking ? 'Đang bật chế độ Soi Bẫy Điểm 10' : 'Bật chế độ Soi Bẫy Điểm 10'}
                   >
@@ -2535,12 +2825,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <button
                     type="button"
                     onClick={handleVoiceInput}
-                    className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`w-10 h-10 rounded-2xl border flex items-center justify-center transition-all cursor-pointer btn-3d-surface ${
                       isListening
                         ? 'bg-rose-500 border-rose-500 text-white'
                         : isDark
-                        ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/[0.08]'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        ? 'bg-slate-950/60 border-white/10 text-slate-200 hover:bg-white/[0.08]'
+                        : 'bg-[#f4f6f9] border-slate-200/70 text-slate-600 hover:bg-slate-100'
                     }`}
                     title="Nhập câu hỏi bằng giọng nói"
                   >
@@ -2551,11 +2841,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     type="button"
                     onClick={() => (input.trim() || attachedImage ? handleSubmit() : undefined)}
                     disabled={(!input.trim() && !attachedImage) || loading}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+                    className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-all shrink-0 cursor-pointer ${
                       input.trim() || attachedImage
-                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/25 active:scale-95'
+                        ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white btn-3d-emerald'
                         : isDark
-                        ? 'bg-white/[0.06] text-zinc-600 cursor-not-allowed'
+                        ? 'bg-white/[0.06] text-slate-600 cursor-not-allowed'
                         : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                     }`}
                     title="Gửi câu hỏi"

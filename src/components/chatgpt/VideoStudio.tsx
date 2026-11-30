@@ -287,6 +287,9 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
   const speechRef = useRef<SpeechSynthesisUtterance | null>(null);
   const playTimerRef = useRef<any>(null);
   const mouthAnimRef = useRef<any>(null);
+  const sceneTtsCacheRef = useRef<Map<string, string>>(new Map());
+  const [editingSceneScript, setEditingSceneScript] = useState<boolean>(false);
+  const [sceneScriptDraft, setSceneScriptDraft] = useState<string>('');
 
   // Poster Studio State (User requirement: cho tạo poster đúng yêu cầu, dùng ảnh thứ 2 cho poster 20/10)
   const [posterTopic, setPosterTopic] = useState<string>('Chào mừng Ngày Phụ Nữ Việt Nam 20/10');
@@ -606,46 +609,95 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
     }
   };
 
-  // Playback & Voiceover with Lip-sync speaking hook
-  const speakSceneVoiceover = (text: string, onEnd?: () => void) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+  // Playback & Voiceover with real Gemini AI TTS + Web Speech fallback & Lip-sync
+  const speakSceneVoiceover = async (text: string, onEnd?: () => void) => {
+    const cleanText = (text || '').trim();
+    if (!cleanText || isMuted) {
+      setIsSpeaking(false);
       if (onEnd) onEnd();
       return;
     }
 
-    window.speechSynthesis.cancel();
-    setIsSpeaking(false);
-
-    if (isMuted) {
-      if (onEnd) onEnd();
-      return;
+    if (presenterAudioRef.current) {
+      presenterAudioRef.current.pause();
+      presenterAudioRef.current.currentTime = 0;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'vi-VN';
-    utterance.rate = activeAvatar.voiceRate || 1.05;
-    utterance.pitch = activeAvatar.voicePitch || 1.0;
+    const runWebSpeechFallback = () => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        setIsSpeaking(false);
+        if (onEnd) onEnd();
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      utterance.lang = 'vi-VN';
+      utterance.rate = activeAvatar.voiceRate || 1.05;
+      utterance.pitch = activeAvatar.voicePitch || 1.0;
 
-    const voices = window.speechSynthesis.getVoices();
-    const viVoice = voices.find((v) => v.lang.includes('vi') || v.lang.includes('VN'));
-    if (viVoice) utterance.voice = viVoice;
+      const voices = window.speechSynthesis.getVoices();
+      const viVoice = voices.find((v) => v.lang.includes('vi') || v.lang.includes('VN'));
+      if (viVoice) utterance.voice = viVoice;
 
-    utterance.onstart = () => {
+      utterance.onstart = () => setIsSpeaking(true);
+      utterance.onend = () => {
+        setIsSpeaking(false);
+        if (onEnd) onEnd();
+      };
+      utterance.onerror = () => {
+        setIsSpeaking(false);
+        if (onEnd) onEnd();
+      };
+      speechRef.current = utterance;
+      window.speechSynthesis.speak(utterance);
+    };
+
+    const cacheKey = `${selectedVoice}::${cleanText}`;
+    const playFromUrl = async (audioUrl: string) => {
+      const audio = new Audio(audioUrl);
+      audio.playbackRate = activeAvatar.voiceRate || 1.0;
+      presenterAudioRef.current = audio;
       setIsSpeaking(true);
+      audio.onended = () => {
+        setIsSpeaking(false);
+        if (onEnd) onEnd();
+      };
+      audio.onerror = () => {
+        runWebSpeechFallback();
+      };
+      await audio.play();
     };
 
-    utterance.onend = () => {
-      setIsSpeaking(false);
-      if (onEnd) onEnd();
-    };
+    const cached = sceneTtsCacheRef.current.get(cacheKey);
+    if (cached) {
+      try {
+        await playFromUrl(cached);
+        return;
+      } catch {}
+    }
 
-    utterance.onerror = () => {
-      setIsSpeaking(false);
-      if (onEnd) onEnd();
-    };
+    setIsSpeaking(true);
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: cleanText,
+          voice: selectedVoice,
+        }),
+      });
+      const data = await res.json();
+      if (data?.success && data?.audioUrl) {
+        sceneTtsCacheRef.current.set(cacheKey, data.audioUrl);
+        await playFromUrl(data.audioUrl);
+        return;
+      }
+    } catch {}
 
-    speechRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
+    runWebSpeechFallback();
   };
 
   const startPlayback = () => {
@@ -656,6 +708,10 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
   const stopPlayback = () => {
     setIsPlaying(false);
     setIsSpeaking(false);
+    if (presenterAudioRef.current) {
+      presenterAudioRef.current.pause();
+      presenterAudioRef.current.currentTime = 0;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -1750,23 +1806,77 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                   </div>
                 </div>
 
-                {/* Bottom Voiceover Teleprompter */}
+                {/* Bottom Voiceover Teleprompter + Editable AI Voice Script */}
                 <div className="space-y-2 z-10">
-                  <div className="p-2.5 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/60 text-xs text-zinc-200">
-                    <div className="flex items-center justify-between text-[10px] font-bold text-rose-400 mb-0.5">
+                  <div className="p-2.5 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/60 text-xs text-zinc-200 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-rose-400">
                       <span className="flex items-center gap-1">
                         <Volume2 className="w-3 h-3" />
-                        <span>Lời thuyết minh (Mô phỏng cử động lời nói):</span>
+                        <span>Lời thuyết minh AI ({selectedVoice}):</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={handleTestAvatarSpeech}
-                        className="text-amber-300 hover:underline cursor-pointer"
-                      >
-                        Nghe lại
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={selectedVoice}
+                          onChange={(e) => setSelectedVoice(e.target.value)}
+                          aria-label="Chọn giọng nói AI"
+                          className="bg-slate-800 border border-slate-600 rounded-md px-1.5 py-0.5 text-[10px] text-white outline-none cursor-pointer"
+                        >
+                          <option value="Kore">Kore (Nữ)</option>
+                          <option value="Zephyr">Zephyr (Nữ)</option>
+                          <option value="Puck">Puck (Nam)</option>
+                          <option value="Charon">Charon (Nam)</option>
+                          <option value="Fenrir">Fenrir (Nam)</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSceneScriptDraft(currentScene.voiceover);
+                            setEditingSceneScript(!editingSceneScript);
+                          }}
+                          className="text-emerald-300 hover:underline cursor-pointer"
+                        >
+                          {editingSceneScript ? 'Đóng' : 'Sửa lời nói'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleTestAvatarSpeech}
+                          className="text-amber-300 hover:underline cursor-pointer"
+                        >
+                          Nghe lại
+                        </button>
+                      </div>
                     </div>
-                    <p className="italic text-[11px] leading-relaxed">"{currentScene.voiceover}"</p>
+
+                    {editingSceneScript ? (
+                      <div className="space-y-1.5">
+                        <textarea
+                          value={sceneScriptDraft}
+                          onChange={(e) => setSceneScriptDraft(e.target.value)}
+                          rows={2}
+                          className="w-full p-2 rounded-lg bg-slate-800 border border-slate-600 text-[11px] text-white outline-none focus:border-emerald-400 resize-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updatedText = sceneScriptDraft.trim();
+                            if (!updatedText || !videoProject) return;
+                            const nextScenes = videoProject.scenes.map((sc, sIdx) =>
+                              sIdx === currentSceneIdx
+                                ? { ...sc, voiceover: updatedText, caption: updatedText.slice(0, 90) }
+                                : sc
+                            );
+                            setVideoProject({ ...videoProject, scenes: nextScenes });
+                            setEditingSceneScript(false);
+                            speakSceneVoiceover(updatedText);
+                          }}
+                          className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] cursor-pointer"
+                        >
+                          Lưu &amp; Cho giọng AI nói ngay
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="italic text-[11px] leading-relaxed">"{currentScene.voiceover}"</p>
+                    )}
                   </div>
 
                   {/* Progress bar */}

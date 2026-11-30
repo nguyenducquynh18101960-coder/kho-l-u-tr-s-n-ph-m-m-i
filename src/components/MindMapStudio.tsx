@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   GitFork,
   Sparkles,
@@ -6,10 +6,6 @@ import {
   Download,
   Copy,
   Check,
-  Plus,
-  Trash2,
-  Maximize2,
-  Minimize2,
   ChevronDown,
   ChevronRight,
   Zap,
@@ -18,13 +14,15 @@ import {
   BookOpen,
   ArrowRight,
   RotateCw,
-  Share2,
-  Info,
   X,
   Layers,
   ZoomIn,
   ZoomOut,
-  Compass,
+  ShieldCheck,
+  Network,
+  ListTree,
+  Minimize2,
+  Maximize2,
 } from 'lucide-react';
 import { GradeLevel, MindMapData, MindMapNode } from '../types';
 
@@ -502,82 +500,229 @@ const DEFAULT_PRESETS: Partial<Record<GradeLevel, MindMapData[]>> = {
   ],
 };
 
-const COLOR_MAP: Record<string, { bg: string; border: string; text: string; lightBg: string }> = {
+const SUBJECT_OPTIONS = [
+  'Tất cả',
+  'Toán học',
+  'Ngữ văn',
+  'Khoa học Tự nhiên',
+  'Tiếng Anh',
+  'Lịch sử & Địa lí',
+  'Tin học & GDCD',
+];
+
+interface SvgBranchPalette {
+  stroke: string;
+  badgeFill: string;
+  lightFill: string;
+  darkFill: string;
+  lightBorder: string;
+  darkBorder: string;
+  lightTitle: string;
+  darkTitle: string;
+  leafLightFill: string;
+  leafDarkFill: string;
+}
+
+const SVG_PALETTE: Record<string, SvgBranchPalette> = {
   emerald: {
-    bg: 'bg-emerald-600',
-    border: 'border-emerald-500',
-    text: 'text-emerald-600 dark:text-emerald-400',
-    lightBg: 'bg-emerald-50 dark:bg-emerald-950/40',
+    stroke: '#10b981',
+    badgeFill: '#059669',
+    lightFill: '#ecfdf5',
+    darkFill: '#064e3b',
+    lightBorder: '#34d399',
+    darkBorder: '#10b981',
+    lightTitle: '#065f46',
+    darkTitle: '#a7f3d0',
+    leafLightFill: '#ffffff',
+    leafDarkFill: '#18181b',
   },
   blue: {
-    bg: 'bg-blue-600',
-    border: 'border-blue-500',
-    text: 'text-blue-600 dark:text-blue-400',
-    lightBg: 'bg-blue-50 dark:bg-blue-950/40',
+    stroke: '#3b82f6',
+    badgeFill: '#2563eb',
+    lightFill: '#eff6ff',
+    darkFill: '#1e3a8a',
+    lightBorder: '#60a5fa',
+    darkBorder: '#3b82f6',
+    lightTitle: '#1e40af',
+    darkTitle: '#bfdbfe',
+    leafLightFill: '#ffffff',
+    leafDarkFill: '#18181b',
   },
   purple: {
-    bg: 'bg-purple-600',
-    border: 'border-purple-500',
-    text: 'text-purple-600 dark:text-purple-400',
-    lightBg: 'bg-purple-50 dark:bg-purple-950/40',
+    stroke: '#a855f7',
+    badgeFill: '#7c3aed',
+    lightFill: '#faf5ff',
+    darkFill: '#4c1d95',
+    lightBorder: '#c084fc',
+    darkBorder: '#a855f7',
+    lightTitle: '#6b21a8',
+    darkTitle: '#e9d5ff',
+    leafLightFill: '#ffffff',
+    leafDarkFill: '#18181b',
   },
   amber: {
-    bg: 'bg-amber-600',
-    border: 'border-amber-500',
-    text: 'text-amber-600 dark:text-amber-400',
-    lightBg: 'bg-amber-50 dark:bg-amber-950/40',
+    stroke: '#f59e0b',
+    badgeFill: '#d97706',
+    lightFill: '#fffbeb',
+    darkFill: '#78350f',
+    lightBorder: '#fbbf24',
+    darkBorder: '#f59e0b',
+    lightTitle: '#92400e',
+    darkTitle: '#fde68a',
+    leafLightFill: '#ffffff',
+    leafDarkFill: '#18181b',
   },
   rose: {
-    bg: 'bg-rose-600',
-    border: 'border-rose-500',
-    text: 'text-rose-600 dark:text-rose-400',
-    lightBg: 'bg-rose-50 dark:bg-rose-950/40',
+    stroke: '#f43f5e',
+    badgeFill: '#e11d48',
+    lightFill: '#fff1f2',
+    darkFill: '#881337',
+    lightBorder: '#fb7185',
+    darkBorder: '#f43f5e',
+    lightTitle: '#9f1239',
+    darkTitle: '#fecdd3',
+    leafLightFill: '#ffffff',
+    leafDarkFill: '#18181b',
   },
   teal: {
-    bg: 'bg-teal-600',
-    border: 'border-teal-500',
-    text: 'text-teal-600 dark:text-teal-400',
-    lightBg: 'bg-teal-50 dark:bg-teal-950/40',
+    stroke: '#14b8a6',
+    badgeFill: '#0d9488',
+    lightFill: '#f0fdfa',
+    darkFill: '#134e4a',
+    lightBorder: '#2dd4bf',
+    darkBorder: '#14b8a6',
+    lightTitle: '#115e59',
+    darkTitle: '#99f6e4',
+    leafLightFill: '#ffffff',
+    leafDarkFill: '#18181b',
   },
   indigo: {
-    bg: 'bg-indigo-600',
-    border: 'border-indigo-500',
-    text: 'text-indigo-600 dark:text-indigo-400',
-    lightBg: 'bg-indigo-50 dark:bg-indigo-950/40',
+    stroke: '#6366f1',
+    badgeFill: '#4f46e5',
+    lightFill: '#eef2ff',
+    darkFill: '#312e81',
+    lightBorder: '#818cf8',
+    darkBorder: '#6366f1',
+    lightTitle: '#3730a3',
+    darkTitle: '#c7d2fe',
+    leafLightFill: '#ffffff',
+    leafDarkFill: '#18181b',
   },
 };
+
+const FALLBACK_BRANCH_COLORS = ['emerald', 'blue', 'purple', 'amber', 'rose', 'teal'];
+
+function wrapSvgText(text: string, maxChars: number, maxLines: number): string[] {
+  const cleaned = (text || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [''];
+  const words = cleaned.split(' ');
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length <= maxChars) {
+      current = candidate;
+    } else {
+      if (current) {
+        lines.push(current);
+        current = word;
+      } else {
+        lines.push(word.slice(0, maxChars - 1) + '…');
+        current = '';
+      }
+      if (lines.length >= maxLines) break;
+    }
+  }
+
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  } else if (current && lines.length === maxLines) {
+    const last = lines[maxLines - 1];
+    lines[maxLines - 1] = last.length > maxChars - 2 ? `${last.slice(0, maxChars - 2)}…` : `${last}…`;
+  }
+
+  return lines.slice(0, maxLines);
+}
+
+type DisplayMode = 'radial' | 'tree';
+
+interface PositionedBranchLayout {
+  branch: MindMapNode;
+  palette: SvgBranchPalette;
+  index: number;
+  side: 'left' | 'right';
+  branchX: number;
+  branchY: number;
+  branchW: number;
+  branchH: number;
+  branchLines: string[];
+  isCollapsed: boolean;
+  leaves: Array<{
+    node: MindMapNode;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    lines: string[];
+  }>;
+}
 
 export const MindMapStudio: React.FC<MindMapStudioProps> = ({
   currentGrade,
   onSendToChat,
   isDark,
 }) => {
-  // Current active mind map data
   const [mindMap, setMindMap] = useState<MindMapData>(() => {
-    const list = DEFAULT_PRESETS[currentGrade] || DEFAULT_PRESETS['Lớp 9'];
+    const list = DEFAULT_PRESETS[currentGrade] || DEFAULT_PRESETS['Lớp 9']!;
     return list[0];
   });
 
   const [searchTopic, setSearchTopic] = useState('');
   const [selectedSubject, setSelectedSubject] = useState('Tất cả');
   const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
   const [collapsedBranches, setCollapsedBranches] = useState<Record<string, boolean>>({});
   const [inspectedNode, setInspectedNode] = useState<MindMapNode | null>(null);
   const [copiedOutline, setCopiedOutline] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('radial');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [verifyFeedback, setVerifyFeedback] = useState<{
+    summary: string;
+    addedCount: number;
+  } | null>(null);
 
-  // Update mindmap when grade changes if not dirty
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
   useEffect(() => {
     const presetsForGrade = DEFAULT_PRESETS[currentGrade];
     if (presetsForGrade && presetsForGrade.length > 0) {
       setMindMap(presetsForGrade[0]);
       setCollapsedBranches({});
+      setVerifyFeedback(null);
     }
   }, [currentGrade]);
 
   const toggleBranch = (id: string) => {
     setCollapsedBranches((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const branches = mindMap.root.children || [];
+  const allCollapsed =
+    branches.length > 0 && branches.every((b) => Boolean(collapsedBranches[b.id]));
+
+  const handleToggleAllBranches = () => {
+    if (allCollapsed) {
+      setCollapsedBranches({});
+    } else {
+      const next: Record<string, boolean> = {};
+      branches.forEach((b) => {
+        next[b.id] = true;
+      });
+      setCollapsedBranches(next);
+    }
   };
 
   const handleGenerateMindMap = async (customTopic?: string) => {
@@ -586,13 +731,14 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
 
     setLoading(true);
     setErrorMsg(null);
+    setVerifyFeedback(null);
     try {
       const res = await fetch('/api/mindmap/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           grade: currentGrade,
-          subject: selectedSubject === 'Tất cả' ? 'Toán học / Tổng hợp' : selectedSubject,
+          subject: selectedSubject === 'Tất cả' ? 'Tổng hợp theo chương trình GDPT 2018' : selectedSubject,
           topic: topicToUse,
         }),
       });
@@ -603,10 +749,99 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
       } else {
         setErrorMsg(data.error || 'Không thể tạo sơ đồ tư duy lúc này. Vui lòng thử lại.');
       }
-    } catch (err: any) {
+    } catch {
       setErrorMsg('Lỗi kết nối máy chủ AI. Vui lòng kiểm tra mạng và thử lại.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyAndSupplement = async () => {
+    if (verifying || loading) return;
+    setVerifying(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/mindmap/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mindmap: mindMap,
+          grade: mindMap.grade || currentGrade,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.mindmap) {
+        setMindMap(data.mindmap);
+        setVerifyFeedback({
+          summary: data.reviewSummary || data.mindmap.verifiedNote || 'Đã rà soát chuẩn sách giáo khoa GDPT 2018.',
+          addedCount: Number(data.addedPointsCount || 0),
+        });
+      } else {
+        setErrorMsg(data.error || 'Không thể kiểm tra & bổ sung lúc này.');
+      }
+    } catch {
+      setErrorMsg('Lỗi kết nối khi kiểm tra kiến thức. Vui lòng thử lại.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleExportPng = () => {
+    if (!svgRef.current || exportingPng) return;
+    setExportingPng(true);
+    try {
+      const svgEl = svgRef.current;
+      const vb = svgEl.viewBox.baseVal;
+      const width = vb && vb.width ? vb.width : 1320;
+      const height = vb && vb.height ? vb.height : 760;
+
+      const clone = svgEl.cloneNode(true) as SVGSVGElement;
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('width', String(width));
+      clone.setAttribute('height', String(height));
+
+      const serializer = new XMLSerializer();
+      const svgString = serializer.serializeToString(clone);
+      const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      const img = new Image();
+      img.onload = () => {
+        const scale = 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = isDark ? '#0f172a' : '#f8fafc';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.scale(scale, scale);
+          ctx.drawImage(img, 0, 0, width, height);
+          const pngUrl = canvas.toDataURL('image/png', 1.0);
+          const a = document.createElement('a');
+          const safeSlug = (mindMap.topic || 'so-do-tu-duy')
+            .toLowerCase()
+            .replace(/[^a-z0-9\u00C0-\u1EF9]+/gi, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 48);
+          a.href = pngUrl;
+          a.download = `so-do-tu-duy-${safeSlug || 'max10'}.png`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        }
+        URL.revokeObjectURL(url);
+        setExportingPng(false);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        setErrorMsg('Trình duyệt không thể xuất ảnh PNG lúc này.');
+        setExportingPng(false);
+      };
+      img.src = url;
+    } catch {
+      setErrorMsg('Không thể xuất ảnh PNG.');
+      setExportingPng(false);
     }
   };
 
@@ -636,9 +871,222 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
 
   const handleAskAITutor = (nodeTitle: string) => {
     if (onSendToChat) {
-      onSendToChat(`Hãy hướng dẫn chi tiết và chỉ ra bài tập điểm 10 về phần: "${nodeTitle}" trong sơ đồ tư duy ${mindMap.centralTheme}`);
+      onSendToChat(
+        `Hãy hướng dẫn chi tiết và chỉ ra bài tập điểm 10 về phần: "${nodeTitle}" trong sơ đồ tư duy ${mindMap.centralTheme}`
+      );
     }
   };
+
+  // Pure-Vector SVG Geometry Layout Engine (Zero overlapping, crisp Vietnamese wrapping)
+  const svgGeometry = useMemo(() => {
+    const rootLines = wrapSvgText(mindMap.root.title || mindMap.centralTheme, 24, 3);
+    const rootW = 248;
+    const rootH = Math.max(82, 46 + rootLines.length * 20);
+    const leafGap = 14;
+    const groupGap = 28;
+    const paddingY = 46;
+
+    if (displayMode === 'tree') {
+      const svgW = 1280;
+      const rootX = 44;
+      const branchX = 368;
+      const leafX = 688;
+      const branchW = 242;
+      const leafW = 540;
+
+      const blocks = branches.map((branch, idx) => {
+        const colorKey = branch.color || FALLBACK_BRANCH_COLORS[idx % FALLBACK_BRANCH_COLORS.length];
+        const palette = SVG_PALETTE[colorKey] || SVG_PALETTE.emerald;
+        const branchLines = wrapSvgText(branch.title, 24, 3);
+        const branchH = Math.max(58, 28 + branchLines.length * 19);
+        const isCollapsed = Boolean(collapsedBranches[branch.id]);
+        const children = isCollapsed ? [] : branch.children || [];
+
+        const leafSpecs = children.map((sub) => {
+          const lines = wrapSvgText(sub.title, 54, 2);
+          const h = Math.max(42, 20 + lines.length * 18);
+          return { node: sub, lines, h };
+        });
+
+        const leavesTotalH =
+          leafSpecs.length > 0
+            ? leafSpecs.reduce((acc, s) => acc + s.h, 0) + (leafSpecs.length - 1) * leafGap
+            : 0;
+        const blockH = Math.max(branchH, leavesTotalH);
+
+        return {
+          branch,
+          palette,
+          index: idx,
+          branchLines,
+          branchH,
+          isCollapsed,
+          leafSpecs,
+          leavesTotalH,
+          blockH,
+        };
+      });
+
+      const contentH =
+        blocks.length > 0
+          ? blocks.reduce((acc, b) => acc + b.blockH, 0) + (blocks.length - 1) * groupGap
+          : rootH;
+      const svgH = Math.max(540, contentH + paddingY * 2);
+      const rootY = (svgH - rootH) / 2;
+
+      let cursorY = paddingY + (svgH - paddingY * 2 - contentH) / 2;
+      const positioned: PositionedBranchLayout[] = blocks.map((b) => {
+        const branchY = cursorY + (b.blockH - b.branchH) / 2;
+        let leafY = cursorY + (b.blockH - b.leavesTotalH) / 2;
+
+        const leaves = b.leafSpecs.map((spec) => {
+          const item = {
+            node: spec.node,
+            x: leafX,
+            y: leafY,
+            w: leafW,
+            h: spec.h,
+            lines: spec.lines,
+          };
+          leafY += spec.h + leafGap;
+          return item;
+        });
+
+        cursorY += b.blockH + groupGap;
+        return {
+          branch: b.branch,
+          palette: b.palette,
+          index: b.index,
+          side: 'right',
+          branchX,
+          branchY,
+          branchW,
+          branchH: b.branchH,
+          branchLines: b.branchLines,
+          isCollapsed: b.isCollapsed,
+          leaves,
+        };
+      });
+
+      return { svgW, svgH, rootX, rootY, rootW, rootH, rootLines, positioned };
+    }
+
+    // Radial Balanced Two-Hemisphere Mode ('radial')
+    const svgW = 1360;
+    const branchW = 216;
+    const leafW = 264;
+    const rightBranchX = 834;
+    const rightLeafX = 1076;
+    const leftBranchX = 310;
+    const leftLeafX = 20;
+
+    const buildGroup = (indices: number[], side: 'left' | 'right') => {
+      return indices.map((idx) => {
+        const branch = branches[idx];
+        const colorKey = branch.color || FALLBACK_BRANCH_COLORS[idx % FALLBACK_BRANCH_COLORS.length];
+        const palette = SVG_PALETTE[colorKey] || SVG_PALETTE.emerald;
+        const branchLines = wrapSvgText(branch.title, 21, 3);
+        const branchH = Math.max(58, 28 + branchLines.length * 19);
+        const isCollapsed = Boolean(collapsedBranches[branch.id]);
+        const children = isCollapsed ? [] : branch.children || [];
+
+        const leafSpecs = children.map((sub) => {
+          const lines = wrapSvgText(sub.title, 27, 3);
+          const h = Math.max(44, 20 + lines.length * 17);
+          return { node: sub, lines, h };
+        });
+
+        const leavesTotalH =
+          leafSpecs.length > 0
+            ? leafSpecs.reduce((acc, s) => acc + s.h, 0) + (leafSpecs.length - 1) * leafGap
+            : 0;
+        const blockH = Math.max(branchH, leavesTotalH);
+
+        return {
+          branch,
+          palette,
+          index: idx,
+          side,
+          branchLines,
+          branchH,
+          isCollapsed,
+          leafSpecs,
+          leavesTotalH,
+          blockH,
+        };
+      });
+    };
+
+    const rightIndices: number[] = [];
+    const leftIndices: number[] = [];
+    branches.forEach((_, idx) => {
+      if (idx % 2 === 0) rightIndices.push(idx);
+      else leftIndices.push(idx);
+    });
+
+    const rightBlocks = buildGroup(rightIndices, 'right');
+    const leftBlocks = buildGroup(leftIndices, 'left');
+
+    const measureColumn = (cols: typeof rightBlocks) =>
+      cols.length > 0
+        ? cols.reduce((acc, b) => acc + b.blockH, 0) + (cols.length - 1) * groupGap
+        : rootH;
+
+    const rightTotalH = measureColumn(rightBlocks);
+    const leftTotalH = measureColumn(leftBlocks);
+    const maxColH = Math.max(rightTotalH, leftTotalH, rootH);
+    const svgH = Math.max(580, maxColH + paddingY * 2);
+    const rootX = (svgW - rootW) / 2;
+    const rootY = (svgH - rootH) / 2;
+
+    const placeColumn = (
+      cols: typeof rightBlocks,
+      colTotalH: number,
+      branchX: number,
+      leafX: number
+    ): PositionedBranchLayout[] => {
+      let cursorY = (svgH - colTotalH) / 2;
+      return cols.map((b) => {
+        const branchY = cursorY + (b.blockH - b.branchH) / 2;
+        let leafY = cursorY + (b.blockH - b.leavesTotalH) / 2;
+
+        const leaves = b.leafSpecs.map((spec) => {
+          const item = {
+            node: spec.node,
+            x: leafX,
+            y: leafY,
+            w: leafW,
+            h: spec.h,
+            lines: spec.lines,
+          };
+          leafY += spec.h + leafGap;
+          return item;
+        });
+
+        cursorY += b.blockH + groupGap;
+        return {
+          branch: b.branch,
+          palette: b.palette,
+          index: b.index,
+          side: b.side,
+          branchX,
+          branchY,
+          branchW,
+          branchH: b.branchH,
+          branchLines: b.branchLines,
+          isCollapsed: b.isCollapsed,
+          leaves,
+        };
+      });
+    };
+
+    const positioned = [
+      ...placeColumn(rightBlocks, rightTotalH, rightBranchX, rightLeafX),
+      ...placeColumn(leftBlocks, leftTotalH, leftBranchX, leftLeafX),
+    ];
+
+    return { svgW, svgH, rootX, rootY, rootW, rootH, rootLines, positioned };
+  }, [mindMap, branches, collapsedBranches, displayMode]);
 
   const currentPresets = DEFAULT_PRESETS[currentGrade] || [];
 
@@ -652,22 +1100,21 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
       <div className="p-4 md:p-5 border-b border-black/10 dark:border-zinc-800 shrink-0">
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold mb-1">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold mb-1.5">
               <GitFork className="w-3.5 h-3.5" />
-              <span>Max10 MindMap Studio · Sơ Đồ Tư Duy {currentGrade}</span>
+              <span>Sơ Đồ Tư Duy AI Vector · Chuẩn GDPT 2018 ({currentGrade})</span>
             </div>
             <h2 className="text-xl md:text-2xl font-bold tracking-tight">
               Hệ Thống Kiến Thức Bằng Sơ Đồ Tư Duy
             </h2>
             <p className="text-xs md:text-sm text-slate-500 dark:text-zinc-400">
-              Biến toàn bộ lý thuyết và bài tập thành sơ đồ phân nhánh trực quan, dễ nhớ, vạch trần bẫy mất điểm.
+              Vẽ trực tiếp bằng vector SVG sắc nét từ dữ liệu chuẩn SGK, hỗ trợ thu gọn nhánh, đổi kiểu bố cục và xuất ảnh PNG.
             </p>
           </div>
 
-          {/* Quick Preset Selector */}
           {currentPresets.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 self-stretch lg:self-auto">
-              <span className="text-xs text-slate-400 font-medium mr-1">Chủ đề có sẵn:</span>
+              <span className="text-xs text-slate-400 font-medium mr-1">Chủ đề mẫu:</span>
               {currentPresets.map((p) => {
                 const isActive = mindMap.id === p.id;
                 return (
@@ -676,6 +1123,7 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
                     onClick={() => {
                       setMindMap(p);
                       setCollapsedBranches({});
+                      setVerifyFeedback(null);
                     }}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                       isActive
@@ -693,8 +1141,25 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
           )}
         </div>
 
-        {/* AI Generator Input Bar */}
-        <div className="mt-4 pt-3 border-t border-black/5 dark:border-white/5 flex flex-col sm:flex-row gap-2">
+        {/* AI Generator Input Bar with Subject Selector */}
+        <div className="mt-4 pt-3 border-t border-black/5 dark:border-white/5 flex flex-col md:flex-row gap-2">
+          <select
+            value={selectedSubject}
+            onChange={(e) => setSelectedSubject(e.target.value)}
+            aria-label="Chọn môn học"
+            className={`px-3 py-2 text-xs md:text-sm rounded-xl border outline-none font-medium shrink-0 transition-all ${
+              isDark
+                ? 'bg-zinc-900 border-zinc-700 text-zinc-100 focus:border-emerald-500'
+                : 'bg-slate-50 border-slate-300 text-slate-800 focus:border-emerald-500 focus:bg-white'
+            }`}
+          >
+            {SUBJECT_OPTIONS.map((subj) => (
+              <option key={subj} value={subj}>
+                {subj}
+              </option>
+            ))}
+          </select>
+
           <div className="relative flex-1">
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
@@ -702,7 +1167,7 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
               value={searchTopic}
               onChange={(e) => setSearchTopic(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleGenerateMindMap()}
-              placeholder={`Nhập bài học cần vẽ sơ đồ (vd: Định lý Pytago, Chiếc lược ngà, Thì hoàn thành, Men-đen...)`}
+              placeholder="Nhập bài học cần vẽ sơ đồ (vd: Định lý Pytago, Chiếc lược ngà, Thì hiện tại hoàn thành...)"
               className={`w-full pl-9 pr-4 py-2 text-xs md:text-sm rounded-xl border outline-none transition-all ${
                 isDark
                   ? 'bg-zinc-900 border-zinc-700 text-white placeholder-zinc-500 focus:border-emerald-500'
@@ -723,7 +1188,7 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
             {loading ? (
               <>
                 <RotateCw className="w-3.5 h-3.5 animate-spin" />
-                <span>Đang phân tích & vẽ sơ đồ...</span>
+                <span>Đang phân tích & vẽ SVG...</span>
               </>
             ) : (
               <>
@@ -735,36 +1200,117 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
         </div>
 
         {errorMsg && (
-          <p className="text-xs text-rose-500 mt-2 font-medium flex items-center gap-1">
-            <AlertTriangle className="w-3.5 h-3.5" />
+          <p className="text-xs text-rose-500 mt-2 font-medium flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>{errorMsg}</span>
           </p>
+        )}
+
+        {verifyFeedback && (
+          <div
+            className={`mt-2.5 px-3.5 py-2.5 rounded-xl border text-xs flex items-start justify-between gap-3 ${
+              isDark
+                ? 'bg-emerald-950/30 border-emerald-700/50 text-emerald-200'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+            }`}
+          >
+            <div className="flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold">
+                  Đã kiểm định kiến thức SGK
+                  {verifyFeedback.addedCount > 0
+                    ? ` · Đã bổ sung/chuẩn hóa ${verifyFeedback.addedCount} ý`
+                    : ''}
+                  :{' '}
+                </span>
+                <span>{verifyFeedback.summary}</span>
+              </div>
+            </div>
+            <button
+              onClick={() => setVerifyFeedback(null)}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 shrink-0"
+              aria-label="Đóng thông báo kiểm tra"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         )}
       </div>
 
       {/* Action Toolbar */}
       <div className="px-4 py-2.5 bg-black/5 dark:bg-white/5 flex flex-wrap items-center justify-between gap-2 border-b border-black/5 dark:border-white/5 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-            <Layers className="w-4 h-4" />
-            <span>{mindMap.centralTheme}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 truncate">
+            <Layers className="w-4 h-4 shrink-0" />
+            <span className="truncate">{mindMap.centralTheme}</span>
           </span>
-          <span className="text-slate-400 hidden sm:inline">({mindMap.grade} · {mindMap.subject})</span>
+          <span className="text-slate-400 hidden lg:inline shrink-0">
+            ({mindMap.grade} · {mindMap.subject})
+          </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {/* Zoom controls */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Layout Mode Switcher */}
+          <div
+            className={`flex items-center rounded-lg p-0.5 border ${
+              isDark ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-slate-200'
+            }`}
+          >
+            <button
+              onClick={() => setDisplayMode('radial')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                displayMode === 'radial'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Sơ đồ tỏa tròn 2 bên"
+            >
+              <Network className="w-3.5 h-3.5" />
+              <span>Tỏa tròn</span>
+            </button>
+            <button
+              onClick={() => setDisplayMode('tree')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                displayMode === 'tree'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Sơ đồ cây phân cấp ngang"
+            >
+              <ListTree className="w-3.5 h-3.5" />
+              <span>Cây ngang</span>
+            </button>
+          </div>
+
+          {/* Collapse / Expand All Branches */}
+          <button
+            onClick={handleToggleAllBranches}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
+              isDark
+                ? 'bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-200'
+                : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+            }`}
+            title={allCollapsed ? 'Mở rộng tất cả các nhánh' : 'Thu gọn tất cả các nhánh'}
+          >
+            {allCollapsed ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{allCollapsed ? 'Mở tất cả' : 'Thu gọn'}</span>
+          </button>
+
+          {/* Zoom Controls */}
           <div className="flex items-center bg-black/5 dark:bg-white/5 rounded-lg p-0.5 border border-black/5 dark:border-white/5">
             <button
-              onClick={() => setZoomLevel((z) => Math.max(0.8, z - 0.1))}
+              onClick={() => setZoomLevel((z) => Math.max(0.6, Number((z - 0.1).toFixed(1))))}
               className="p-1 hover:bg-black/10 dark:hover:bg-white/10 rounded-md transition-colors"
               title="Thu nhỏ"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 text-[11px] font-mono">{Math.round(zoomLevel * 100)}%</span>
+            <span className="px-1.5 text-[11px] font-mono tabular-nums">
+              {Math.round(zoomLevel * 100)}%
+            </span>
             <button
-              onClick={() => setZoomLevel((z) => Math.min(1.3, z + 0.1))}
+              onClick={() => setZoomLevel((z) => Math.min(1.6, Number((z + 0.1).toFixed(1))))}
               className="p-1 hover:bg-black/10 dark:hover:bg-white/10 rounded-md transition-colors"
               title="Phóng to"
             >
@@ -779,10 +1325,46 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
             </button>
           </div>
 
-          {/* Copy outline button */}
+          {/* Fact-check & Supplement */}
+          <button
+            onClick={handleVerifyAndSupplement}
+            disabled={verifying || loading}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-semibold transition-colors ${
+              verifying
+                ? 'bg-sky-600/60 text-white border-sky-500 cursor-wait'
+                : isDark
+                ? 'bg-sky-950/60 border-sky-700/70 text-sky-300 hover:bg-sky-900/70'
+                : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+            }`}
+            title="Kiểm tra độ chính xác theo SGK GDPT 2018 & bổ sung ý còn thiếu"
+          >
+            {verifying ? (
+              <RotateCw className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <ShieldCheck className="w-3.5 h-3.5" />
+            )}
+            <span>{verifying ? 'Đang kiểm tra...' : 'Kiểm tra & Bổ sung ý'}</span>
+          </button>
+
+          {/* Export High-Res PNG */}
+          <button
+            onClick={handleExportPng}
+            disabled={exportingPng}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-semibold transition-colors ${
+              isDark
+                ? 'bg-zinc-800 border-zinc-700 text-zinc-100 hover:bg-zinc-700'
+                : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+            }`}
+            title="Tải về máy ảnh PNG độ phân giải cao (2x)"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{exportingPng ? 'Đang xuất...' : 'Tải ảnh PNG'}</span>
+          </button>
+
+          {/* Copy Outline */}
           <button
             onClick={handleCopyOutline}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg border transition-colors ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-colors ${
               copiedOutline
                 ? 'bg-emerald-500 text-white border-emerald-500'
                 : isDark
@@ -793,7 +1375,7 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
             {copiedOutline ? (
               <>
                 <Check className="w-3.5 h-3.5" />
-                <span>Đã chép dàn ý</span>
+                <span>Đã chép</span>
               </>
             ) : (
               <>
@@ -807,188 +1389,375 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
           {onSendToChat && (
             <button
               onClick={() => handleAskAITutor(mindMap.topic)}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition-colors shadow-2xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors shadow-2xs"
             >
               <Zap className="w-3.5 h-3.5" />
-              <span>Hỏi Gia Sư Bài Này</span>
+              <span>Hỏi Gia Sư</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Main Interactive Mind Map Canvas */}
-      <div className="flex-1 p-4 md:p-6 overflow-auto relative">
-        <div
-          style={{ transform: `scale(${zoomLevel})`, transformOrigin: 'top center' }}
-          className="transition-transform duration-150 max-w-5xl mx-auto space-y-6"
-        >
-          {/* Central Root Badge */}
-          <div className="flex justify-center">
+      {/* Main Interactive Pure-Vector SVG Canvas */}
+      <div
+        className={`flex-1 overflow-auto p-3 md:p-5 ${
+          isDark ? 'bg-[#0f172a]' : 'bg-slate-50/90'
+        }`}
+      >
+        <div className="min-w-full flex flex-col items-center">
+          <div
+            style={{
+              width: `${Math.round(svgGeometry.svgW * zoomLevel)}px`,
+              maxWidth: zoomLevel <= 1 ? '100%' : 'none',
+            }}
+            className="transition-all duration-150"
+          >
+            <svg
+              ref={svgRef}
+              viewBox={`0 0 ${svgGeometry.svgW} ${svgGeometry.svgH}`}
+              className={`w-full h-auto rounded-2xl border shadow-sm ${
+                isDark ? 'border-slate-800 bg-[#0f172a]' : 'border-slate-200 bg-white'
+              }`}
+              role="img"
+              aria-label={`Sơ đồ tư duy: ${mindMap.centralTheme}`}
+            >
+              <defs>
+                <linearGradient id="mmStudioRootGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#059669" />
+                  <stop offset="100%" stopColor="#0284c7" />
+                </linearGradient>
+                <pattern
+                  id="mmDotGrid"
+                  width="28"
+                  height="28"
+                  patternUnits="userSpaceOnUse"
+                >
+                  <circle
+                    cx="2"
+                    cy="2"
+                    r="1"
+                    fill={isDark ? '#1e293b' : '#e2e8f0'}
+                  />
+                </pattern>
+              </defs>
+
+              {/* Subtle dot grid background */}
+              <rect
+                x="0"
+                y="0"
+                width={svgGeometry.svgW}
+                height={svgGeometry.svgH}
+                fill={isDark ? '#0f172a' : '#ffffff'}
+              />
+              <rect
+                x="0"
+                y="0"
+                width={svgGeometry.svgW}
+                height={svgGeometry.svgH}
+                fill="url(#mmDotGrid)"
+                opacity="0.7"
+              />
+
+              {/* Curved Cubic Bézier Connector Lines: Root -> Branches -> Leaves */}
+              {svgGeometry.positioned.map((bLayout) => {
+                const startX =
+                  bLayout.side === 'left'
+                    ? svgGeometry.rootX
+                    : svgGeometry.rootX + svgGeometry.rootW;
+                const startY = svgGeometry.rootY + svgGeometry.rootH / 2;
+                const endX =
+                  bLayout.side === 'left'
+                    ? bLayout.branchX + bLayout.branchW
+                    : bLayout.branchX;
+                const endY = bLayout.branchY + bLayout.branchH / 2;
+                const ctrlOffset = Math.abs(endX - startX) * 0.48;
+                const c1x = bLayout.side === 'left' ? startX - ctrlOffset : startX + ctrlOffset;
+                const c2x = bLayout.side === 'left' ? endX + ctrlOffset : endX - ctrlOffset;
+
+                return (
+                  <g key={`edges-${bLayout.branch.id}`}>
+                    <path
+                      d={`M ${startX} ${startY} C ${c1x} ${startY}, ${c2x} ${endY}, ${endX} ${endY}`}
+                      fill="none"
+                      stroke={bLayout.palette.stroke}
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                      opacity="0.88"
+                    />
+
+                    {bLayout.leaves.map((leaf) => {
+                      const lStartX =
+                        bLayout.side === 'left'
+                          ? bLayout.branchX
+                          : bLayout.branchX + bLayout.branchW;
+                      const lStartY = endY;
+                      const lEndX =
+                        bLayout.side === 'left' ? leaf.x + leaf.w : leaf.x;
+                      const lEndY = leaf.y + leaf.h / 2;
+                      const lCtrl = Math.abs(lEndX - lStartX) * 0.5;
+                      const lc1x = bLayout.side === 'left' ? lStartX - lCtrl : lStartX + lCtrl;
+                      const lc2x = bLayout.side === 'left' ? lEndX + lCtrl : lEndX - lCtrl;
+
+                      return (
+                        <path
+                          key={`edge-${leaf.node.id}`}
+                          d={`M ${lStartX} ${lStartY} C ${lc1x} ${lStartY}, ${lc2x} ${lEndY}, ${lEndX} ${lEndY}`}
+                          fill="none"
+                          stroke={bLayout.palette.stroke}
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          opacity="0.72"
+                        />
+                      );
+                    })}
+                  </g>
+                );
+              })}
+
+              {/* Central Root Node */}
+              <g
+                onClick={() => setInspectedNode(mindMap.root)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x={svgGeometry.rootX}
+                  y={svgGeometry.rootY}
+                  width={svgGeometry.rootW}
+                  height={svgGeometry.rootH}
+                  rx="20"
+                  fill="url(#mmStudioRootGrad)"
+                  stroke={isDark ? '#34d399' : '#047857'}
+                  strokeWidth="2.5"
+                />
+                <text
+                  x={svgGeometry.rootX + svgGeometry.rootW / 2}
+                  y={svgGeometry.rootY + 21}
+                  textAnchor="middle"
+                  fill="#d1fae5"
+                  fontSize="10.5"
+                  fontWeight="700"
+                  fontFamily="Inter, system-ui, sans-serif"
+                  letterSpacing="0.8"
+                >
+                  {`${mindMap.grade.toUpperCase()} · ${mindMap.subject.toUpperCase()}`}
+                </text>
+                <text
+                  x={svgGeometry.rootX + svgGeometry.rootW / 2}
+                  y={svgGeometry.rootY + 42}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontSize="14.5"
+                  fontWeight="800"
+                  fontFamily="Inter, system-ui, sans-serif"
+                >
+                  {svgGeometry.rootLines.map((line, i) => (
+                    <tspan
+                      key={i}
+                      x={svgGeometry.rootX + svgGeometry.rootW / 2}
+                      dy={i === 0 ? 0 : 19}
+                    >
+                      {line}
+                    </tspan>
+                  ))}
+                </text>
+              </g>
+
+              {/* Main Branches & Leaf Sub-nodes */}
+              {svgGeometry.positioned.map((bLayout) => {
+                const { branch, palette, branchX, branchY, branchW, branchH, branchLines } = bLayout;
+                const childCount = branch.children?.length || 0;
+                const toggleBtnX = bLayout.side === 'left' ? branchX : branchX + branchW;
+                const toggleBtnY = branchY + branchH / 2;
+
+                return (
+                  <g key={branch.id}>
+                    {/* Branch Card */}
+                    <g
+                      onClick={() => setInspectedNode(branch)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <rect
+                        x={branchX}
+                        y={branchY}
+                        width={branchW}
+                        height={branchH}
+                        rx="14"
+                        fill={isDark ? palette.darkFill : palette.lightFill}
+                        stroke={isDark ? palette.darkBorder : palette.lightBorder}
+                        strokeWidth="2"
+                      />
+                      {/* Number Badge */}
+                      <circle
+                        cx={branchX + 20}
+                        cy={branchY + branchH / 2}
+                        r="11"
+                        fill={palette.badgeFill}
+                      />
+                      <text
+                        x={branchX + 20}
+                        y={branchY + branchH / 2 + 4}
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize="11"
+                        fontWeight="800"
+                        fontFamily="Inter, system-ui, sans-serif"
+                      >
+                        {bLayout.index + 1}
+                      </text>
+                      {/* Branch Title */}
+                      <text
+                        x={branchX + 40}
+                        y={branchY + (branchH - (branchLines.length - 1) * 18) / 2 + 4}
+                        fill={isDark ? palette.darkTitle : palette.lightTitle}
+                        fontSize="13"
+                        fontWeight="700"
+                        fontFamily="Inter, system-ui, sans-serif"
+                      >
+                        {branchLines.map((line, i) => (
+                          <tspan key={i} x={branchX + 40} dy={i === 0 ? 0 : 18}>
+                            {line}
+                          </tspan>
+                        ))}
+                      </text>
+                    </g>
+
+                    {/* Collapse / Expand Branch Circle Button */}
+                    {childCount > 0 && (
+                      <g
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleBranch(branch.id);
+                        }}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <circle
+                          cx={toggleBtnX}
+                          cy={toggleBtnY}
+                          r="11"
+                          fill={bLayout.isCollapsed ? palette.badgeFill : isDark ? '#1e293b' : '#ffffff'}
+                          stroke={palette.stroke}
+                          strokeWidth="2"
+                        />
+                        <text
+                          x={toggleBtnX}
+                          y={toggleBtnY + 4}
+                          textAnchor="middle"
+                          fill={bLayout.isCollapsed ? '#ffffff' : palette.stroke}
+                          fontSize="12"
+                          fontWeight="800"
+                          fontFamily="Inter, system-ui, sans-serif"
+                        >
+                          {bLayout.isCollapsed ? `+${childCount}` : '−'}
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Leaf Sub-nodes */}
+                    {bLayout.leaves.map((leaf) => (
+                      <g
+                        key={leaf.node.id}
+                        onClick={() => setInspectedNode(leaf.node)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <rect
+                          x={leaf.x}
+                          y={leaf.y}
+                          width={leaf.w}
+                          height={leaf.h}
+                          rx="11"
+                          fill={isDark ? palette.leafDarkFill : palette.leafLightFill}
+                          stroke={isDark ? '#334155' : '#cbd5e1'}
+                          strokeWidth="1.4"
+                        />
+                        <circle
+                          cx={leaf.x + 14}
+                          cy={leaf.y + leaf.h / 2}
+                          r="4"
+                          fill={palette.stroke}
+                        />
+                        <text
+                          x={leaf.x + 25}
+                          y={leaf.y + (leaf.h - (leaf.lines.length - 1) * 16) / 2 + 4}
+                          fill={isDark ? '#e2e8f0' : '#1e293b'}
+                          fontSize="12"
+                          fontWeight="600"
+                          fontFamily="Inter, system-ui, sans-serif"
+                        >
+                          {leaf.lines.map((line, i) => (
+                            <tspan key={i} x={leaf.x + 25} dy={i === 0 ? 0 : 16}>
+                              {line}
+                            </tspan>
+                          ))}
+                        </text>
+                      </g>
+                    ))}
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+
+          <p className="mt-2.5 text-[11px] text-slate-500 dark:text-zinc-400 text-center">
+            Mẹo: Nhấp vào từng ô trên sơ đồ để xem công thức/bẫy đề thi chi tiết, hoặc bấm nút (− / +) trên nhánh để thu gọn/mở rộng.
+          </p>
+
+          {/* Compact Summary & Exam Score 10 Takeaways */}
+          <div className="w-full max-w-6xl mt-5 grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div
-              className={`p-4 md:p-5 rounded-3xl border-2 text-center max-w-2xl shadow-lg relative transition-all ${
+              className={`p-4 rounded-2xl border ${
                 isDark
-                  ? 'bg-gradient-to-b from-zinc-800 to-zinc-900 border-emerald-500/50 text-white'
-                  : 'bg-gradient-to-b from-emerald-50 to-white border-emerald-500 text-emerald-950'
+                  ? 'bg-zinc-900/90 border-zinc-800 text-zinc-200'
+                  : 'bg-white border-slate-200 text-slate-800'
               }`}
             >
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500 text-white font-black text-xs uppercase tracking-wider mb-2 shadow-xs">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Chủ Đề Trung Tâm</span>
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 mb-1.5">
+                <BookOpen className="w-4 h-4" />
+                <span>TÓM TẮT TRỌNG TÂM</span>
               </div>
-              <h3 className="text-lg md:text-xl font-bold leading-snug">
-                {mindMap.root.title}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-2 max-w-lg mx-auto">
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
                 {mindMap.summary}
               </p>
-            </div>
-          </div>
-
-          {/* Connecting Visual SVG Line Decor */}
-          <div className="flex justify-center">
-            <div className="w-0.5 h-6 bg-gradient-to-b from-emerald-500 to-slate-400/50" />
-          </div>
-
-          {/* Main Branches Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {(mindMap.root.children || []).map((branch, bIdx) => {
-              const colorInfo = COLOR_MAP[branch.color || 'emerald'] || COLOR_MAP.emerald;
-              const isCollapsed = collapsedBranches[branch.id];
-
-              return (
-                <div
-                  key={branch.id}
-                  className={`rounded-2xl border transition-all duration-200 overflow-hidden shadow-xs hover:shadow-md ${
-                    isDark ? 'bg-zinc-900/90 border-zinc-800' : 'bg-white border-slate-200'
-                  }`}
-                >
-                  {/* Branch Header */}
-                  <div
-                    onClick={() => toggleBranch(branch.id)}
-                    className={`p-3.5 cursor-pointer flex items-center justify-between gap-2 border-b transition-colors ${
-                      isDark
-                        ? 'border-zinc-800 hover:bg-zinc-850'
-                        : 'border-slate-100 hover:bg-slate-50/80'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className={`w-8 h-8 rounded-xl ${colorInfo.bg} text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs`}
-                      >
-                        {bIdx + 1}
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-sm leading-snug">{branch.title}</h4>
-                        {branch.description && (
-                          <p className="text-[11px] text-slate-400 truncate max-w-xs sm:max-w-md">
-                            {branch.description}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0 text-slate-400">
-                      <span className="text-[11px] font-medium hidden sm:inline">
-                        {branch.children?.length || 0} nhánh con
-                      </span>
-                      {isCollapsed ? (
-                        <ChevronRight className="w-4 h-4" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4" />
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Branch Sub-Nodes */}
-                  {!isCollapsed && (
-                    <div className="p-3.5 space-y-2.5">
-                      {(branch.children || []).map((sub) => (
-                        <div
-                          key={sub.id}
-                          onClick={() => setInspectedNode(sub)}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer group hover:scale-[1.01] ${
-                            isDark
-                              ? 'bg-zinc-850 border-zinc-800 hover:border-emerald-500/60'
-                              : 'bg-slate-50/80 border-slate-200/80 hover:border-emerald-400 hover:bg-white'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2 mb-1">
-                            <h5 className="font-semibold text-xs md:text-[13px] text-slate-900 dark:text-zinc-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                              {sub.title}
-                            </h5>
-                            <span className="text-[10px] text-slate-400 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <span>Xem chi tiết</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </span>
-                          </div>
-
-                          {sub.description && (
-                            <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed mb-2">
-                              {sub.description}
-                            </p>
-                          )}
-
-                          {/* Key point pill */}
-                          {sub.keyPoint && (
-                            <div className="flex items-start gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded-lg font-medium mb-1">
-                              <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                              <span>{sub.keyPoint}</span>
-                            </div>
-                          )}
-
-                          {/* Trap alert pill if present */}
-                          {sub.trapToAvoid && (
-                            <div className="flex items-start gap-1.5 text-[11px] text-amber-800 dark:text-amber-300 bg-amber-500/10 px-2 py-1 rounded-lg font-medium">
-                              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
-                              <span>{sub.trapToAvoid}</span>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Key Takeaways & Score 10 Golden Tips Box */}
-          <div
-            className={`p-5 rounded-3xl border shadow-sm transition-all ${
-              isDark
-                ? 'bg-gradient-to-br from-emerald-950/20 to-zinc-900 border-emerald-800/40 text-emerald-100'
-                : 'bg-gradient-to-br from-emerald-50/80 to-white border-emerald-200 text-emerald-950'
-            }`}
-          >
-            <div className="flex items-center gap-2 mb-3 font-bold text-sm text-emerald-700 dark:text-emerald-400">
-              <Zap className="w-4 h-4 fill-emerald-500 text-emerald-500" />
-              <span>BÍ KÍP ĐẠT ĐIỂM 10 TUYỆT ĐỐI CHO BÀI HỌC NÀY</span>
+              {mindMap.textbookReference && (
+                <p className="mt-2 text-[11px] font-medium text-slate-400">
+                  Nguồn chuẩn: {mindMap.textbookReference}
+                </p>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
-              {/* Left: Key steps */}
-              <div className="space-y-2">
-                <h6 className="font-bold text-slate-700 dark:text-zinc-300">
-                  📌 Các bước ghi nhớ cốt lõi:
-                </h6>
-                <ul className="space-y-1.5 list-disc pl-4 text-slate-600 dark:text-zinc-300">
-                  {mindMap.keyTakeaways.map((takeaway, i) => (
-                    <li key={i}>{takeaway}</li>
-                  ))}
-                </ul>
+            <div
+              className={`p-4 rounded-2xl border ${
+                isDark
+                  ? 'bg-zinc-900/90 border-zinc-800 text-zinc-200'
+                  : 'bg-white border-slate-200 text-slate-800'
+              }`}
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-sky-600 dark:text-sky-400 mb-1.5">
+                <Lightbulb className="w-4 h-4" />
+                <span>CÁC BƯỚC GHI NHỚ CỐT LÕI</span>
               </div>
+              <ul className="space-y-1 list-disc pl-4 text-xs text-slate-600 dark:text-zinc-300">
+                {mindMap.keyTakeaways.map((takeaway, i) => (
+                  <li key={i}>{takeaway}</li>
+                ))}
+              </ul>
+            </div>
 
-              {/* Right: Secret tips */}
-              <div className="space-y-2">
-                <h6 className="font-bold text-slate-700 dark:text-zinc-300">
-                  ⚠️ Bẫy đề thi giám khảo hay trừ điểm:
-                </h6>
-                <ul className="space-y-1.5 list-disc pl-4 text-amber-700 dark:text-amber-300">
-                  {mindMap.examScore10Tips.map((tip, i) => (
-                    <li key={i}>{tip}</li>
-                  ))}
-                </ul>
+            <div
+              className={`p-4 rounded-2xl border ${
+                isDark
+                  ? 'bg-amber-950/20 border-amber-800/40 text-amber-100'
+                  : 'bg-amber-50/70 border-amber-200 text-amber-950'
+              }`}
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-400 mb-1.5">
+                <AlertTriangle className="w-4 h-4" />
+                <span>BẪY ĐỀ THI HAY TRỪ ĐIỂM</span>
               </div>
+              <ul className="space-y-1 list-disc pl-4 text-xs text-amber-900 dark:text-amber-200">
+                {mindMap.examScore10Tips.map((tip, i) => (
+                  <li key={i}>{tip}</li>
+                ))}
+              </ul>
             </div>
           </div>
         </div>
@@ -1048,6 +1817,12 @@ export const MindMapStudio: React.FC<MindMapStudioProps> = ({
                 </div>
                 <p className="text-slate-700 dark:text-zinc-200">{inspectedNode.trapToAvoid}</p>
               </div>
+            )}
+
+            {!inspectedNode.description && !inspectedNode.keyPoint && !inspectedNode.trapToAvoid && (
+              <p className="text-xs text-slate-500 dark:text-zinc-400 mb-4">
+                {mindMap.summary}
+              </p>
             )}
 
             <div className="flex items-center gap-2 pt-3 border-t border-black/10 dark:border-zinc-800">

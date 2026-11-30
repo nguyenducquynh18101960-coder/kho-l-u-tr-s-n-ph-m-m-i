@@ -237,24 +237,24 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
 
   return (
     <aside
-      className={`hidden md:flex flex-col w-[240px] shrink-0 h-full border-r select-none transition-colors z-20 ${
+      className={`hidden md:flex flex-col w-[252px] shrink-0 h-full border-r select-none transition-all z-20 backdrop-blur-xl ${
         isDark
-          ? 'bg-[#0e131e]/95 border-white/[0.08] text-slate-200'
-          : 'bg-[#f8fafc]/95 border-slate-200/85 text-slate-800'
+          ? 'bg-slate-900/65 border-white/[0.07] text-slate-100'
+          : 'bg-white/75 border-slate-200/60 text-slate-800'
       }`}
       aria-label="Menu phụ không gian học tập"
     >
       {/* Context Panel Header */}
       <div
-        className={`h-14 px-3.5 border-b flex items-center justify-between gap-2 shrink-0 ${
-          isDark ? 'border-white/[0.07]' : 'border-slate-200/80'
+        className={`h-14 px-4 border-b flex items-center justify-between gap-2 shrink-0 ${
+          isDark ? 'border-white/[0.07]' : 'border-slate-200/60'
         }`}
       >
         <div className="min-w-0">
-          <div className="text-xs font-black tracking-tight text-slate-900 dark:text-white truncate">
+          <div className="font-display text-xs font-extrabold tracking-tight text-slate-900 dark:text-slate-100 truncate">
             {spaceHeading[effectiveSpace].title}
           </div>
-          <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 truncate">
+          <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 truncate">
             {spaceHeading[effectiveSpace].sub}
           </div>
         </div>
@@ -262,10 +262,10 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
+            className={`p-1.5 rounded-xl transition-colors cursor-pointer shrink-0 ${
               isDark
-                ? 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'
-                : 'text-slate-400 hover:bg-slate-200/70 hover:text-slate-700'
+                ? 'text-slate-400 hover:bg-white/[0.08] hover:text-white'
+                : 'text-slate-400 hover:bg-slate-200/60 hover:text-slate-700'
             }`}
             title="Thu gọn cột menu phụ"
             aria-label="Thu gọn cột menu phụ"
@@ -280,27 +280,27 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
       {/* ========================================================= */}
       {effectiveSpace === 'ai' && (
         <>
-          <div className="p-3 space-y-2.5 shrink-0">
+          <div className="p-3.5 space-y-2.5 shrink-0">
             <button
               type="button"
               onClick={onNewChat}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm shadow-emerald-600/20 transition-all cursor-pointer active:scale-[0.98]"
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-extrabold text-xs btn-3d-emerald cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>Đặt câu hỏi mới</span>
             </button>
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={historySearch}
                 onChange={(e) => setHistorySearch(e.target.value)}
                 placeholder="Tìm bài đã hỏi..."
-                className={`w-full pl-8 pr-2.5 py-1.5 text-xs rounded-xl border outline-none transition-colors ${
+                className={`w-full pl-8.5 pr-3 py-2 text-xs rounded-2xl border outline-none transition-all ${
                   isDark
-                    ? 'bg-white/[0.04] border-white/[0.08] text-white placeholder-zinc-500 focus:border-emerald-500/60'
-                    : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:border-emerald-500'
+                    ? 'bg-slate-950/60 border-white/[0.08] text-slate-100 placeholder-slate-500 focus:border-emerald-400/50'
+                    : 'bg-[#f4f6f9] border-slate-200/60 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-400 shadow-2xs'
                 }`}
               />
             </div>
@@ -459,18 +459,18 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
 
           {/* Compact App Settings & VIP Upgrade Cards at Bottom */}
           <div
-            className={`p-2.5 border-t space-y-1.5 shrink-0 ${
-              isDark ? 'border-white/[0.07]' : 'border-slate-200/80'
+            className={`p-3 border-t space-y-2 shrink-0 ${
+              isDark ? 'border-white/[0.07]' : 'border-slate-200/60'
             }`}
           >
             {onOpenStoreModal && (
               <button
                 type="button"
                 onClick={onOpenStoreModal}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl border text-xs font-bold transition-all cursor-pointer btn-3d-surface ${
                   isDark
-                    ? 'bg-white/[0.03] border-white/[0.07] hover:bg-white/[0.07] text-zinc-200'
-                    : 'bg-white border-slate-200/90 hover:bg-slate-50 text-slate-700'
+                    ? 'bg-slate-950/55 border-white/[0.08] hover:border-emerald-400/35 text-slate-100'
+                    : 'bg-white border-slate-200/65 hover:border-emerald-300 text-slate-700 shadow-xs'
                 }`}
               >
                 <span className="flex items-center gap-2 truncate">
@@ -487,10 +487,10 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenPricingModal()}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl border text-xs font-extrabold transition-all cursor-pointer btn-3d-surface ${
                   isDark
-                    ? 'bg-amber-500/10 border-amber-500/25 hover:bg-amber-500/15 text-amber-300'
-                    : 'bg-amber-50 border-amber-200 hover:bg-amber-100 text-amber-900'
+                    ? 'bg-amber-500/12 border-amber-400/25 hover:bg-amber-500/18 text-amber-300'
+                    : 'bg-gradient-to-r from-amber-50 to-orange-50/70 border-amber-200/70 hover:border-amber-300 text-amber-900 shadow-xs'
                 }`}
               >
                 <span className="flex items-center gap-2 truncate">
@@ -499,7 +499,7 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
                     {subscriptionPlan === 'free' ? 'Nâng cấp VIP' : `Gói ${subscriptionPlan.toUpperCase()}`}
                   </span>
                 </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20">0.1s</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-lg bg-amber-500/20 font-black">0.1s</span>
               </button>
             )}
           </div>
@@ -511,30 +511,30 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
       {/* ========================================================= */}
       {effectiveSpace === 'community' && (
         <>
-          <div className="p-3 space-y-2 shrink-0">
+          <div className="p-3.5 space-y-2.5 shrink-0">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={friendSearch}
                 onChange={(e) => setFriendSearch(e.target.value)}
                 placeholder="Tìm bạn bè hoặc nhóm..."
-                className={`w-full pl-8 pr-2.5 py-1.5 text-xs rounded-xl border outline-none transition-colors ${
+                className={`w-full pl-8.5 pr-3 py-2 text-xs rounded-2xl border outline-none transition-all ${
                   isDark
-                    ? 'bg-white/[0.04] border-white/[0.08] text-white placeholder-zinc-500 focus:border-emerald-500/60'
-                    : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:border-emerald-500'
+                    ? 'bg-slate-950/60 border-white/[0.08] text-slate-100 placeholder-slate-500 focus:border-emerald-400/50'
+                    : 'bg-[#f4f6f9] border-slate-200/60 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-400 shadow-2xs'
                 }`}
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => handleOpenCommunityModal('find_friends')}
-                className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-2xl border text-[11px] font-bold transition-all cursor-pointer btn-3d-surface ${
                   isDark
-                    ? 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.08] text-zinc-200'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                    ? 'bg-slate-950/55 border-white/[0.08] hover:border-emerald-400/35 text-slate-200'
+                    : 'bg-white border-slate-200/70 hover:bg-slate-50 text-slate-700'
                 }`}
               >
                 <UserPlus className="w-3.5 h-3.5 text-emerald-500" />
@@ -543,7 +543,7 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
               <button
                 type="button"
                 onClick={() => handleOpenCommunityModal('create_group')}
-                className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[11px] font-extrabold btn-3d-emerald cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Tạo nhóm</span>
@@ -553,19 +553,19 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
             <button
               type="button"
               onClick={() => handleOpenCommunitiesDirectory('game')}
-              className={`w-full flex items-center justify-between gap-2 py-2 px-3 rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-2 py-2.5 px-3 rounded-2xl border text-xs font-extrabold transition-all cursor-pointer ${
                 selectedCommunityKey === 'communities_game' || selectedCommunityKey === 'group:community-game-max10'
-                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                  ? 'bg-emerald-600 text-white border-emerald-500 btn-3d-emerald'
                   : isDark
-                  ? 'bg-emerald-500/12 border-emerald-500/30 hover:bg-emerald-500/20 text-emerald-300'
-                  : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 text-emerald-800'
+                  ? 'bg-emerald-500/12 border-emerald-400/25 hover:bg-emerald-500/18 text-emerald-300'
+                  : 'bg-emerald-50/90 border-emerald-200/70 hover:bg-emerald-100/80 text-emerald-800 shadow-xs'
               }`}
             >
               <span className="flex items-center gap-2 truncate">
                 <Gamepad2 className="w-4 h-4 shrink-0" />
                 <span className="truncate">Cộng đồng Trò chơi</span>
               </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/15 shrink-0 tabular-nums">
+              <span className="text-[10px] px-1.5 py-0.5 rounded-lg bg-black/15 shrink-0 tabular-nums">
                 21+
               </span>
             </button>
@@ -573,19 +573,19 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
             <button
               type="button"
               onClick={() => handleOpenCommunitiesDirectory('all')}
-              className={`w-full flex items-center justify-between gap-2 py-1.5 px-3 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-2 py-2 px-3 rounded-2xl border text-[11px] font-bold transition-all cursor-pointer ${
                 selectedCommunityKey === 'communities_directory'
                   ? 'bg-slate-900 text-white border-slate-700 dark:bg-white dark:text-slate-900'
                   : isDark
-                  ? 'bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.07] text-zinc-300'
-                  : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                  ? 'bg-slate-950/50 border-white/[0.08] hover:bg-white/[0.06] text-slate-200'
+                  : 'bg-white border-slate-200/70 hover:bg-slate-50 text-slate-700 shadow-xs'
               }`}
             >
               <span className="flex items-center gap-2 truncate">
                 <Globe className="w-3.5 h-3.5 shrink-0 text-teal-500" />
                 <span className="truncate">Tất cả Cộng đồng</span>
               </span>
-              <span className="text-[10px] text-slate-400 dark:text-zinc-500 shrink-0 tabular-nums">
+              <span className="text-[10px] text-slate-400 dark:text-slate-400 shrink-0 tabular-nums">
                 {communityGroups.length}
               </span>
             </button>
@@ -856,26 +856,28 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
       {/* SPACE 3: KHO LUYỆN TẬP (Luyện đề, Chấm bài, Mini game, Quay XP) */}
       {/* ========================================================= */}
       {effectiveSpace === 'practice' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
-          <div className="px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs">
+          <div className="px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
             Luyện thi &amp; Kiểm tra
           </div>
 
           <button
             type="button"
             onClick={() => setActiveTab('exam')}
-            className={`w-full flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+            className={`w-full flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
               activeTab === 'exam'
-                ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold'
+                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-700 dark:text-emerald-300 font-bold shadow-xs'
                 : isDark
-                ? 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.06]'
-                : 'bg-white border-slate-200/80 hover:bg-slate-50'
+                ? 'bg-slate-950/50 border-white/[0.07] hover:border-emerald-400/30 hover:bg-white/[0.05]'
+                : 'bg-white border-slate-200/65 hover:border-emerald-300 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.05)]'
             }`}
           >
-            <BookOpen className="w-4 h-4 text-emerald-500 shrink-0" />
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+              <BookOpen className="w-4 h-4" />
+            </div>
             <div className="min-w-0">
               <div className="font-bold truncate">Luyện đề thi &amp; Offline</div>
-              <div className="text-[10px] text-slate-400 dark:text-zinc-500 truncate">
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                 Làm đề Toán, Văn, Anh, KHTN
               </div>
             </div>
@@ -884,18 +886,20 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('grade')}
-            className={`w-full flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+            className={`w-full flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
               activeTab === 'grade'
-                ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold'
+                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-700 dark:text-emerald-300 font-bold shadow-xs'
                 : isDark
-                ? 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.06]'
-                : 'bg-white border-slate-200/80 hover:bg-slate-50'
+                ? 'bg-slate-950/50 border-white/[0.07] hover:border-teal-400/30 hover:bg-white/[0.05]'
+                : 'bg-white border-slate-200/65 hover:border-teal-300 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.05)]'
             }`}
           >
-            <FileCheck2 className="w-4 h-4 text-teal-500 shrink-0" />
+            <div className="w-8 h-8 rounded-xl bg-teal-500/15 text-teal-500 flex items-center justify-center shrink-0">
+              <FileCheck2 className="w-4 h-4" />
+            </div>
             <div className="min-w-0">
               <div className="font-bold truncate">Chấm bài tự luận AI</div>
-              <div className="text-[10px] text-slate-400 dark:text-zinc-500 truncate">
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                 Chấm điểm chi tiết chuẩn barem
               </div>
             </div>
@@ -904,63 +908,62 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('tracker')}
-            className={`w-full flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+            className={`w-full flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
               activeTab === 'tracker'
-                ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold'
+                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-700 dark:text-emerald-300 font-bold shadow-xs'
                 : isDark
-                ? 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.06]'
-                : 'bg-white border-slate-200/80 hover:bg-slate-50'
+                ? 'bg-slate-950/50 border-white/[0.07] hover:border-sky-400/30 hover:bg-white/[0.05]'
+                : 'bg-white border-slate-200/65 hover:border-sky-300 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.05)]'
             }`}
           >
-            <TrendingUp className="w-4 h-4 text-emerald-500 shrink-0" />
+            <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-4 h-4" />
+            </div>
             <div className="min-w-0">
               <div className="font-bold truncate">Phân tích Lỗ hổng AI</div>
-              <div className="text-[10px] text-slate-400 dark:text-zinc-500 truncate">
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                 Biểu đồ môn yếu &amp; lộ trình ôn bù
               </div>
             </div>
           </button>
 
-          <div className="pt-2 px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+          <div className="pt-2 px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
             Săn Điểm 10 nhanh
           </div>
 
           <button
             type="button"
             onClick={() => setActiveTab('spin')}
-            className={`w-full flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+            className={`w-full flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
               activeTab === 'spin'
-                ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm'
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 border-emerald-500 text-white btn-3d-emerald'
                 : isDark
-                ? 'bg-emerald-500/12 border-emerald-500/30 hover:bg-emerald-500/20 text-emerald-300'
-                : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 text-emerald-900'
+                ? 'bg-emerald-500/12 border-emerald-400/25 hover:bg-emerald-500/20 text-emerald-300 btn-3d-surface'
+                : 'bg-emerald-50/90 border-emerald-200/75 hover:bg-emerald-100 text-emerald-900 btn-3d-surface'
             }`}
           >
             <Zap className="w-4 h-4 shrink-0 fill-current" />
             <div className="min-w-0">
               <div className="font-extrabold truncate">Quay XP Lên Cấp</div>
-              <div className="text-[10px] opacity-80 truncate">Nhận XP &amp; Quà lễ theo tháng</div>
+              <div className="text-[10px] opacity-85 truncate">Nhận XP &amp; Quà lễ theo tháng</div>
             </div>
           </button>
 
           <button
             type="button"
-            onClick={() => {
-              setActiveTab('chat');
-              setTimeout(() => {
-                window.dispatchEvent(new CustomEvent('max10_open_minigame'));
-              }, 60);
-            }}
-            className={`w-full flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
-              isDark
-                ? 'bg-amber-500/10 border-amber-500/25 hover:bg-amber-500/15 text-amber-300'
-                : 'bg-amber-50 border-amber-200 hover:bg-amber-100 text-amber-900'
+            onClick={() => setActiveTab('minigame')}
+            className={`w-full flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+              activeTab === 'minigame'
+                ? 'bg-gradient-to-r from-amber-500 to-orange-500 border-amber-400 text-white btn-3d-amber'
+                : isDark
+                ? 'bg-amber-500/12 border-amber-400/25 hover:bg-amber-500/18 text-amber-300 btn-3d-surface'
+                : 'bg-amber-50/90 border-amber-200/75 hover:bg-amber-100 text-amber-900 btn-3d-surface'
             }`}
           >
-            <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+            <Trophy className={`w-4 h-4 shrink-0 ${activeTab === 'minigame' ? 'text-white' : 'text-amber-500'}`} />
             <div className="min-w-0">
               <div className="font-extrabold truncate">Mini game thuộc bài</div>
-              <div className="text-[10px] opacity-80 truncate">Đua Top 1 &amp; nhận XP</div>
+              <div className="text-[10px] opacity-85 truncate">Đua Top 1 &amp; nhận XP</div>
             </div>
           </button>
         </div>
@@ -970,23 +973,23 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
       {/* SPACE 4: CÔNG CỤ AI & LỊCH HỌC */}
       {/* ========================================================= */}
       {effectiveSpace === 'tools' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-1.5 text-xs">
-          <div className="px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-1.5 text-xs">
+          <div className="px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
             Công cụ AI &amp; Lịch học
           </div>
 
           {[
-            { id: 'schedule' as const, label: 'Lịch học cá nhân', icon: Calendar, color: 'text-emerald-500' },
-            { id: 'mindmap' as const, label: 'Sơ đồ tư duy AI', icon: GitFork, color: 'text-teal-500' },
-            { id: 'tips' as const, label: 'Cảnh báo bẫy đề thi', icon: Lightbulb, color: 'text-amber-500' },
-            { id: 'image' as const, label: 'Vẽ ảnh & Poster AI', icon: ImageIcon, color: 'text-sky-500' },
-            { id: 'video' as const, label: 'Video người AI giảng', icon: Video, color: 'text-rose-500' },
-            { id: 'plan' as const, label: 'Lộ trình ôn thi', icon: Target, color: 'text-indigo-500' },
-            { id: 'teacher' as const, label: 'Hỏi bài Thầy Cô', icon: GraduationCap, color: 'text-emerald-500' },
-            { id: 'achievements' as const, label: 'Thành tích & Huy hiệu', icon: Trophy, color: 'text-amber-500' },
+            { id: 'schedule' as const, label: 'Lịch học cá nhân', icon: Calendar, color: 'text-emerald-500', bg: 'bg-emerald-500/12' },
+            { id: 'mindmap' as const, label: 'Sơ đồ tư duy AI', icon: GitFork, color: 'text-teal-500', bg: 'bg-teal-500/12' },
+            { id: 'tips' as const, label: 'Cảnh báo bẫy đề thi', icon: Lightbulb, color: 'text-amber-500', bg: 'bg-amber-500/12' },
+            { id: 'image' as const, label: 'Studio Ảnh & Video AI', icon: ImageIcon, color: 'text-sky-500', bg: 'bg-sky-500/12' },
+            { id: 'plan' as const, label: 'Lộ trình ôn thi', icon: Target, color: 'text-indigo-500', bg: 'bg-indigo-500/12' },
+            { id: 'teacher' as const, label: 'Hỏi bài Thầy Cô', icon: GraduationCap, color: 'text-emerald-500', bg: 'bg-emerald-500/12' },
+            { id: 'achievements' as const, label: 'Thành tích & Huy hiệu', icon: Trophy, color: 'text-amber-500', bg: 'bg-amber-500/12' },
           ].map((tool) => {
             const Icon = tool.icon;
-            const active = activeTab === tool.id;
+            const active =
+              activeTab === tool.id || (tool.id === 'image' && activeTab === 'video');
             return (
               <button
                 key={tool.id}
@@ -998,15 +1001,17 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
                     setActiveTab(tool.id);
                   }
                 }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border text-left transition-all cursor-pointer ${
                   active
-                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-bold'
+                    ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-700 dark:text-emerald-300 font-bold shadow-xs'
                     : isDark
-                    ? 'hover:bg-white/[0.05] text-zinc-200'
-                    : 'hover:bg-slate-200/60 text-slate-700'
+                    ? 'border-transparent hover:bg-white/[0.06] text-slate-200'
+                    : 'border-transparent hover:bg-white hover:shadow-xs text-slate-700'
                 }`}
               >
-                <Icon className={`w-4 h-4 shrink-0 ${tool.color}`} />
+                <span className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${tool.bg}`}>
+                  <Icon className={`w-4 h-4 ${tool.color}`} />
+                </span>
                 <span className="truncate">{tool.label}</span>
               </button>
             );
@@ -1016,19 +1021,21 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('class_management')}
-              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border text-left transition-all cursor-pointer ${
                 activeTab === 'class_management'
-                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-bold'
+                  ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-700 dark:text-emerald-300 font-bold'
                   : isDark
-                  ? 'hover:bg-white/[0.05] text-zinc-200'
-                  : 'hover:bg-slate-200/60 text-slate-700'
+                  ? 'border-transparent hover:bg-white/[0.06] text-slate-200'
+                  : 'border-transparent hover:bg-white hover:shadow-xs text-slate-700'
               }`}
             >
               <span className="flex items-center gap-2.5 truncate">
-                <Users className="w-4 h-4 text-violet-500 shrink-0" />
+                <span className="w-7 h-7 rounded-xl bg-violet-500/12 flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4 text-violet-500" />
+                </span>
                 <span className="truncate">Quản lý Lớp học</span>
               </span>
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-600 dark:text-violet-300 font-extrabold">
+              <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-violet-500/15 text-violet-600 dark:text-violet-300 font-extrabold">
                 GV
               </span>
             </button>
@@ -1038,19 +1045,21 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('control')}
-              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border text-left transition-all cursor-pointer ${
                 activeTab === 'control'
-                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold'
+                  ? 'bg-amber-500/15 border-amber-400/35 text-amber-700 dark:text-amber-300 font-bold'
                   : isDark
-                  ? 'hover:bg-white/[0.05] text-zinc-200'
-                  : 'hover:bg-slate-200/60 text-slate-700'
+                  ? 'border-transparent hover:bg-white/[0.06] text-slate-200'
+                  : 'border-transparent hover:bg-white hover:shadow-xs text-slate-700'
               }`}
             >
               <span className="flex items-center gap-2.5 truncate">
-                <Sliders className="w-4 h-4 text-amber-500 shrink-0" />
+                <span className="w-7 h-7 rounded-xl bg-amber-500/12 flex items-center justify-center shrink-0">
+                  <Sliders className="w-4 h-4 text-amber-500" />
+                </span>
                 <span className="truncate">Điều khiển Max10 AI</span>
               </span>
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-extrabold">
+              <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-700 dark:text-amber-300 font-extrabold">
                 Admin
               </span>
             </button>

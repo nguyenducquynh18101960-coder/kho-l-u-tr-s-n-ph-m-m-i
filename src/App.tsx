@@ -33,7 +33,7 @@ import { HistoryDrawer } from './components/chatgpt/HistoryDrawer';
 import { ChatView } from './components/chatgpt/ChatView';
 import { GroupChatStudio } from './components/chatgpt/GroupChatStudio';
 import { TeacherLounge } from './components/chatgpt/TeacherLounge';
-import { VideoStudio } from './components/chatgpt/VideoStudio';
+import { MediaStudio } from './components/chatgpt/MediaStudio';
 import { Max10ControlCenter } from './components/chatgpt/Max10ControlCenter';
 import { AdminUpdateBar } from './components/chatgpt/AdminUpdateBar';
 import { UpdatingScreen } from './components/chatgpt/UpdatingScreen';
@@ -43,6 +43,7 @@ import { AIVoicePlayerBar } from './components/chatgpt/AIVoicePlayerBar';
 import { MessageNotificationBanner } from './components/chatgpt/MessageNotificationBanner';
 import { LevelUpCelebrationOverlay } from './components/chatgpt/LevelUpCelebrationOverlay';
 import { IncomingCallModal } from './components/chatgpt/IncomingCallModal';
+import { MemorizeMinigameHub } from './components/chatgpt/MemorizeMinigameHub';
 
 // Modals & Device Helper
 import { getOrCreateDeviceId } from './components/chatgpt/Max10SecurityVerification';
@@ -61,7 +62,6 @@ import { EssayGrader } from './components/EssayGrader';
 import { FormulaGuide } from './components/FormulaGuide';
 import { StudyPlan } from './components/StudyPlan';
 import { MindMapStudio } from './components/MindMapStudio';
-import { ImageGenerator } from './components/ImageGenerator';
 import { Achievements } from './components/Achievements';
 import { AchievementsModal } from './components/chatgpt/AchievementsModal';
 import { PersonalSchedule } from './components/PersonalSchedule';
@@ -637,6 +637,7 @@ export function App() {
           quizSubject?: QuizTopicId;
           quizRole?: QuizRole;
           isImageMode?: boolean;
+          isVideoMode?: boolean;
         }
       | undefined,
     overrideBuddy?: VirtualStudyBuddy | null,
@@ -690,15 +691,31 @@ export function App() {
           subject: effectiveQuizMode ? effectiveQuizSubject : currentSubject.name,
           mode: mode || (isThinking ? 'grade_10_secret' : 'tutor'),
           isImageMode: image?.data ? false : Boolean(quizOverrides?.isImageMode),
+          isVideoMode: image?.data ? false : Boolean(quizOverrides?.isVideoMode),
           messages: currentMsgs.map((m) => ({
             role: m.role,
             content: m.content,
-            type: m.generatedImage || m.generatedImages?.length ? 'image' : 'text',
+            type: m.generatedVideo
+              ? 'video'
+              : m.generatedImage || m.generatedImages?.length
+              ? 'image'
+              : 'text',
             revisedPrompt:
               m.generatedImage?.enhancedPrompt ||
               m.generatedImage?.prompt ||
               m.generatedImages?.[0]?.enhancedPrompt ||
               m.generatedImages?.[0]?.prompt,
+            videoMeta: m.generatedVideo
+              ? {
+                  title: m.generatedVideo.title,
+                  topic: m.generatedVideo.topic,
+                  script: m.generatedVideo.script,
+                  khungHinh: m.generatedVideo.khungHinh,
+                  visualPrompt: m.generatedVideo.visualPrompt,
+                  motionSpeed: m.generatedVideo.motionSpeed,
+                  accentColor: m.generatedVideo.accentColor,
+                }
+              : undefined,
           })),
           message: text,
           image: image ? { mimeType: image.mimeType, data: image.data, name: image.name } : null,
@@ -1338,6 +1355,7 @@ export function App() {
       quizSubject?: QuizTopicId;
       quizRole?: QuizRole;
       isImageMode?: boolean;
+      isVideoMode?: boolean;
     }
   ) => {
     if ((!text || !text.trim()) && !image) return;
@@ -1498,12 +1516,17 @@ export function App() {
     const handleOpenXpSpin = () => {
       setShowXpSpinModal(true);
     };
+    const handleOpenMinigame = () => {
+      setActiveTab('minigame');
+    };
     window.addEventListener('max10_open_holiday_gift', handleOpenHolidayEvent);
     window.addEventListener('max10_open_xp_spin', handleOpenXpSpin);
+    window.addEventListener('max10_open_minigame', handleOpenMinigame);
     return () => {
       clearInterval(timer);
       window.removeEventListener('max10_open_holiday_gift', handleOpenHolidayEvent);
       window.removeEventListener('max10_open_xp_spin', handleOpenXpSpin);
+      window.removeEventListener('max10_open_minigame', handleOpenMinigame);
     };
   }, []);
 
@@ -1836,7 +1859,7 @@ export function App() {
   return (
     <div
       className={`relative flex h-screen w-screen overflow-hidden select-none transition-colors duration-200 ${
-        isDark ? 'bg-[#12151c] text-zinc-100' : 'bg-[#eef2f7] text-slate-800'
+        isDark ? 'bg-slate-950 text-slate-100' : 'bg-[#f4f6f9] text-slate-800'
       }`}
       style={{
         background:
@@ -1850,12 +1873,24 @@ export function App() {
         backgroundPosition: 'center',
       }}
     >
+      {/* Ambient Emerald Glow in Deep Slate-950 Dark Mode */}
+      {isDark && activeTheme.id === 'default' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 75% 50% at 50% -10%, rgba(16, 185, 129, 0.14) 0%, rgba(15, 23, 42, 0) 70%)',
+          }}
+        />
+      )}
+
       {/* Background Soft Overlay for contrast */}
       {activeTheme.overlayOpacity && activeTheme.overlayOpacity > 0 ? (
         <div
           className="absolute inset-0 pointer-events-none z-0"
           style={{
-            backgroundColor: isDark ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.4)',
+            backgroundColor: isDark ? 'rgba(2,6,23,0.52)' : 'rgba(248,250,252,0.45)',
             backdropFilter: activeTheme.blur ? `blur(${activeTheme.blur}px)` : undefined,
           }}
         />
@@ -2236,29 +2271,17 @@ export function App() {
             />
           )}
 
-          {activeTab === 'image' && (
-            <div className="h-full w-full overflow-y-auto">
-              <ImageGenerator
+          {(activeTab === 'image' || activeTab === 'video') && (
+            <div className="h-full w-full overflow-hidden">
+              <MediaStudio
+                initialTab={activeTab === 'video' ? 'video' : 'image'}
                 currentGrade={grade}
+                currentSubject={currentSubject}
                 isDark={isDark}
                 currentUser={currentUser}
                 subscriptionPlan={subscriptionPlan}
                 onUpdateAvatar={handleSaveAvatar}
                 onOpenPricing={() => setShowPricingModal(true)}
-                onSendToChat={(text) => {
-                  setActiveTab('chat');
-                  handleSendMessage(text);
-                }}
-              />
-            </div>
-          )}
-
-          {activeTab === 'video' && (
-            <div className="h-full w-full overflow-y-auto">
-              <VideoStudio
-                currentGrade={grade}
-                currentSubject={currentSubject}
-                isDark={isDark}
                 onSendToChat={(text) => {
                   setActiveTab('chat');
                   handleSendMessage(text);
@@ -2389,6 +2412,19 @@ export function App() {
                 isDark={isDark}
                 userName={currentUser?.name || userName}
                 onNavigateToTab={setActiveTab}
+              />
+            </div>
+          )}
+
+          {activeTab === 'minigame' && (
+            <div className="h-full w-full overflow-y-auto">
+              <MemorizeMinigameHub
+                isDark={isDark}
+                currentGrade={grade}
+                currentSubject={currentSubject?.name}
+                userName={currentUser?.name || userName}
+                userAvatar={currentUser?.avatar || userAvatar}
+                onOpenSpin={() => setActiveTab('spin')}
               />
             </div>
           )}

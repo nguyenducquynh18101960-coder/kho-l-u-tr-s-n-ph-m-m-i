@@ -19,14 +19,14 @@ export const DailyMissionCard: React.FC<DailyMissionCardProps> = ({
 
   return (
     <div
-      className={`w-full rounded-2xl p-3.5 sm:p-4 border transition-all relative overflow-hidden shadow-sm ${
+      className={`w-full rounded-2xl p-4 border transition-all relative overflow-hidden backdrop-blur-xl ${
         mission.isCompleted
           ? isDark
-            ? 'bg-gradient-to-r from-emerald-950/40 via-zinc-900 to-teal-950/40 border-emerald-500/40'
-            : 'bg-gradient-to-r from-emerald-50 via-teal-50/50 to-white border-emerald-300'
+            ? 'bg-slate-900/75 border-emerald-400/35 shadow-[0_10px_28px_-8px_rgba(16,185,129,0.2)]'
+            : 'bg-gradient-to-r from-emerald-50/90 via-teal-50/40 to-white border-emerald-200/80 shadow-[0_6px_20px_-6px_rgba(15,23,42,0.06)]'
           : isDark
-          ? 'bg-gradient-to-r from-zinc-900/90 via-[#181d29] to-zinc-900/90 border-white/10'
-          : 'bg-gradient-to-r from-white via-amber-50/40 to-slate-50 border-slate-200/90'
+          ? 'bg-slate-900/70 border-white/[0.08] shadow-lg'
+          : 'bg-white/95 border-slate-200/65 shadow-[0_6px_20px_-6px_rgba(15,23,42,0.06)]'
       } ${className}`}
     >
       {/* Decorative ambient flare */}
@@ -40,7 +40,7 @@ export const DailyMissionCard: React.FC<DailyMissionCardProps> = ({
           <div
             className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
               mission.isCompleted
-                ? 'bg-gradient-to-tr from-emerald-500 to-teal-400 text-white animate-bounce'
+                ? 'bg-gradient-to-tr from-emerald-500 to-teal-400 text-white'
                 : 'bg-gradient-to-tr from-amber-500 to-orange-500 text-white'
             }`}
           >
@@ -53,15 +53,15 @@ export const DailyMissionCard: React.FC<DailyMissionCardProps> = ({
 
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 flex items-center gap-1">
+              <span className="text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25 flex items-center gap-1">
                 <Flame className="w-3 h-3 fill-amber-500" />
                 <span>Nhiệm vụ hôm nay</span>
               </span>
-              <span className="text-[11px] font-bold text-slate-500 dark:text-zinc-400">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
                 Mục tiêu: {mission.targetInteractions} tương tác
               </span>
               {mission.isCompleted && (
-                <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs flex items-center gap-1 animate-pulse">
+                <span className="text-[11px] font-black px-2 py-0.5 rounded-lg bg-emerald-600 text-white shadow-xs flex items-center gap-1">
                   <Sparkles className="w-3 h-3" />
                   <span>ĐÃ HOÀN THÀNH</span>
                 </span>

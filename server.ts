@@ -901,10 +901,44 @@ async function startServer() {
     };
   }
 
+  async function enhanceVideoScenePrompt(rawTopicOrPrompt: string, safeFrame: ChatVideoFrame): Promise<string> {
+    const cleanInput = (rawTopicOrPrompt || "").trim();
+    const orientationDesc =
+      safeFrame === "doc"
+        ? "vertical 9:16 portrait composition"
+        : safeFrame === "vuong"
+        ? "balanced 1:1 square framing"
+        : "cinematic 16:9 widescreen composition";
+    if (!cleanInput) {
+      return `Friendly smart Vietnamese AI presenter in a modern bright educational broadcast studio, ${orientationDesc}, warm studio key light, clean aesthetic, photorealistic 8k`;
+    }
+    try {
+      const enhanced = await generateContentWithRetry({
+        contents: `You are an expert visual director for AI educational & creative video scenes.
+Convert this Vietnamese user request into a vivid, rich English visual scene prompt (under 45 words) for the main video frame / presenter scene:
+User request: "${cleanInput}"
+Framing: ${orientationDesc}.
+Rules:
+- If the request is about animation, nature, science, history, or an illustrative scene, depict that subject vividly with cinematic lighting and motion-ready composition.
+- If the request is a lecture/explainer/presenter video, depict an expressive Vietnamese AI teacher/presenter in a clean thematic studio matching the topic.
+- Return ONLY the English prompt without quotes or explanations.`,
+      });
+      if (enhanced?.text?.trim()) {
+        return enhanced.text.trim().replace(/^"|"$/g, "");
+      }
+    } catch (err) {
+      console.warn("Video visual prompt enhancement fallback:", err);
+    }
+    return `Cinematic educational AI video scene illustrating ${cleanInput}, ${orientationDesc}, warm expressive studio lighting, high detail 8k`;
+  }
+
   async function hamTaoVideoNguoiNoi(
     loiThoai: string,
     khungHinh: ChatVideoFrame = "doc",
-    topicHint: string = ""
+    topicHint: string = "",
+    visualPromptOverride?: string,
+    motionSpeed?: number,
+    accentColor?: string
   ) {
     const safeFrame: ChatVideoFrame =
       khungHinh === "ngang" || khungHinh === "vuong" ? khungHinh : "doc";
@@ -920,14 +954,17 @@ async function startServer() {
     const cleanScript =
       (loiThoai || "").trim() ||
       `Xin chào các bạn! Hôm nay chúng ta hãy cùng khám phá chủ đề ${topicHint || "học tập thú vị"} nhé!`;
+    const safeSpeed =
+      typeof motionSpeed === "number" && Number.isFinite(motionSpeed)
+        ? Math.max(0.65, Math.min(1.75, motionSpeed))
+        : 1;
     const wordCount = cleanScript.split(/\s+/).filter(Boolean).length;
-    const duration = Math.max(12, Math.min(120, Math.ceil(wordCount / 2.2)));
+    const duration = Math.max(10, Math.min(120, Math.ceil(wordCount / (2.2 * safeSpeed))));
 
-    // Generate studio presenter portrait matching the requested frame orientation
+    // Prompt Enhancer: translate & enrich Vietnamese scene description into vivid English
     const presenterPrompt =
-      safeFrame === "doc"
-        ? "Friendly smart Vietnamese young AI presenter standing in modern bright studio, vertical portrait shot, looking at camera, warm studio key light, microphone, photorealistic 8k"
-        : "Friendly smart Vietnamese young AI presenter in modern bright educational broadcast studio, looking at camera, warm studio lighting, clean desk microphone, photorealistic 8k";
+      (visualPromptOverride || "").trim() ||
+      (await enhanceVideoScenePrompt(topicHint || cleanScript, safeFrame));
 
     const presenterImg = await hamTaoHinhAnh(
       presenterPrompt,
@@ -997,8 +1034,8 @@ async function startServer() {
     }
 
     const cleanTitle = topicHint
-      ? `Video Người AI Nói: ${topicHint.slice(0, 60)}`
-      : "Video Người AI Nói Thuyết Trình";
+      ? `Video AI: ${topicHint.slice(0, 60)}`
+      : "Video Bài Giảng AI Max10";
 
     return {
       status: "thanh_cong",
@@ -1011,6 +1048,9 @@ async function startServer() {
       topic: topicHint || "Thuyết trình AI",
       script: cleanScript,
       duration,
+      visualPrompt: presenterImg.enhancedPrompt || presenterPrompt,
+      motionSpeed: safeSpeed,
+      accentColor,
     };
   }
 
@@ -1064,50 +1104,14 @@ async function startServer() {
     const cleanMermaid = sanitizeMermaidMindmap(maMermaid, topicHint || subject);
     const rootMatch = cleanMermaid.match(/root\(\(([^)]+)\)\)/i);
     const extractedRoot = (rootMatch?.[1] || topicHint || subject || "Sơ đồ tư duy").trim();
-    const fallbackSvg = generateVietnameseMindMapSvg(extractedRoot, subject, grade);
-
+    const crispSvg = generateVietnameseMindMapSvg(extractedRoot, subject, grade);
     const seed = Math.floor(Math.random() * 100000);
-    const fileName = `mindmap_${Date.now()}_${seed}.png`;
-    const filePath = path.join(CHAT_IMAGES_DIR, fileName);
-
-    let finalUrl = fallbackSvg;
-    let usedKroki = false;
-
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
-      const krokiRes = await fetch("https://kroki.io/mermaid/png", {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "image/png",
-        },
-        body: JSON.stringify({ diagram_source: cleanMermaid }),
-      });
-      clearTimeout(timeoutId);
-
-      const ct = (krokiRes.headers.get("content-type") || "").toLowerCase();
-      if (krokiRes.ok && ct.includes("image/png")) {
-        const buf = Buffer.from(await krokiRes.arrayBuffer());
-        if (buf.length > 512) {
-          fs.writeFileSync(filePath, buf);
-          finalUrl = `/api/chat-images/${fileName}`;
-          usedKroki = true;
-        }
-      }
-    } catch (krokiErr: any) {
-      console.warn(
-        "Kroki.io mindmap PNG fallback to crisp Vietnamese SVG:",
-        krokiErr?.message || krokiErr
-      );
-    }
 
     return {
       status: "thanh_cong",
-      usedKroki,
-      imageUrl: finalUrl,
-      fallbackUrl: fallbackSvg,
+      usedKroki: false,
+      imageUrl: crispSvg,
+      fallbackUrl: crispSvg,
       mermaidSource: cleanMermaid,
       prompt: `Sơ đồ tư duy: ${extractedRoot}`,
       enhancedPrompt: cleanMermaid,
@@ -1587,6 +1591,7 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
       lower.startsWith("hãy vẽ") ||
       lower.startsWith("vẽ:") ||
       lower.startsWith("tạo ảnh") ||
+      lower.startsWith("minh họa") ||
       lower.startsWith("vẽ giúp") ||
       lower.startsWith("draw ") ||
       lower.startsWith("generate image")
@@ -1605,10 +1610,14 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
       "vẽ một",
       "tạo một ảnh",
       "vẽ minh họa",
+      "minh họa",
+      "hình ảnh",
       "vẽ chân dung",
       "làm ảnh",
       "tạo bức ảnh",
       "tạo bức hình",
+      "tạo tấm ảnh",
+      "bức tranh",
       "vẽ cho mình",
       "tạo ảnh như chatgpt",
       "tạo ảnh như gpt",
@@ -1708,6 +1717,8 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
     const keywords = [
       "tạo video",
       "làm video",
+      "dựng video",
+      "quay video",
       "video có người ai nói",
       "video người ai nói",
       "người ai nói",
@@ -1715,10 +1726,22 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
       "video thuyết trình",
       "tạo video ai",
       "video bài giảng",
+      "video giải thích",
+      "video hướng dẫn",
       "video học tập",
+      "video ngắn",
       "xuất video",
-      "làm clip",
+      "hoạt hình",
+      "làm hoạt hình",
+      "tạo hoạt hình",
+      "animation",
       "tạo clip",
+      "làm clip",
+      "clip ngắn",
+      "đoạn clip",
+      "create video",
+      "make a video",
+      "generate video",
     ];
     return keywords.some((k) => lower.includes(k));
   }
@@ -1962,11 +1985,17 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
       "chỉnh ảnh",
       "thêm vào ảnh",
       "đổi màu",
+      "sang màu",
+      "đổi sang màu",
       "làm sáng hơn",
+      "làm tối hơn",
       "thay nền",
+      "đổi nền",
       "biến thành",
       "chỉnh lại ảnh",
       "chỉnh sửa ảnh",
+      "vẽ lại",
+      "tạo lại ảnh",
       "edit image",
       "modify image",
       "change background",
@@ -1975,7 +2004,6 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
       return "edit_image";
     }
     if (
-      forceImageMode &&
       hasPreviousGeneratedImage &&
       /^(thêm|đổi|bỏ|xóa|sửa|chỉnh|làm|biến|chuyển|tô)\b/i.test(lower)
     ) {
@@ -1983,6 +2011,67 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
     }
     if (forceImageMode || isImageGenerationRequest(lower) || isPosterGenerationRequest(lower)) {
       return "create_image";
+    }
+    return "chat";
+  }
+
+  function detectUserVideoIntent(
+    prompt: string,
+    hasAttachment: boolean,
+    hasPreviousGeneratedVideo: boolean,
+    forceVideoMode: boolean
+  ): "chat" | "create_video" | "edit_video" {
+    if (hasAttachment) return "chat";
+    const lower = (prompt || "").toLowerCase().trim();
+    const videoEditKeywords = [
+      "chuyển động nhanh hơn",
+      "nhanh hơn",
+      "chậm hơn",
+      "chậm lại",
+      "sửa video",
+      "chỉnh video",
+      "chỉnh lại video",
+      "tạo lại video",
+      "làm lại video",
+      "đổi lời thoại",
+      "sửa lời thoại",
+      "thay đổi lời thoại",
+      "sửa nội dung",
+      "đổi nội dung",
+      "thay đổi nội dung",
+      "nội dung nói",
+      "lời nói",
+      "giọng nói",
+      "giọng ai",
+      "nói là",
+      "đọc là",
+      "đổi giọng",
+      "đổi nền video",
+      "thay nền",
+      "đổi nền",
+      "đổi màu",
+      "sang màu",
+      "đổi sang màu",
+      "thêm vào video",
+      "cắt ngắn",
+      "nói nhanh",
+      "nói chậm",
+      "khung ngang",
+      "khung dọc",
+      "khung vuông",
+      "edit video",
+    ];
+    if (hasPreviousGeneratedVideo && videoEditKeywords.some((k) => lower.includes(k))) {
+      return "edit_video";
+    }
+    if (
+      hasPreviousGeneratedVideo &&
+      /^(thêm|đổi|bỏ|xóa|sửa|chỉnh|làm|biến|chuyển|tăng tốc|giảm tốc|thay)\b/i.test(lower)
+    ) {
+      return "edit_video";
+    }
+    if (forceVideoMode || isVideoGenerationRequest(lower)) {
+      return "create_video";
     }
     return "chat";
   }
@@ -1999,6 +2088,93 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
       console.warn("Merge image edit prompt fallback:", err);
     }
     return `${previousPrompt}, modified with: ${editInstruction}`;
+  }
+
+  async function mergeVideoEditPrompt(
+    prevMeta: {
+      topic?: string;
+      script?: string;
+      visualPrompt?: string;
+      khungHinh?: string;
+      motionSpeed?: number;
+      accentColor?: string;
+    },
+    editInstruction: string
+  ): Promise<{
+    visualPrompt: string;
+    script: string;
+    topic: string;
+    khungHinh: ChatVideoFrame;
+    motionSpeed: number;
+    accentColor?: string;
+  }> {
+    const lower = (editInstruction || "").toLowerCase();
+    let khungHinh: ChatVideoFrame =
+      prevMeta.khungHinh === "ngang" || prevMeta.khungHinh === "vuong" ? prevMeta.khungHinh : "doc";
+    if (lower.includes("ngang") || lower.includes("16:9")) khungHinh = "ngang";
+    else if (lower.includes("vuông") || lower.includes("1:1")) khungHinh = "vuong";
+    else if (lower.includes("dọc") || lower.includes("9:16")) khungHinh = "doc";
+
+    let motionSpeed = typeof prevMeta.motionSpeed === "number" ? prevMeta.motionSpeed : 1;
+    if (lower.includes("nhanh hơn") || lower.includes("tăng tốc") || lower.includes("nhanh lên")) {
+      motionSpeed = Math.min(1.6, Number((motionSpeed + 0.25).toFixed(2)));
+    } else if (lower.includes("chậm hơn") || lower.includes("chậm lại") || lower.includes("giảm tốc")) {
+      motionSpeed = Math.max(0.75, Number((motionSpeed - 0.2).toFixed(2)));
+    }
+
+    let accentColor = prevMeta.accentColor;
+    if (lower.includes("xanh dương") || lower.includes("xanh nước")) accentColor = "#0284c7";
+    else if (lower.includes("xanh lá") || lower.includes("xanh lục") || lower.includes("xanh")) accentColor = "#10b981";
+    else if (lower.includes("đỏ")) accentColor = "#ef4444";
+    else if (lower.includes("vàng") || lower.includes("cam")) accentColor = "#f59e0b";
+    else if (lower.includes("tím")) accentColor = "#8b5cf6";
+
+    const baseVisual = prevMeta.visualPrompt || prevMeta.topic || "Vietnamese AI presenter in modern bright educational studio";
+    const baseScript = prevMeta.script || "Xin chào các bạn, hãy cùng tìm hiểu bài học thú vị hôm nay nhé!";
+    const baseTopic = prevMeta.topic || "Video AI Max10";
+
+    try {
+      const merged = await generateContentWithRetry({
+        contents: `Bạn là đạo diễn chỉnh sửa Video AI theo ngữ cảnh hội thoại.
+Thông tin video hiện tại:
+- Chủ đề: "${baseTopic}"
+- Mô tả hình ảnh tiếng Anh (visualPrompt): "${baseVisual}"
+- Lời thoại tiếng Việt (script): "${baseScript}"
+
+Yêu cầu chỉnh sửa mới của người dùng: "${editInstruction}"
+
+Hãy trả về JSON gồm 3 trường:
+1. "visualPrompt": Mô tả cảnh quay bằng tiếng Anh (< 50 từ), giữ nhân vật/bố cục gốc và cập nhật đúng thay đổi về màu sắc, ánh sáng, bối cảnh hoặc phong thái chuyển động năng động hơn.
+2. "script": Lời thoại tiếng Việt cập nhật nếu người dùng yêu cầu sửa nội dung/giọng điệu, hoặc giữ nguyên/tinh chỉnh gọn nếu chỉ chỉnh hình ảnh/tốc độ.
+3. "topic": Tên chủ đề ngắn gọn (tiếng Việt).`,
+        config: {
+          responseMimeType: "application/json",
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+      if (merged?.text) {
+        const parsed = JSON.parse(merged.text);
+        return {
+          visualPrompt: String(parsed?.visualPrompt || baseVisual).trim(),
+          script: String(parsed?.script || baseScript).trim(),
+          topic: String(parsed?.topic || baseTopic).trim(),
+          khungHinh,
+          motionSpeed,
+          accentColor,
+        };
+      }
+    } catch (err) {
+      console.warn("Merge video edit prompt fallback:", err);
+    }
+
+    return {
+      visualPrompt: `${baseVisual}, updated with: ${editInstruction}`,
+      script: baseScript,
+      topic: `${baseTopic}`,
+      khungHinh,
+      motionSpeed,
+      accentColor,
+    };
   }
 
   // Unified Max10 AI Endpoint (supports contextual create_image / edit_image / multimodal chat)
@@ -2321,6 +2497,7 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
       mode = "tutor", // 'tutor' | 'grade_10_secret' | 'mindmap' | 'trap_detector' | 'all_in_one'
       isThinking = false,
       isImageMode = false,
+      isVideoMode = false,
       messages: incomingMessages = [],
       message: singleMessage,
       image = null, // { mimeType: string, data: string, name?: string }
@@ -2420,7 +2597,7 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
         const studentName = (userName as string)?.trim() || "bạn";
         return res.json({
            success: true,
-           reply: `Chào **${studentName}**! Mình là **Max10** - Trợ lý gia sư đồng hành giúp bạn và tất cả các bạn học sinh học tập thật tốt và tự tin chinh phục điểm 10 trọn năm học! 🎉\n\nBạn cần giải bài tập nào cứ gửi ngay cho mình nhé! 🚀`,
+           reply: `Chào **${studentName}**! Mình là **Max10 AI** (Tác giả: **Mạc Khánh Duy**) - Trợ lý gia sư đồng hành giúp bạn và các bạn học sinh học tập thật tốt và tự tin chinh phục điểm 10 trọn năm học! 🎉\n\nBạn cần giải bài tập, tạo ảnh minh họa hay làm video bài giảng nào cứ nhắn ngay cho mình nhé! 🚀`,
         });
       }
 
@@ -2585,16 +2762,29 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
       }
 
       const hasAttachment = Boolean(activeAttachment?.data);
-      const lastGeneratedImgMsg = [...messages]
-        .reverse()
-        .find((m: any) => m?.role === "assistant" && (m?.type === "image" || m?.revisedPrompt || m?.generatedImagePrompt));
+      const revMessages = [...messages].reverse();
+      const lastGeneratedImgIndex = revMessages.findIndex(
+        (m: any) => m?.role === "assistant" && (m?.type === "image" || m?.revisedPrompt || m?.generatedImagePrompt)
+      );
+      const lastGeneratedVideoIndex = revMessages.findIndex(
+        (m: any) => m?.role === "assistant" && (m?.type === "video" || m?.videoMeta)
+      );
+      const lastGeneratedImgMsg = lastGeneratedImgIndex >= 0 ? revMessages[lastGeneratedImgIndex] : null;
+      const lastGeneratedVideoMsg = lastGeneratedVideoIndex >= 0 ? revMessages[lastGeneratedVideoIndex] : null;
+      const videoIsMoreRecent =
+        lastGeneratedVideoIndex >= 0 &&
+        (lastGeneratedImgIndex < 0 || lastGeneratedVideoIndex <= lastGeneratedImgIndex);
+
       const detectedImageIntent = !bypassFastPaths
         ? detectUserImageIntent(lastRawMsg, hasAttachment, Boolean(lastGeneratedImgMsg), Boolean(isImageMode))
+        : "chat";
+      const detectedVideoIntent = !bypassFastPaths
+        ? detectUserVideoIntent(lastRawMsg, hasAttachment, Boolean(lastGeneratedVideoMsg), Boolean(isVideoMode))
         : "chat";
 
       // Unified intent hints (for safety-net fallbacks while letting Gemini Function Calling orchestrate all tools)
       const wantsCombined = !bypassFastPaths && !hasAttachment && isCombinedImageAndVideoRequest(lastMsg);
-      const wantsVideo = !bypassFastPaths && !hasAttachment && isVideoGenerationRequest(lastMsg);
+      const wantsVideo = !bypassFastPaths && !hasAttachment && (isVideoMode || isVideoGenerationRequest(lastMsg));
       const wantsPoster = !bypassFastPaths && !hasAttachment && isAcademicVietnamesePosterRequest(lastMsg);
       const wantsMindMap = !bypassFastPaths && !hasAttachment && isMindMapGenerationRequest(lastMsg);
       const wantsImageFallback =
@@ -2604,6 +2794,99 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
           detectedImageIntent === "edit_image" ||
           lastMsg.includes("banner") ||
           lastMsg.includes("avatar"));
+
+      // Contextual Video Editing (edit_video) OR Explicit "Tạo Video" mode fast-path
+      const shouldHandleVideoDirectly =
+        !bypassFastPaths &&
+        !hasAttachment &&
+        lastRawMsg.trim() &&
+        (Boolean(isVideoMode) ||
+          (detectedVideoIntent === "edit_video" &&
+            (videoIsMoreRecent ||
+              lastMsg.includes("video") ||
+              lastMsg.includes("chuyển động") ||
+              lastMsg.includes("lời thoại") ||
+              lastMsg.includes("nội dung") ||
+              lastMsg.includes("giọng") ||
+              lastMsg.includes("nhanh") ||
+              lastMsg.includes("chậm"))));
+
+      if (shouldHandleVideoDirectly && !wantsCombined) {
+        try {
+          const isEditingVideo = detectedVideoIntent === "edit_video" && Boolean(lastGeneratedVideoMsg);
+          const cleanVideoPrompt =
+            lastRawMsg
+              .replace(/^(tạo video|làm video|dựng video|quay video|tạo clip|làm clip|sửa video|chỉnh video|chỉnh lại video|tạo lại video)\s*[:\-]?\s*/i, "")
+              .trim() || lastRawMsg.trim();
+
+          if (isEditingVideo && lastGeneratedVideoMsg) {
+            const prevMeta = lastGeneratedVideoMsg.videoMeta || {};
+            const merged = await mergeVideoEditPrompt(prevMeta, lastRawMsg);
+            const vRes = await hamTaoVideoNguoiNoi(
+              merged.script,
+              merged.khungHinh,
+              merged.topic,
+              merged.visualPrompt,
+              merged.motionSpeed,
+              merged.accentColor
+            );
+            return res.json({
+              success: true,
+              reply: `🎬 **Max10 AI** đã cập nhật lại video theo yêu cầu của **${userName || "bạn"}**: *"${lastRawMsg.trim()}"* (tốc độ chuyển động ${merged.motionSpeed}x). Bạn có thể phát thử hoặc bấm **Tải xuống** ở góc trên bên phải video nhé!`,
+              generatedVideo: {
+                url: vRes.url,
+                videoUrl: vRes.videoUrl,
+                title: vRes.title,
+                topic: vRes.topic,
+                presenterAvatar: vRes.presenterAvatar,
+                script: vRes.script,
+                duration: vRes.duration,
+                khungHinh: vRes.khungHinh,
+                visualPrompt: vRes.visualPrompt,
+                motionSpeed: vRes.motionSpeed,
+                accentColor: vRes.accentColor,
+              },
+            });
+          } else {
+            const khungHinh: ChatVideoFrame =
+              lastMsg.includes("ngang") || lastMsg.includes("16:9") || lastMsg.includes("youtube")
+                ? "ngang"
+                : lastMsg.includes("vuông") || lastMsg.includes("1:1")
+                ? "vuong"
+                : "doc";
+            let speechScript = `Xin chào ${userName || "bạn"}! Mình là Max10 AI. Hôm nay hãy cùng khám phá nhanh chủ đề ${cleanVideoPrompt} thật trực quan và dễ hiểu nhé!`;
+            try {
+              const scriptGen = await generateContentWithRetry({
+                contents: `Viết lời thoại thuyết trình tiếng Việt ngắn gọn, tự nhiên, sinh động (khoảng 35-55 từ) cho video AI về chủ đề: "${cleanVideoPrompt}". Chỉ trả về lời thoại thuần văn bản.`,
+                config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+              });
+              if (scriptGen?.text?.trim()) {
+                speechScript = scriptGen.text.trim();
+              }
+            } catch {}
+            const vRes = await hamTaoVideoNguoiNoi(speechScript, khungHinh, cleanVideoPrompt);
+            return res.json({
+              success: true,
+              reply: `🎬 **Max10 AI** đã dựng xong video cho **${userName || "bạn"}** về chủ đề *"${cleanVideoPrompt}"*! Bấm nút phát hoặc tải xuống ở góc trên bên phải video nhé.`,
+              generatedVideo: {
+                url: vRes.url,
+                videoUrl: vRes.videoUrl,
+                title: vRes.title,
+                topic: vRes.topic,
+                presenterAvatar: vRes.presenterAvatar,
+                script: vRes.script,
+                duration: vRes.duration,
+                khungHinh: vRes.khungHinh,
+                visualPrompt: vRes.visualPrompt,
+                motionSpeed: vRes.motionSpeed,
+                accentColor: vRes.accentColor,
+              },
+            });
+          }
+        } catch (videoModeErr) {
+          console.warn("Explicit video/edit mode fallback to Gemini tool calling:", videoModeErr);
+        }
+      }
 
       // Contextual Image Editing (edit_image) OR Explicit "Tạo ảnh" mode toggle fast-path
       if (!bypassFastPaths && !hasAttachment && lastRawMsg.trim() && (detectedImageIntent === "edit_image" || isImageMode)) {
@@ -2631,8 +2914,8 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
           return res.json({
             success: true,
             reply: isEditingPrevious
-              ? `✨ **Max10 AI** đã chỉnh sửa bức ảnh trước đó theo yêu cầu của **${userName || "bạn"}**: *"${cleanImagePrompt}"*. Bạn có thể xem hoặc **Tải ảnh** mới bên dưới!`
-              : `🎨 **Max10 AI** đã vẽ xong bức ảnh theo mô tả của **${userName || "bạn"}**: *"${cleanImagePrompt}"* (${imgResult.aspectRatio}). Bạn có thể bấm phóng to hoặc **Tải ảnh** ngay bên dưới!`,
+              ? `✨ **Max10 AI** đã chỉnh sửa bức ảnh trước đó theo yêu cầu của **${userName || "bạn"}**: *"${cleanImagePrompt}"*. Bạn có thể xem hoặc **Tải xuống** ở góc trên bên phải ảnh!`
+              : `🎨 **Max10 AI** đã vẽ xong bức ảnh theo mô tả của **${userName || "bạn"}**: *"${cleanImagePrompt}"* (${imgResult.aspectRatio}). Bạn có thể bấm phóng to hoặc **Tải xuống** ngay trên ảnh!`,
             generatedImage: {
               url: imgResult.imageUrl,
               fallbackUrl: imgResult.fallbackUrl,
@@ -2976,6 +3259,9 @@ Chế độ hiện tại: ${
               script: videoRes.script,
               duration: videoRes.duration,
               khungHinh: videoRes.khungHinh,
+              visualPrompt: videoRes.visualPrompt,
+              motionSpeed: videoRes.motionSpeed,
+              accentColor: videoRes.accentColor,
             };
             functionResponseParts.push({
               functionResponse: {
@@ -3106,6 +3392,9 @@ Chế độ hiện tại: ${
             script: vRes.script,
             duration: vRes.duration,
             khungHinh: vRes.khungHinh,
+            visualPrompt: vRes.visualPrompt,
+            motionSpeed: vRes.motionSpeed,
+            accentColor: vRes.accentColor,
           };
         }
 
@@ -3185,6 +3474,9 @@ Chế độ hiện tại: ${
               script: vRes.script,
               duration: vRes.duration,
               khungHinh: vRes.khungHinh,
+              visualPrompt: vRes.visualPrompt,
+              motionSpeed: vRes.motionSpeed,
+              accentColor: vRes.accentColor,
             },
           });
         } catch {}
@@ -3235,20 +3527,33 @@ Chế độ hiện tại: ${
 
     const stripped = rawMessage.replace(/^(@ai|\/ai)\s*/i, "").trim();
     const strippedLower = stripped.toLowerCase();
-    let mode: "ve" | "sodo" | "ai" = "ai";
+    let mode: "ve" | "sodo" | "video" | "ai" = "ai";
     let bodyText = rawMessage;
 
     if (
+      explicitCmd === "video" ||
+      /^\/video(\s|$)/i.test(rawMessage) ||
+      isVideoGenerationRequest(strippedLower)
+    ) {
+      mode = "video";
+      bodyText =
+        rawMessage
+          .replace(/^\/video\s*/i, "")
+          .replace(/^(@ai|\/ai)\s*/i, "")
+          .replace(/^(tạo video|làm video|dựng video|tạo clip|làm clip|hoạt hình)\s*/i, "")
+          .trim() || "Kiến thức trọng tâm THCS cùng Max10 AI";
+    } else if (
       explicitCmd === "ve" ||
       /^\/ve(\s|$)/i.test(rawMessage) ||
-      /^(vẽ|ve)(\s+|$)/i.test(stripped)
+      /^(vẽ|ve)(\s+|$)/i.test(stripped) ||
+      isImageGenerationRequest(strippedLower)
     ) {
       mode = "ve";
       bodyText =
         rawMessage
           .replace(/^\/ve\s*/i, "")
           .replace(/^(@ai|\/ai)\s*/i, "")
-          .replace(/^(vẽ|ve)\s*/i, "")
+          .replace(/^(vẽ|ve|tạo ảnh|minh họa)\s*/i, "")
           .trim() || "Tranh minh họa học tập sáng tạo và rực rỡ sắc màu";
     } else if (
       explicitCmd === "sodo" ||
@@ -3269,6 +3574,38 @@ Chế độ hiện tại: ${
     }
 
     try {
+      if (mode === "video") {
+        const kh: ChatVideoFrame =
+          strippedLower.includes("ngang") || strippedLower.includes("16:9")
+            ? "ngang"
+            : strippedLower.includes("vuông") || strippedLower.includes("1:1")
+            ? "vuong"
+            : "doc";
+        const vRes = await hamTaoVideoNguoiNoi(
+          `Xin chào ${userName}! Hôm nay chúng ta hãy cùng khám phá nhanh chủ đề ${bodyText} nhé!`,
+          kh,
+          bodyText
+        );
+        return res.json({
+          success: true,
+          type: "video",
+          reply: `🎬 **AI Bot** đã tạo video theo yêu cầu của **${userName}**: *"${bodyText}"*.`,
+          video: {
+            url: vRes.url,
+            videoUrl: vRes.videoUrl,
+            title: vRes.title,
+            topic: vRes.topic,
+            presenterAvatar: vRes.presenterAvatar,
+            script: vRes.script,
+            duration: vRes.duration,
+            khungHinh: vRes.khungHinh,
+            visualPrompt: vRes.visualPrompt,
+            motionSpeed: vRes.motionSpeed,
+            accentColor: vRes.accentColor,
+          },
+        });
+      }
+
       if (mode === "ve") {
         const inferredFormat = inferChatImageFormatFromText(bodyText);
         let enhancedPrompt = bodyText;
@@ -3571,6 +3908,618 @@ Yêu cầu trả về đúng định dạng JSON theo schema đã chỉ định.
       res.json({ success: true, list });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // ==========================================
+  // 🎮 MINI GAME THUỘC BÀI — AI GENERATOR & TOP 10 CAO THỦ
+  // ==========================================
+  const MINIGAME_LEADERBOARD_PATH = path.resolve(process.cwd(), "minigame_leaderboard_db.json");
+
+  function loadMinigameLeaderboard(): any[] {
+    try {
+      if (fs.existsSync(MINIGAME_LEADERBOARD_PATH)) {
+        const raw = fs.readFileSync(MINIGAME_LEADERBOARD_PATH, "utf-8");
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.warn("Could not load minigame leaderboard:", e);
+    }
+    return [];
+  }
+
+  function saveMinigameLeaderboard(list: any[]) {
+    try {
+      fs.writeFileSync(MINIGAME_LEADERBOARD_PATH, JSON.stringify(list, null, 2), "utf-8");
+    } catch (e) {
+      console.warn("Could not save minigame leaderboard:", e);
+    }
+  }
+
+  app.get("/api/minigame/leaderboard", (_req, res) => {
+    try {
+      const list = loadMinigameLeaderboard()
+        .sort((a, b) => (b.score || 0) - (a.score || 0) || (b.xpEarned || 0) - (a.xpEarned || 0))
+        .slice(0, 10);
+      res.json({ success: true, list });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/minigame/leaderboard", (req, res) => {
+    try {
+      const {
+        playerName,
+        avatar,
+        grade = "Lớp 9",
+        subject = "Kiến thức chung",
+        mode = "speed_quiz",
+        score = 0,
+        maxCombo = 0,
+        xpEarned = 100,
+        level = 1,
+        badgeLabel,
+      } = req.body || {};
+
+      const cleanName = String(playerName || "").trim();
+      if (!cleanName) {
+        return res.status(400).json({ success: false, error: "Thiếu tên người chơi." });
+      }
+
+      const numScore = Math.max(0, Math.min(999999, Math.round(Number(score) || 0)));
+      const numCombo = Math.max(0, Math.min(999, Math.round(Number(maxCombo) || 0)));
+      const numXp = Math.max(0, Math.min(5000, Math.round(Number(xpEarned) || 0)));
+
+      const entry = {
+        id: `mg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        playerName: cleanName.slice(0, 60),
+        avatar:
+          avatar ||
+          `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(cleanName)}`,
+        grade: String(grade || "Tổng hợp").slice(0, 40),
+        subject: String(subject || "Kiến thức chung").slice(0, 60),
+        mode: String(mode || "speed_quiz"),
+        score: numScore,
+        maxCombo: numCombo,
+        xpEarned: numXp,
+        level: Math.max(1, Math.round(Number(level) || 1)),
+        badgeLabel:
+          badgeLabel ||
+          (numScore >= 1800
+            ? "👑 Huyền Thoại Tốc Độ"
+            : numScore >= 1000
+            ? "🔥 Cao Thủ Thuộc Bài"
+            : "⭐ Chiến Binh Tri Thức"),
+        updatedAt: new Date().toISOString(),
+      };
+
+      const existing = loadMinigameLeaderboard();
+      existing.unshift(entry);
+      existing.sort(
+        (a, b) =>
+          (b.score || 0) - (a.score || 0) ||
+          (b.maxCombo || 0) - (a.maxCombo || 0) ||
+          (b.xpEarned || 0) - (a.xpEarned || 0)
+      );
+      const topSaved = existing.slice(0, 50);
+      saveMinigameLeaderboard(topSaved);
+
+      res.json({
+        success: true,
+        entry,
+        list: topSaved.slice(0, 10),
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/minigame/generate", async (req, res) => {
+    try {
+      const {
+        mode = "speed_quiz",
+        grade = "Lớp 9",
+        subject = "Tổng hợp",
+        topic = "",
+        excludeItems = [],
+      } = req.body || {};
+
+      const cleanGrade = String(grade || "Tổng hợp mọi người").trim();
+      const cleanSubject = String(subject || "Kiến thức chung").trim();
+      const cleanTopic = String(topic || "").trim();
+      const excludedList = Array.isArray(excludeItems)
+        ? excludeItems.map((x) => String(x || "").trim()).filter(Boolean).slice(-24)
+        : [];
+      const excludeText =
+        excludedList.length > 0
+          ? `\nTUYỆT ĐỐI KHÔNG lặp lại hoặc na ná các câu/từ khóa đã dùng sau: ${excludedList.join(" | ")}`
+          : "";
+      const focusLine = cleanTopic
+        ? `Trọng tâm chủ đề: "${cleanTopic}" (${cleanSubject} - ${cleanGrade}).`
+        : `Môn/Chủ đề: ${cleanSubject} · Trình độ: ${cleanGrade}.`;
+
+      if (mode === "flashcard") {
+        try {
+          const aiRes = await generateContentWithRetry({
+            contents: `Tạo 6 cặp thẻ ghi nhớ (Flashcard Memory) siêu thú vị, ngắn gọn, dễ thuộc cho trò chơi lật thẻ học tập Max10 AI.
+${focusLine}
+- Nếu là Tiếng Anh: 1 mặt là từ vựng/cụm từ Tiếng Anh (kèm phiên âm ngắn), mặt kia là nghĩa Tiếng Việt chuẩn.
+- Nếu là Toán/KHTN: 1 mặt là công thức/ký hiệu hóa học/định lý, mặt kia là tên gọi hoặc kết quả tương ứng.
+- Nếu là Lịch sử/Địa lí/Văn/Kiến thức chung: 1 mặt là sự kiện/tác phẩm/khái niệm, mặt kia là năm diễn ra/tác giả/định nghĩa ngắn gọn.
+- Độ dài mỗi mặt ngắn gọn dưới 40 ký tự để hiển thị đẹp trên thẻ lật.
+- Không trùng lặp nội dung giữa các cặp.${excludeText}`,
+            config: {
+              responseMimeType: "application/json",
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  pairs: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        front: { type: Type.STRING },
+                        back: { type: Type.STRING },
+                        hint: { type: Type.STRING },
+                        category: { type: Type.STRING },
+                      },
+                      required: ["id", "front", "back"],
+                    },
+                  },
+                },
+                required: ["pairs"],
+              },
+            },
+          });
+          const parsed = JSON.parse(aiRes?.text || "{}");
+          if (Array.isArray(parsed?.pairs) && parsed.pairs.length >= 4) {
+            return res.json({
+              success: true,
+              mode: "flashcard",
+              pairs: parsed.pairs.slice(0, 6),
+              source: "ai",
+            });
+          }
+        } catch (err) {
+          console.warn("Minigame flashcard AI generation failed, using fallback:", err);
+        }
+
+        const fallbackPools = [
+          [
+            { id: "fc-1", front: "(a + b)²", back: "a² + 2ab + b²", category: "Toán", hint: "Bình phương một tổng" },
+            { id: "fc-2", front: "a² - b²", back: "(a - b)(a + b)", category: "Toán", hint: "Hiệu hai bình phương" },
+            { id: "fc-3", front: "Achievements", back: "Thành tựu", category: "Anh", hint: "Danh từ số nhiều" },
+            { id: "fc-4", front: "Chiến thắng Bạch Đằng", back: "Năm 938 (Ngô Quyền)", category: "Sử", hint: "Chấm dứt Bắc thuộc" },
+            { id: "fc-5", front: "Công thức Công suất điện", back: "P = U · I", category: "Lý", hint: "Đơn vị Oát (W)" },
+            { id: "fc-6", front: "Na + H₂O →", back: "NaOH + ½H₂↑", category: "Hóa", hint: "Kim loại kiềm tác dụng nước" },
+          ],
+          [
+            { id: "fc-7", front: "(a - b)²", back: "a² - 2ab + b²", category: "Toán", hint: "Bình phương một hiệu" },
+            { id: "fc-8", front: "Định lý Pythagoras", back: "c² = a² + b²", category: "Toán", hint: "Tam giác vuông" },
+            { id: "fc-9", front: "Determination", back: "Sự quyết tâm", category: "Anh", hint: "Danh từ phẩm chất" },
+            { id: "fc-10", front: "Cách mạng Tháng Tám", back: "Năm 1945", category: "Sử", hint: "Khai sinh nước VNDCCH" },
+            { id: "fc-11", front: "Định luật Ôm", back: "I = U / R", category: "Lý", hint: "Cường độ dòng điện" },
+            { id: "fc-12", front: "H₂SO₄", back: "Axit sunfuric", category: "Hóa", hint: "Axit mạnh phổ biến" },
+          ],
+        ];
+        const chosen =
+          fallbackPools.find((pool) => !excludedList.includes(pool[0].front)) || fallbackPools[0];
+        return res.json({ success: true, mode: "flashcard", pairs: chosen, source: "fallback" });
+      }
+
+      if (mode === "picture_word") {
+        try {
+          const aiRes = await generateContentWithRetry({
+            contents: `Tạo 5 ải cho trò chơi "Đuổi Hình Bắt Chữ Kiến Thức" trên Max10 AI.
+${focusLine}
+Mỗi ải gồm:
+- clue: Mô tả sinh động bằng tiếng Việt như đang mô tả một bức tranh ẩn dụ hoặc câu đố kiến thức (tuyệt đối không viết lộ từ khóa đáp án).
+- hint: Gợi ý nhỏ (số chữ cái hoặc mẹo tư duy).
+- answer: Từ khóa đáp án chính xác, ngắn gọn (1-4 từ tiếng Việt hoặc thuật ngữ chuẩn, viết chuẩn dấu).
+- acceptableAnswers: Mảng 2-4 cách viết hợp lệ (không dấu, viết tắt hoặc đồng nghĩa sát).
+- emojiVisual: Chuỗi 3-4 emoji biểu tượng trực quan ghép lại thành gợi ý hình ảnh vui nhộn (ví dụ "☀️🌿💧✨" cho Quang hợp).
+- imagePrompt: Mô tả chi tiết cảnh vật trực quan bằng tiếng Anh (< 25 từ) mô tả chính xác các đối tượng biểu trưng cho ĐÚNG từ khóa "answer" (ví dụ: cho "Quang hợp" là "sunbeams shining on a lush green leaf absorbing water drops and CO2 releasing O2 bubbles, no answer words").${excludeText}`,
+            config: {
+              responseMimeType: "application/json",
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  puzzles: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        clue: { type: Type.STRING },
+                        hint: { type: Type.STRING },
+                        answer: { type: Type.STRING },
+                        acceptableAnswers: {
+                          type: Type.ARRAY,
+                          items: { type: Type.STRING },
+                        },
+                        emojiVisual: { type: Type.STRING },
+                        imagePrompt: { type: Type.STRING },
+                      },
+                      required: ["id", "clue", "hint", "answer", "acceptableAnswers", "emojiVisual", "imagePrompt"],
+                    },
+                  },
+                },
+                required: ["puzzles"],
+              },
+            },
+          });
+          const parsed = JSON.parse(aiRes?.text || "{}");
+          if (Array.isArray(parsed?.puzzles) && parsed.puzzles.length >= 3) {
+            return res.json({
+              success: true,
+              mode: "picture_word",
+              puzzles: parsed.puzzles.slice(0, 5),
+              source: "ai",
+            });
+          }
+        } catch (err) {
+          console.warn("Minigame picture_word AI generation failed, using fallback:", err);
+        }
+
+        const fallbackPuzzlePools = [
+          [
+            {
+              id: "pw-1",
+              clue: "Quá trình cây xanh hấp thụ ánh sáng Mặt Trời, khí CO₂ và nước để tạo ra chất hữu cơ và khí Oxi.",
+              hint: "Gồm 2 tiếng, bắt đầu bằng chữ Q",
+              answer: "Quang hợp",
+              acceptableAnswers: ["quang hop", "quang hợp"],
+              emojiVisual: "☀️🌿💧✨",
+              imagePrompt: "Vibrant illustration of a green leaf absorbing golden sunlight and water droplets releasing oxygen bubbles, educational art, no answer text",
+            },
+            {
+              id: "pw-2",
+              clue: "Bảy biểu thức đại số cực kỳ quen thuộc trong Toán THCS giúp khai triển nhanh (a+b)², a²-b²...",
+              hint: "Cụm từ 4 tiếng: ... đáng nhớ",
+              answer: "Hằng đẳng thức",
+              acceptableAnswers: ["hang dang thuc", "hằng đẳng thức", "7 hằng đẳng thức đáng nhớ"],
+              emojiVisual: "📐➕✖️🎓",
+              imagePrompt: "Colorful geometric squares and glowing golden cubes fitting together as a mathematical puzzle in bright studio light, no answer text",
+            },
+            {
+              id: "pw-3",
+              clue: "Dòng sông lịch sử gắn liền với 3 lần chiến thắng quân xâm lược của Ngô Quyền, Lê Hoàn và Trần Hưng Đạo.",
+              hint: "Tên một con sông nổi tiếng ở miền Bắc",
+              answer: "Bạch Đằng",
+              acceptableAnswers: ["bach dang", "bạch đằng", "sông bạch đằng"],
+              emojiVisual: "🌊🪵⚔️🏆",
+              imagePrompt: "Dramatic sunrise over a wide Vietnamese river with wooden stakes rising from shimmering water, epic historical illustration, no answer text",
+            },
+            {
+              id: "pw-4",
+              clue: "Lực hút vô hình giữa Trái Đất và mọi vật xung quanh, khiến quả táo rơi xuống đất.",
+              hint: "Gồm 2 tiếng, còn gọi là lực hấp dẫn",
+              answer: "Trọng lực",
+              acceptableAnswers: ["trong luc", "trọng lực", "lực hấp dẫn"],
+              emojiVisual: "🍎⬇️🌍🧲",
+              imagePrompt: "A bright red apple falling from a lush tree toward a glowing planet Earth in a whimsical science illustration, no answer text",
+            },
+            {
+              id: "pw-5",
+              clue: "Tên tác giả bài thơ 'Đồng chí' nổi tiếng viết về tình cảm gắn bó keo sơn của người lính thời kháng chiến.",
+              hint: "Bút danh gồm 2 tiếng (Ch... H...)",
+              answer: "Chính Hữu",
+              acceptableAnswers: ["chinh huu", "chính hữu"],
+              emojiVisual: "🌙🪶📖⭐",
+              imagePrompt: "Poetic moonlit night in a misty bamboo forest with a glowing crescent moon, open book and golden feather quill, no answer text",
+            },
+          ],
+          [
+            {
+              id: "pw-6",
+              clue: "Định lý Toán học nổi tiếng phát biểu rằng trong tam giác vuông, bình phương cạnh huyền bằng tổng bình phương hai cạnh góc vuông.",
+              hint: "Tên nhà toán học Hy Lạp cổ đại (P...)",
+              answer: "Pythagoras",
+              acceptableAnswers: ["pythagoras", "pitago", "pytago", "định lý pythagoras", "định lý pitago"],
+              emojiVisual: "📐🔺➕📏",
+              imagePrompt: "Right-angled glowing triangle with colorful squares built on its three sides on a blueprint grid, no answer text",
+            },
+            {
+              id: "pw-7",
+              clue: "Hành tinh thứ 3 tính từ Mặt Trời và là ngôi nhà xanh duy nhất có sự sống được biết đến.",
+              hint: "Gồm 2 tiếng: T... Đ...",
+              answer: "Trái Đất",
+              acceptableAnswers: ["trai dat", "trái đất", "earth"],
+              emojiVisual: "🌍☀️🛰️🌊",
+              imagePrompt: "Vibrant blue and green planet Earth orbiting in starry space bathed in golden sunlight, no answer text",
+            },
+            {
+              id: "pw-8",
+              clue: "Hiện tượng hơi nước bốc lên tạo thành mây, ngưng tụ thành mưa rơi xuống sông biển lặp đi lặp lại.",
+              hint: "Vòng t... h... nước",
+              answer: "Vòng tuần hoàn nước",
+              acceptableAnswers: ["vong tuan hoan nuoc", "vòng tuần hoàn nước", "tuần hoàn nước"],
+              emojiVisual: "☀️🌊☁️🌧️",
+              imagePrompt: "Sun warming ocean waves into rising clouds raining down over green mountains back into river, no answer text",
+            },
+            {
+              id: "pw-9",
+              clue: "Cấu trúc nhỏ nhất cấu tạo nên vật chất, gồm hạt nhân mang điện tích dương ở giữa và các electron quay xung quanh.",
+              hint: "Gồm 2 tiếng: N... t...",
+              answer: "Nguyên tử",
+              acceptableAnswers: ["nguyen tu", "nguyên tử", "atom"],
+              emojiVisual: "⚛️🔬✨⚡",
+              imagePrompt: "Glowing glowing nucleus with bright orbital rings and golden electrons spinning around it, no answer text",
+            },
+            {
+              id: "pw-10",
+              clue: "Tác phẩm thơ lục bát kiệt xuất gồm 3254 câu của đại thi hào Nguyễn Du.",
+              hint: "Gồm 2 tiếng: T... K...",
+              answer: "Truyện Kiều",
+              acceptableAnswers: ["truyen kieu", "truyện kiều", "đoạn trường tân thanh"],
+              emojiVisual: "📜🌸🌙🎶",
+              imagePrompt: "Traditional Vietnamese silk scroll with lotus blossoms and glowing lantern under a poetic moonlit sky, no answer text",
+            },
+          ],
+        ];
+        const chosenPuzzles =
+          fallbackPuzzlePools.find((pool) => !excludedList.includes(pool[0].answer)) ||
+          fallbackPuzzlePools[0];
+        return res.json({ success: true, mode: "picture_word", puzzles: chosenPuzzles, source: "fallback" });
+      }
+
+      // Default mode: speed_quiz (10 fast 60s questions)
+      try {
+        const aiRes = await generateContentWithRetry({
+          contents: `Tạo 10 câu hỏi trắc nghiệm nhanh, súc tích (mỗi câu hỏi <= 28 từ, đáp án ngắn gọn) cho chế độ "Đấu Trường Tốc Độ 60 giây" trên Max10 AI.
+${focusLine}
+Yêu cầu:
+- Câu hỏi rõ ràng, chuẩn xác kiến thức THCS / kiến thức phổ thông, kích thích phản xạ nhanh.
+- 4 phương án A, B, C, D khác biệt rõ ràng, chỉ 1 đáp án đúng (correctIndex từ 0 đến 3).
+- explanation: Giải thích ngắn gọn 1 câu vì sao đúng.${excludeText}`,
+          config: {
+            responseMimeType: "application/json",
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                items: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: { type: Type.STRING },
+                      question: { type: Type.STRING },
+                      options: {
+                        type: Type.ARRAY,
+                        items: { type: Type.STRING },
+                      },
+                      correctIndex: { type: Type.NUMBER },
+                      explanation: { type: Type.STRING },
+                    },
+                    required: ["id", "question", "options", "correctIndex", "explanation"],
+                  },
+                },
+              },
+              required: ["items"],
+            },
+          },
+        });
+        const parsed = JSON.parse(aiRes?.text || "{}");
+        if (Array.isArray(parsed?.items) && parsed.items.length >= 6) {
+          const normalized = parsed.items.slice(0, 12).map((q: any, idx: number) => ({
+            id: String(q.id || `sq-${Date.now()}-${idx}`),
+            question: String(q.question || "").trim(),
+            options: Array.isArray(q.options) ? q.options.slice(0, 4).map(String) : ["A", "B", "C", "D"],
+            correctIndex:
+              typeof q.correctIndex === "number" && q.correctIndex >= 0 && q.correctIndex <= 3
+                ? q.correctIndex
+                : 0,
+            explanation: String(q.explanation || "").trim(),
+          }));
+          return res.json({ success: true, mode: "speed_quiz", items: normalized, source: "ai" });
+        }
+      } catch (err) {
+        console.warn("Minigame speed_quiz AI generation failed, using fallback:", err);
+      }
+
+      const fallbackSpeedItems = [
+        {
+          id: "sq-f1",
+          question: "Giá trị của biểu thức √49 + √16 bằng bao nhiêu?",
+          options: ["11", "13", "65", "9"],
+          correctIndex: 0,
+          explanation: "√49 = 7 và √16 = 4 nên tổng bằng 7 + 4 = 11.",
+        },
+        {
+          id: "sq-f2",
+          question: "Trong tam giác vuông, tổng hai góc nhọn luôn bằng:",
+          options: ["90°", "180°", "60°", "120°"],
+          correctIndex: 0,
+          explanation: "Tổng ba góc là 180°, góc vuông 90° nên hai góc nhọn cộng lại bằng 90°.",
+        },
+        {
+          id: "sq-f3",
+          question: "Chọn từ đúng điền vào chỗ trống: 'She has lived here _____ 2020.'",
+          options: ["since", "for", "at", "in"],
+          correctIndex: 0,
+          explanation: "Thì hiện tại hoàn thành dùng 'since' trước mốc thời gian cụ thể.",
+        },
+        {
+          id: "sq-f4",
+          question: "Nguyên tố nào phổ biến nhất trong khí quyển Trái Đất?",
+          options: ["Nitơ (N₂)", "Oxi (O₂)", "Cacbon (C)", "Hiđro (H₂)"],
+          correctIndex: 0,
+          explanation: "Nitơ chiếm khoảng 78% thể tích không khí.",
+        },
+        {
+          id: "sq-f5",
+          question: "Đơn vị đo điện trở trong hệ SI là gì?",
+          options: ["Ôm (Ω)", "Vôn (V)", "Ampe (A)", "Oát (W)"],
+          correctIndex: 0,
+          explanation: "Điện trở R được đo bằng đơn vị Ôm (Ω).",
+        },
+        {
+          id: "sq-f6",
+          question: "Biện pháp tu từ nào gán đặc điểm con người cho vật vô tri?",
+          options: ["Nhân hóa", "So sánh", "Ẩn dụ", "Hoán dụ"],
+          correctIndex: 0,
+          explanation: "Nhân hóa là gọi hoặc tả sự vật bằng từ ngữ vốn dùng cho con người.",
+        },
+        {
+          id: "sq-f7",
+          question: "Nghiệm của phương trình 3x - 12 = 0 là:",
+          options: ["x = 4", "x = -4", "x = 9", "x = 3"],
+          correctIndex: 0,
+          explanation: "3x = 12 suy ra x = 12 : 3 = 4.",
+        },
+        {
+          id: "sq-f8",
+          question: "Chiến thắng Điện Biên Phủ 'lừng lẫy năm châu' diễn ra năm nào?",
+          options: ["1954", "1945", "1975", "1968"],
+          correctIndex: 0,
+          explanation: "Chiến thắng Điện Biên Phủ diễn ra ngày 7/5/1954.",
+        },
+        {
+          id: "sq-f9",
+          question: "Phương trình x² - 5x + 6 = 0 có tổng hai nghiệm S = x₁ + x₂ bằng:",
+          options: ["5", "-5", "6", "-6"],
+          correctIndex: 0,
+          explanation: "Theo hệ thức Vi-ét: S = -b/a = -(-5)/1 = 5.",
+        },
+        {
+          id: "sq-f10",
+          question: "Thành phần tế bào nào được ví như 'nhà máy năng lượng'?",
+          options: ["Ti thể", "Không bào", "Thành tế bào", "Lục lạp"],
+          correctIndex: 0,
+          explanation: "Ti thể thực hiện hô hấp tế bào tạo năng lượng ATP.",
+        },
+      ];
+      return res.json({ success: true, mode: "speed_quiz", items: fallbackSpeedItems, source: "fallback" });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Dedicated Gemini Vector SVG Illustration Endpoint for "Đuổi Hình Bắt Chữ Kiến Thức"
+  // Never uses external pollinations.ai; strictly races against a 4.5s timeout so UI switches cleanly to smart vector fallback.
+  app.post("/api/minigame/picture-clue-image", async (req, res) => {
+    const normalizePlain = (s: string) =>
+      String(s || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    try {
+      const {
+        answer = "",
+        clue = "",
+        imagePrompt = "",
+        emojiVisual = "",
+        subject = "",
+      } = req.body || {};
+
+      const cleanAnswer = String(answer || "").trim();
+      const cleanClue = String(clue || "").trim();
+      if (!cleanAnswer && !cleanClue) {
+        return res.json({ success: false, fallbackReason: "missing_puzzle_context" });
+      }
+
+      const ai = getGenAIClient();
+      const svgInstruction = `You are a master educational vector illustrator creating a crisp, vibrant, storybook-quality SVG scene for a Vietnamese knowledge guessing game ("Đuổi Hình Bắt Chữ Kiến Thức").
+
+Target concept to illustrate visually:
+- Keyword concept (DO NOT WRITE THIS WORD IN THE SVG!): "${cleanAnswer}"
+- Clue context: "${cleanClue}"
+- Visual scene description: "${imagePrompt || cleanClue}"
+- Symbolic emojis: "${emojiVisual}"
+- Subject: "${subject || "Kiến thức tổng hợp"}"
+
+STRICT RULES:
+1. Return ONLY raw valid <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">...</svg> XML (no markdown fences, no commentary).
+2. Illustrate the exact concrete visual objects representing "${cleanAnswer}" vividly (e.g., if photosynthesis: bright sun with golden beams, lush green plant leaf with veins, blue water drops, tiny "CO₂" and "O₂" symbol badges; if gravity: leafy branch, falling red apple, yellow downward arrow toward Earth; if algebra: colorful geometric squares a², b², ab).
+3. ANTI-SPOILER RULE: NEVER write the answer "${cleanAnswer}" or any words from it inside <text> or <tspan>! Only short symbolic tags (like CO₂, O₂, H₂O, a², b², F, +, =) or zero text are permitted.
+4. Use rich <defs> with <linearGradient>/<radialGradient>, 14–32 layered vector shapes (<path>, <circle>, <rect>, <ellipse>, <polygon>, <line>) with harmonious vibrant colors, high contrast, and crisp highlights.
+5. NEVER include <script>, event handlers, <foreignObject>, or external URLs.`;
+
+      const generateSvgPromise = (async () => {
+        for (const model of ["gemini-4-hydrogen", "gemini-2.5-flash"]) {
+          try {
+            const safeConfig = buildModelSafeConfig(model, {
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            });
+            const aiRes = await ai.models.generateContent({
+              model,
+              contents: svgInstruction,
+              config: safeConfig,
+            });
+            let svgText = String(aiRes?.text || "").trim();
+            svgText = svgText.replace(/^```(?:svg|xml)?\s*/i, "").replace(/\s*```$/i, "").trim();
+            const startIdx = svgText.indexOf("<svg");
+            const endIdx = svgText.lastIndexOf("</svg>");
+            if (startIdx === -1 || endIdx === -1) continue;
+
+            svgText = svgText.slice(startIdx, endIdx + 6);
+            // Security & external URL cleanup
+            svgText = svgText
+              .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+              .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, "")
+              .replace(/<image[\s\S]*?(?:\/>|<\/image>)/gi, "")
+              .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')/gi, "");
+
+            // Anti-spoiler filter: remove any <text> element containing words from the answer
+            const normAns = normalizePlain(cleanAnswer);
+            const ansTokens = normAns.split(" ").filter((t) => t.length >= 2);
+            svgText = svgText.replace(/<text[\s\S]*?>([\s\S]*?)<\/text>/gi, (fullTag, inner) => {
+              const plainInner = normalizePlain(String(inner || "").replace(/<[^>]+>/g, " "));
+              if (!plainInner) return fullTag;
+              const leaksAnswer =
+                (normAns.length >= 3 && plainInner.includes(normAns)) ||
+                ansTokens.some((tok) => tok.length >= 3 && plainInner.includes(tok));
+              return leaksAnswer ? "" : fullTag;
+            });
+
+            // Require meaningful vector artwork (at least 5 shape tags)
+            const shapeMatches = svgText.match(/<(?:path|circle|rect|ellipse|polygon|polyline|line)\b/gi);
+            if (!shapeMatches || shapeMatches.length < 5) continue;
+
+            if (!svgText.includes("xmlns=")) {
+              svgText = svgText.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+            }
+            if (!/\bviewBox=/.test(svgText.slice(0, 260))) {
+              svgText = svgText.replace("<svg", '<svg viewBox="0 0 800 450"');
+            }
+
+            const base64Svg = Buffer.from(svgText, "utf-8").toString("base64");
+            return {
+              success: true,
+              source: "gemini_svg",
+              model,
+              imageUrl: `data:image/svg+xml;base64,${base64Svg}`,
+            };
+          } catch (modelErr: any) {
+            console.warn(`Picture clue Gemini SVG failed on ${model}:`, modelErr?.message || modelErr);
+          }
+        }
+        return null;
+      })();
+
+      const timeoutPromise = new Promise<null>((resolve) => {
+        setTimeout(() => resolve(null), 4500);
+      });
+
+      const winner = await Promise.race([generateSvgPromise, timeoutPromise]);
+      if (winner && winner.imageUrl) {
+        return res.json(winner);
+      }
+      return res.json({ success: false, fallbackReason: "timeout_or_unavailable" });
+    } catch (err: any) {
+      console.warn("Picture clue image route fallback:", err?.message || err);
+      return res.json({ success: false, fallbackReason: "server_error" });
     }
   });
 
@@ -3975,6 +4924,104 @@ Hãy thiết kế phương pháp học thông minh (Spaced Repetition, Active Re
     }
   });
 
+  const MINDMAP_RESPONSE_SCHEMA = {
+    type: Type.OBJECT,
+    properties: {
+      topic: { type: Type.STRING },
+      grade: { type: Type.STRING },
+      subject: { type: Type.STRING },
+      centralTheme: { type: Type.STRING, description: "Tiêu đề trung tâm ngắn gọn (tối đa 8-10 từ)" },
+      summary: { type: Type.STRING, description: "Tóm tắt bao quát 1-2 câu chính xác theo SGK" },
+      textbookReference: { type: Type.STRING, description: "Tên bộ SGK/chương trình GDPT 2018 tham chiếu" },
+      root: {
+        type: Type.OBJECT,
+        properties: {
+          id: { type: Type.STRING },
+          title: { type: Type.STRING, description: "Chủ đề trung tâm ngắn gọn (4-10 từ)" },
+          color: { type: Type.STRING },
+          children: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                id: { type: Type.STRING },
+                title: { type: Type.STRING, description: "Tên nhánh chính ngắn gọn (3-8 từ)" },
+                color: { type: Type.STRING, description: "emerald, blue, purple, amber, rose, teal, indigo" },
+                icon: { type: Type.STRING, description: "book, star, zap, target, check, alert, lightbulb" },
+                description: { type: Type.STRING },
+                children: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: { type: Type.STRING },
+                      title: { type: Type.STRING, description: "Ý con súc tích trên sơ đồ SVG, bắt buộc ngắn gọn 4-12 từ" },
+                      description: { type: Type.STRING },
+                      keyPoint: { type: Type.STRING, description: "Ý cốt lõi cần nhớ chuẩn SGK" },
+                      trapToAvoid: { type: Type.STRING, description: "Bẫy đề thi hay sai ở phần này" },
+                    },
+                    required: ["id", "title", "description", "keyPoint"],
+                  },
+                },
+              },
+              required: ["id", "title", "color", "children"],
+            },
+          },
+        },
+        required: ["id", "title", "children"],
+      },
+      keyTakeaways: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: "3-5 điểm cốt lõi để ôn thi",
+      },
+      examScore10Tips: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: "Mẹo đạt điểm 10 tuyệt đối cho chủ đề này",
+      },
+    },
+    required: ["topic", "grade", "subject", "centralTheme", "summary", "root", "keyTakeaways", "examScore10Tips"],
+  };
+
+  function normalizeMindmapPayload(raw: any, fallbackTopic: string, fallbackGrade: string, fallbackSubject: string) {
+    const palette = ["emerald", "blue", "purple", "amber", "rose", "teal"];
+    const rootChildren = Array.isArray(raw?.root?.children) ? raw.root.children.slice(0, 6) : [];
+    const normalizedBranches = rootChildren.map((b: any, bIdx: number) => ({
+      id: String(b?.id || `b${bIdx + 1}`),
+      title: String(b?.title || `Nhánh ${bIdx + 1}`).trim(),
+      color: palette.includes(String(b?.color || "").toLowerCase()) ? String(b.color).toLowerCase() : palette[bIdx % palette.length],
+      icon: b?.icon || "book",
+      description: b?.description ? String(b.description).trim() : "",
+      children: (Array.isArray(b?.children) ? b.children.slice(0, 5) : []).map((sub: any, sIdx: number) => ({
+        id: String(sub?.id || `b${bIdx + 1}-${sIdx + 1}`),
+        title: String(sub?.title || "Ý chính").trim(),
+        description: sub?.description ? String(sub.description).trim() : "",
+        keyPoint: sub?.keyPoint ? String(sub.keyPoint).trim() : "",
+        trapToAvoid: sub?.trapToAvoid ? String(sub.trapToAvoid).trim() : "",
+      })),
+    }));
+
+    return {
+      id: String(raw?.id || `mm-${Date.now()}`),
+      topic: String(raw?.topic || fallbackTopic).trim(),
+      grade: String(raw?.grade || fallbackGrade).trim(),
+      subject: String(raw?.subject || fallbackSubject).trim(),
+      centralTheme: String(raw?.centralTheme || raw?.root?.title || fallbackTopic).trim(),
+      summary: String(raw?.summary || "").trim(),
+      textbookReference: raw?.textbookReference ? String(raw.textbookReference).trim() : `Chương trình GDPT 2018 · ${fallbackGrade}`,
+      verifiedNote: raw?.verifiedNote ? String(raw.verifiedNote).trim() : undefined,
+      root: {
+        id: String(raw?.root?.id || "root"),
+        title: String(raw?.root?.title || raw?.centralTheme || fallbackTopic).trim(),
+        color: "emerald",
+        children: normalizedBranches,
+      },
+      keyTakeaways: Array.isArray(raw?.keyTakeaways) ? raw.keyTakeaways.map((t: any) => String(t).trim()).filter(Boolean) : [],
+      examScore10Tips: Array.isArray(raw?.examScore10Tips) ? raw.examScore10Tips.map((t: any) => String(t).trim()).filter(Boolean) : [],
+    };
+  }
+
   // 6. Interactive Mind Map Generator ("Sơ Đồ Tư Duy Điểm 10")
   app.post("/api/mindmap/generate", async (req, res) => {
     try {
@@ -3984,90 +5031,101 @@ Hãy thiết kế phương pháp học thông minh (Spaced Repetition, Active Re
         topic = "Hệ thức Vi-ét và các dạng bài trọng tâm",
       } = req.body;
 
-      const ai = getGenAIClient();
-      const prompt = `Hãy thiết kế một sơ đồ tư duy (Mind Map) toàn diện, logic và sinh động giúp học sinh ${grade} nắm trọn kiến thức môn ${subject} về chủ đề: "${topic}".
-Sơ đồ cần cấu trúc thành:
-- Chủ đề trung tâm (root)
-- 3 đến 5 nhánh chính (branches): Ví dụ Định nghĩa/Bản chất, Công thức/Định lý cốt lõi, Các dạng bài tập kinh điển, Bí kíp điểm 10 & Bẫy đề thi hay gặp.
-- Mỗi nhánh chính chia thành 2-4 nhánh con chi tiết (sub-nodes) với lời giải thích ngắn gọn, từ khóa trọng tâm (keyPoint) và bẫy sai lầm cần tránh (trapToAvoid).
-- Tóm tắt tổng kết (summary) và các mẹo ghi nhớ nhanh (examScore10Tips).
+      const prompt = `Hãy xây dựng dữ liệu JSON cho Sơ đồ tư duy (Mind Map) chuẩn sách giáo khoa Việt Nam (Chương trình GDPT 2018: Kết nối tri thức, Chân trời sáng tạo, Cánh Diều) dành cho học sinh ${grade}, môn ${subject}, chủ đề: "${topic}".
 
-Yêu cầu trả về định dạng JSON theo đúng schema.`;
+NGUYÊN TẮC BẮT BUỘC:
+1. KIỂM CHỨNG 100% KIẾN THỨC CHUẨN XÁC: Chỉ đưa công thức, định nghĩa, năm lịch sử, tác giả, tác phẩm, phản ứng hóa học, quy luật sinh học... ĐÚNG TUYỆT ĐỐI theo chương trình ${grade}. Tuyệt đối không bịa đặt hay suy đoán thông tin.
+2. CẤU TRÚC PHÂN CẤP CHẶT CHẼ:
+   - Chủ đề trung tâm (root.title): ngắn gọn, súc tích (tối đa 8-10 từ).
+   - 3 đến 6 nhánh chính (root.children): mỗi nhánh một màu khác nhau (emerald, blue, purple, amber, rose, teal), tiêu đề ngắn gọn (3-8 từ).
+   - Mỗi nhánh chính gồm 2-4 ý con (sub-nodes). BẮT BUỘC trường "title" của mỗi ý con phải thật súc tích, ngắn gọn (TỐI ĐA 4-12 TỪ) để hiển thị đẹp mắt trên sơ đồ SVG, không viết đoạn văn dài vào "title". Giải thích chi tiết hơn đặt ở "description", "keyPoint" và "trapToAvoid".
+3. Kèm tổng kết 1-2 câu (summary), textbookReference, 3-5 keyTakeaways và 2-4 examScore10Tips.
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+Trả về JSON hợp lệ theo schema.`;
+
+      const response = await generateContentWithRetry({
+        systemInstruction:
+          "Bạn là chuyên gia sư phạm THCS Việt Nam am hiểu sâu sắc bộ sách Kết nối tri thức, Chân trời sáng tạo và Cánh Diều (GDPT 2018). Bạn thiết kế sơ đồ tư duy cô đọng, chuẩn xác tuyệt đối 100%, không bịa thông tin và giữ nhãn hiển thị cực kỳ ngắn gọn (4-12 từ mỗi ý con).",
         contents: prompt,
         config: {
-          systemInstruction: "Bạn là chuyên gia sư phạm THCS chuyên thiết kế sơ đồ tư duy (Mind Map) chuẩn phương pháp Tony Buzan, giúp học sinh hệ thống hóa kiến thức trực quan, dễ nhớ, dễ hiểu để đạt điểm 10.",
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              topic: { type: Type.STRING },
-              grade: { type: Type.STRING },
-              subject: { type: Type.STRING },
-              centralTheme: { type: Type.STRING, description: "Tiêu đề trung tâm của sơ đồ tư duy" },
-              summary: { type: Type.STRING, description: "Tóm tắt bao quát 1-2 câu về nội dung sơ đồ" },
-              root: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  title: { type: Type.STRING },
-                  color: { type: Type.STRING },
-                  children: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        id: { type: Type.STRING },
-                        title: { type: Type.STRING },
-                        color: { type: Type.STRING, description: "emerald, blue, purple, amber, rose, cyan, indigo" },
-                        icon: { type: Type.STRING, description: "book, star, zap, target, check, alert, lightbulb" },
-                        description: { type: Type.STRING },
-                        children: {
-                          type: Type.ARRAY,
-                          items: {
-                            type: Type.OBJECT,
-                            properties: {
-                              id: { type: Type.STRING },
-                              title: { type: Type.STRING },
-                              description: { type: Type.STRING },
-                              keyPoint: { type: Type.STRING, description: "Ý cốt lõi cần nhớ" },
-                              trapToAvoid: { type: Type.STRING, description: "Bẫy đề thi hay sai ở phần này" },
-                            },
-                            required: ["id", "title", "description", "keyPoint"]
-                          }
-                        }
-                      },
-                      required: ["id", "title", "color", "children"]
-                    }
-                  }
-                },
-                required: ["id", "title", "children"]
-              },
-              keyTakeaways: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: "3-5 điểm cốt lõi để ôn thi"
-              },
-              examScore10Tips: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: "Mẹo đạt điểm 10 tuyệt đối cho chủ đề này"
-              }
-            },
-            required: ["topic", "grade", "subject", "centralTheme", "summary", "root", "keyTakeaways", "examScore10Tips"]
-          }
-        }
+          responseSchema: MINDMAP_RESPONSE_SCHEMA,
+        },
       });
 
-      const mindmapData = JSON.parse(response.text || "{}");
+      const parsed = JSON.parse(response.text || "{}");
+      const mindmapData = normalizeMindmapPayload(parsed, topic, grade, subject);
       res.json({ success: true, mindmap: mindmapData });
     } catch (err: any) {
       console.error("Mindmap error:", err);
       res.status(500).json({
         success: false,
         error: err.message || "Lỗi tạo sơ đồ tư duy.",
+      });
+    }
+  });
+
+  // 6b. Fact-check & Supplement Mind Map against GDPT 2018 Textbooks
+  app.post("/api/mindmap/verify", async (req, res) => {
+    try {
+      const { mindmap, grade = "Lớp 9" } = req.body || {};
+      if (!mindmap || !mindmap.root) {
+        return res.status(400).json({ success: false, error: "Thiếu dữ liệu sơ đồ cần kiểm tra." });
+      }
+
+      const prompt = `Hãy rà soát, đối chiếu với sách giáo khoa Việt Nam (Chương trình GDPT 2018) cho ${grade}, môn ${mindmap.subject || "Tổng hợp"} về sơ đồ tư duy sau:
+${JSON.stringify(mindmap)}
+
+NHIỆM VỤ:
+1. Kiểm tra tính chính xác của mọi định nghĩa, công thức, mốc sự kiện, tên tác giả/tác phẩm, điều kiện áp dụng. Nếu có sai sót hoặc mơ hồ, hãy sửa lại cho chính xác 100% theo SGK.
+2. Bổ sung thêm các ý trọng tâm còn thiếu (giữ tổng số nhánh chính trong khoảng 3 đến 6 nhánh, mỗi ý con có "title" ngắn gọn tối đa 4-12 từ).
+3. Đếm số ý mới được bổ sung hoặc chỉnh sửa (addedPointsCount) và viết reviewSummary (1-2 câu tiếng Việt rõ ràng nêu rõ kết quả kiểm tra & những điểm vừa bổ sung).
+
+Trả về JSON theo schema.`;
+
+      const response = await generateContentWithRetry({
+        systemInstruction:
+          "Bạn là tổ trưởng chuyên môn kiểm định kiến thức THCS (Chương trình GDPT 2018). Luôn đảm bảo tính chính xác tuyệt đối, không bịa kiến thức, giữ tiêu đề các ý con súc tích 4-12 từ.",
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              verified: { type: Type.BOOLEAN },
+              reviewSummary: { type: Type.STRING },
+              addedPointsCount: { type: Type.NUMBER },
+              updatedMindmap: MINDMAP_RESPONSE_SCHEMA,
+            },
+            required: ["verified", "reviewSummary", "addedPointsCount", "updatedMindmap"],
+          },
+        },
+      });
+
+      const parsed = JSON.parse(response.text || "{}");
+      const normalized = normalizeMindmapPayload(
+        parsed.updatedMindmap || mindmap,
+        mindmap.topic,
+        mindmap.grade || grade,
+        mindmap.subject || "Tổng hợp"
+      );
+      normalized.id = mindmap.id || normalized.id;
+      normalized.verifiedNote = String(parsed.reviewSummary || "Đã đối chiếu chuẩn chương trình GDPT 2018.").trim();
+
+      res.json({
+        success: true,
+        verified: Boolean(parsed.verified ?? true),
+        reviewSummary: normalized.verifiedNote,
+        addedPointsCount: Number(parsed.addedPointsCount || 0),
+        mindmap: normalized,
+      });
+    } catch (err: any) {
+      console.error("Mindmap verify error:", err);
+      res.status(500).json({
+        success: false,
+        error: err.message || "Lỗi kiểm tra & bổ sung sơ đồ tư duy.",
       });
     }
   });

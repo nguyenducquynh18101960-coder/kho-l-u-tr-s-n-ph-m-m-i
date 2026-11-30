@@ -162,10 +162,10 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header
-      className={`h-14 px-3 sm:px-5 border-b flex items-center justify-between gap-2 shrink-0 z-30 select-none transition-colors ${
+      className={`h-14 px-3 sm:px-5 border-b flex items-center justify-between gap-2 shrink-0 z-30 select-none transition-all backdrop-blur-xl ${
         isDark
-          ? 'bg-[#0b1019]/92 border-white/[0.08] text-slate-100'
-          : 'bg-white/95 border-slate-200/85 text-slate-800'
+          ? 'bg-slate-950/80 border-white/[0.07] text-slate-100'
+          : 'bg-white/85 border-slate-200/60 text-slate-800 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.04)]'
       }`}
     >
       {/* Left: Mobile Menu + Context Panel Toggle + Active Space Name + Grade */}
@@ -173,10 +173,10 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onToggleSidebar}
-          className={`md:hidden p-2 rounded-xl border transition-colors shrink-0 cursor-pointer ${
+          className={`md:hidden p-2 rounded-xl border transition-all shrink-0 cursor-pointer btn-3d-surface ${
             isDark
-              ? 'border-white/10 bg-white/[0.04] text-zinc-200 hover:bg-white/[0.08]'
-              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+              ? 'border-white/10 bg-slate-900/80 text-slate-200 hover:bg-white/[0.08]'
+              : 'border-slate-200/70 bg-white text-slate-700 hover:bg-slate-50'
           }`}
           aria-label="Mở menu"
         >
@@ -187,14 +187,14 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onToggleContextPanel}
-            className={`hidden md:inline-flex p-2 rounded-xl border transition-colors shrink-0 cursor-pointer ${
+            className={`hidden md:inline-flex p-2 rounded-xl border transition-all shrink-0 cursor-pointer btn-3d-surface ${
               isContextPanelOpen
                 ? isDark
-                  ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-400'
+                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
                   : 'border-emerald-200 bg-emerald-50 text-emerald-700'
                 : isDark
-                ? 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]'
-                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                ? 'border-white/10 bg-slate-900/70 text-slate-300 hover:bg-white/[0.08]'
+                : 'border-slate-200/70 bg-white text-slate-600 hover:bg-slate-50'
             }`}
             title={isContextPanelOpen ? 'Ẩn cột menu phụ' : 'Mở cột menu phụ'}
             aria-label={isContextPanelOpen ? 'Ẩn cột menu phụ' : 'Mở cột menu phụ'}
@@ -203,7 +203,7 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
 
-        <h1 className="font-black text-sm sm:text-base tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+        <h1 className="font-display font-extrabold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
           {SPACE_LABELS[currentSpace]}
         </h1>
 
@@ -211,10 +211,10 @@ export const Header: React.FC<HeaderProps> = ({
           value={selectedGrade}
           onChange={(e) => onSelectGrade(e.target.value as GradeLevel)}
           aria-label="Chọn khối lớp THCS"
-          className={`px-2.5 py-1 rounded-xl text-xs font-bold border outline-none cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+          className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold border outline-none cursor-pointer transition-all whitespace-nowrap shrink-0 btn-3d-surface ${
             isDark
-              ? 'bg-zinc-900 border-white/10 text-emerald-400 hover:border-emerald-500/40'
-              : 'bg-emerald-50/80 border-emerald-200/80 text-emerald-700 hover:bg-emerald-50'
+              ? 'bg-slate-900 border-emerald-400/25 text-emerald-300 hover:border-emerald-400/50'
+              : 'bg-emerald-50/90 border-emerald-200/80 text-emerald-700 hover:bg-emerald-100/70'
           }`}
         >
           {GRADES.map((g) => (
@@ -234,14 +234,14 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onToggleQuizVoiceMode}
             className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               quizVoiceMode && activeTab === 'chat'
-                ? 'bg-indigo-600 border-indigo-500 text-white shadow-sm shadow-indigo-600/25'
+                ? 'bg-indigo-600 border-indigo-500 text-white btn-3d-indigo'
                 : isDark
-                ? 'bg-indigo-500/12 border-indigo-500/30 hover:bg-indigo-500/20 text-indigo-300'
-                : 'bg-indigo-50 border-indigo-200 hover:bg-indigo-100 text-indigo-700'
+                ? 'bg-indigo-500/12 border-indigo-400/30 hover:bg-indigo-500/20 text-indigo-300 btn-3d-surface'
+                : 'bg-indigo-50 border-indigo-200/80 hover:bg-indigo-100 text-indigo-700 btn-3d-surface'
             }`}
             title="Chuyển nhanh chế độ Nói chuyện & Hỏi bài cùng Gia sư AI"
           >
-            <Mic className={`w-3.5 h-3.5 shrink-0 ${quizVoiceMode && activeTab === 'chat' ? 'animate-pulse' : ''}`} />
+            <Mic className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden xl:inline">Hỏi bài cùng Gia sư AI</span>
             <span className="hidden sm:inline xl:hidden">Hỏi bài AI</span>
             {quizVoiceMode && activeTab === 'chat' && (
@@ -256,14 +256,14 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => setShowCountryMenu((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 btn-3d-surface ${
                 countryCode !== 'VN'
                   ? isDark
-                    ? 'bg-teal-500/15 border-teal-500/35 text-teal-300 hover:bg-teal-500/25'
+                    ? 'bg-teal-500/15 border-teal-400/35 text-teal-300 hover:bg-teal-500/25'
                     : 'bg-teal-50 border-teal-200 text-teal-800 hover:bg-teal-100'
                   : isDark
-                  ? 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.08] text-zinc-200'
-                  : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                  ? 'bg-slate-900/75 border-white/10 hover:bg-white/[0.08] text-slate-200'
+                  : 'bg-white border-slate-200/75 hover:bg-slate-50 text-slate-700'
               }`}
               title={`Quốc gia & Ngôn ngữ AI: ${currentCountry.name} (${currentCountry.languageName})`}
             >
@@ -274,10 +274,10 @@ export const Header: React.FC<HeaderProps> = ({
 
             {showCountryMenu && (
               <div
-                className={`absolute right-0 top-full mt-2 w-72 sm:w-80 rounded-2xl p-2 border shadow-2xl z-50 text-xs ${
+                className={`absolute right-0 top-full mt-2 w-72 sm:w-80 rounded-2xl p-2.5 border shadow-2xl z-50 text-xs backdrop-blur-2xl ${
                   isDark
-                    ? 'bg-[#101622] border-white/10 text-slate-100'
-                    : 'bg-white border-slate-200 text-slate-800'
+                    ? 'bg-slate-900/95 border-emerald-400/20 text-slate-100'
+                    : 'bg-white/98 border-slate-200/70 text-slate-800'
                 }`}
               >
                 <div className="px-2.5 py-1.5 flex items-center justify-between">
@@ -302,7 +302,7 @@ export const Header: React.FC<HeaderProps> = ({
                         className={`w-full flex items-start justify-between gap-2 p-2 rounded-xl text-left transition-colors cursor-pointer ${
                           isSelected
                             ? isDark
-                              ? 'bg-emerald-500/15 border border-emerald-500/35 text-emerald-300'
+                              ? 'bg-emerald-500/18 border border-emerald-400/35 text-emerald-300'
                               : 'bg-emerald-50 border border-emerald-200 text-emerald-900'
                             : isDark
                             ? 'hover:bg-white/[0.06] border border-transparent'
@@ -326,7 +326,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
 
                 {onToggleBilingualMode && countryCode !== 'VN' && (
-                  <div className="mt-2 pt-2 border-t border-slate-200/80 dark:border-white/[0.08] px-1">
+                  <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-white/[0.08] px-1">
                     <button
                       type="button"
                       onClick={onToggleBilingualMode}
@@ -334,7 +334,7 @@ export const Header: React.FC<HeaderProps> = ({
                         bilingualMode
                           ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-300'
                           : isDark
-                          ? 'bg-white/[0.04] text-zinc-300'
+                          ? 'bg-white/[0.04] text-slate-300'
                           : 'bg-slate-100 text-slate-700'
                       }`}
                     >
@@ -343,7 +343,7 @@ export const Header: React.FC<HeaderProps> = ({
                         className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
                           bilingualMode
                             ? 'bg-indigo-600 text-white'
-                            : 'bg-slate-400/30 text-slate-600 dark:text-zinc-300'
+                            : 'bg-slate-400/30 text-slate-600 dark:text-slate-300'
                         }`}
                       >
                         {bilingualMode ? 'BẬT' : 'BẢN NGỮ'}
@@ -356,14 +356,14 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         )}
 
-        {/* Study Metrics Pill */}
+        {/* Highlighted Gamified XP · Streak · Badges Hub */}
         <button
           type="button"
           onClick={onOpenAchievementsModal || (() => onSelectTab('achievements'))}
-          className={`hidden 2xl:inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`hidden xl:inline-flex items-center gap-2.5 px-3 py-1.5 rounded-2xl border text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 btn-3d-surface ${
             isDark
-              ? 'bg-white/[0.04] border-white/[0.08] hover:border-emerald-500/40 text-zinc-200'
-              : 'bg-slate-50 border-slate-200/85 hover:border-emerald-300 text-slate-700'
+              ? 'bg-slate-900/80 border-emerald-400/25 hover:border-emerald-400/50 text-slate-100 shadow-[0_0_16px_rgba(16,185,129,0.12)]'
+              : 'bg-gradient-to-r from-amber-50/80 via-white to-emerald-50/80 border-emerald-200/80 hover:border-emerald-300 text-slate-800 shadow-xs'
           }`}
           title={
             levelInfo.isMaxLevel
@@ -373,17 +373,20 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <span className="inline-flex items-center gap-1 text-orange-500 tabular-nums">
             <Flame className="w-3.5 h-3.5 fill-orange-500 shrink-0" />
-            <span>{displayStreak} Ngày streak</span>
+            <span>{displayStreak}d</span>
           </span>
-          <span className="text-slate-300 dark:text-zinc-700">·</span>
+          <span className="text-slate-300 dark:text-slate-700">·</span>
           <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 tabular-nums">
             <Award className="w-3.5 h-3.5 shrink-0" />
             <span>{displayBadges} Huy hiệu</span>
           </span>
-          <span className="text-slate-300 dark:text-zinc-700">·</span>
-          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 tabular-nums">
+          <span className="text-slate-300 dark:text-slate-700">·</span>
+          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-300 tabular-nums">
             <Zap className="w-3.5 h-3.5 fill-amber-500 shrink-0" />
-            <span>{currentXp.toLocaleString()} điểm</span>
+            <span>{currentXp.toLocaleString()} XP</span>
+          </span>
+          <span className="px-1.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-black tabular-nums">
+            Lv.{levelInfo.level}
           </span>
         </button>
 
@@ -394,12 +397,12 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={() => onSelectTab('spin')}
-          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'spin'
-              ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm'
+              ? 'bg-gradient-to-r from-emerald-600 to-teal-600 border-emerald-500 text-white btn-3d-emerald'
               : isDark
-              ? 'bg-emerald-500/12 border-emerald-500/30 hover:bg-emerald-500/20 text-emerald-300'
-              : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 text-emerald-800'
+              ? 'bg-emerald-500/15 border-emerald-400/35 hover:bg-emerald-500/22 text-emerald-300 btn-3d-surface'
+              : 'bg-emerald-50 border-emerald-200/80 hover:bg-emerald-100 text-emerald-800 btn-3d-surface'
           }`}
           title="Mở Màn Hình Quay XP Lên Cấp"
         >
@@ -411,10 +414,10 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onOpenAdminNotifications}
-          className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 btn-3d-surface ${
             isDark
-              ? 'bg-emerald-500/12 border-emerald-500/30 hover:bg-emerald-500/20 text-emerald-300'
-              : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 text-emerald-800'
+              ? 'bg-slate-900/75 border-emerald-400/25 hover:bg-emerald-500/15 text-emerald-300'
+              : 'bg-white border-slate-200/75 hover:bg-emerald-50 text-emerald-800'
           }`}
           title="Xem thông báo cập nhật ứng dụng mới nhất & quà tặng lễ từ Admin"
         >
@@ -430,10 +433,10 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => setShowProfileMenu((prev) => !prev)}
-            className={`flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 btn-3d-surface ${
               isDark
-                ? 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.08] text-slate-100'
-                : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
+                ? 'bg-slate-900/75 border-white/10 hover:bg-white/[0.08] text-slate-100'
+                : 'bg-white border-slate-200/75 hover:bg-slate-50 text-slate-800'
             }`}
             title="Tài khoản & Tùy chỉnh"
           >
@@ -445,7 +448,7 @@ export const Header: React.FC<HeaderProps> = ({
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-extrabold text-[10px] shrink-0">
+              <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center font-extrabold text-[10px] shrink-0">
                 {currentUser ? getUserInitials(displayName) : <User className="w-3.5 h-3.5" />}
               </div>
             )}
@@ -455,19 +458,19 @@ export const Header: React.FC<HeaderProps> = ({
 
           {showProfileMenu && (
             <div
-              className={`absolute right-0 top-full mt-2 w-64 rounded-2xl p-2 border shadow-2xl z-50 text-xs ${
+              className={`absolute right-0 top-full mt-2 w-64 rounded-2xl p-2 border shadow-2xl z-50 text-xs backdrop-blur-2xl ${
                 isDark
-                  ? 'bg-[#101622] border-white/10 text-slate-100'
-                  : 'bg-white border-slate-200 text-slate-800'
+                  ? 'bg-slate-900/95 border-emerald-400/20 text-slate-100'
+                  : 'bg-white/98 border-slate-200/70 text-slate-800'
               }`}
             >
               <div
                 className={`p-2.5 rounded-xl mb-1.5 border ${
-                  isDark ? 'bg-white/[0.03] border-white/[0.06]' : 'bg-slate-50 border-slate-200/70'
+                  isDark ? 'bg-slate-950/60 border-white/[0.07]' : 'bg-[#f4f6f9] border-slate-200/60'
                 }`}
               >
                 <div className="font-extrabold truncate">{displayName}</div>
-                <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
                   {currentUser?.role === 'teacher'
                     ? 'Giáo viên'
                     : currentUser?.role === 'admin'
