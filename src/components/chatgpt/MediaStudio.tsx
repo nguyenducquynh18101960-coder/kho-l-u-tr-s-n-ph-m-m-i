@@ -54,7 +54,7 @@ export const MediaStudio: React.FC<MediaStudioProps> = ({
               Studio Ảnh &amp; Video AI
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              Tạo ảnh minh họa, poster học tập &amp; video bài giảng AI chuyên nghiệp
+              Nhắn tin với Max10 để tạo ảnh minh họa &amp; dựng video bài giảng AI
             </p>
           </div>
         </div>
@@ -85,7 +85,7 @@ export const MediaStudio: React.FC<MediaStudioProps> = ({
             }`}
           >
             <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-            <span>Tạo Ảnh &amp; Poster AI</span>
+            <span>Chat Tạo Ảnh AI</span>
           </button>
           <button
             type="button"

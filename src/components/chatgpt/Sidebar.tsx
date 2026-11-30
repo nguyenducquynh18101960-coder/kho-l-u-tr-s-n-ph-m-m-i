@@ -24,6 +24,7 @@ import {
   X,
   RotateCw,
   TrendingUp,
+  Crown,
 } from 'lucide-react';
 import { GradeLevel, ChatSession } from '../../types';
 import { BackgroundTheme } from '../../types/theme';
@@ -96,6 +97,7 @@ interface SidebarProps {
   onOpenNameModal?: () => void;
   currentUser?: UserAccount | null;
   onOpenAuthModal?: () => void;
+  onOpenAdminLogin?: () => void;
   userAvatar?: string;
   onOpenAvatarModal?: () => void;
   onOpenStoreModal?: () => void;
@@ -124,6 +126,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenNameModal,
   currentUser,
   onOpenAuthModal,
+  onOpenAdminLogin,
   userAvatar,
   onOpenStoreModal,
   isAdmin = false,
@@ -329,6 +332,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
 
+          {/* Admin Login / Control Center Shortcut */}
+          {(onOpenAdminLogin || isAdmin) && (
+            <div className="relative group flex justify-center w-full">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isAdmin) {
+                    setActiveTab('control');
+                  } else {
+                    onOpenAdminLogin?.();
+                  }
+                }}
+                className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer btn-3d-surface ${
+                  isAdmin && activeTab === 'control'
+                    ? 'bg-amber-500 text-slate-950 border border-amber-400 shadow-md shadow-amber-500/25'
+                    : isDark
+                    ? 'bg-slate-900/70 border border-amber-400/25 text-amber-400 hover:bg-amber-500/15 hover:border-amber-400/45'
+                    : 'bg-amber-50/90 border border-amber-200/80 text-amber-600 hover:bg-amber-100'
+                }`}
+                aria-label={isAdmin ? 'Trung tâm Điều khiển Admin' : 'Đăng nhập Quản trị viên'}
+              >
+                <Crown className="w-5 h-5" />
+              </button>
+              <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900/95 backdrop-blur-md text-amber-300 text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-amber-400/30">
+                {isAdmin ? 'Trung tâm Điều khiển Admin' : 'Đăng nhập Quản trị viên'}
+              </div>
+            </div>
+          )}
+
           {/* Theme Toggle */}
           <div className="relative group flex justify-center w-full">
             <button
@@ -461,7 +493,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             </div>
 
-            <div className="mt-4">
+            <div className="mt-4 space-y-2">
+              {(onOpenAdminLogin || isAdmin) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isAdmin) {
+                      setActiveTab('control');
+                    } else {
+                      onOpenAdminLogin?.();
+                    }
+                    onClose();
+                  }}
+                  className={`w-full px-3 py-2.5 rounded-2xl border text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                    isDark
+                      ? 'bg-amber-500/15 border-amber-400/30 text-amber-300 hover:bg-amber-500/25'
+                      : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                  }`}
+                >
+                  <Crown className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>{isAdmin ? 'Trung tâm Điều khiển Admin' : 'Đăng nhập Quản trị viên'}</span>
+                </button>
+              )}
               <PWAInstallButton
                 variant="sidebar"
                 onOpenStoreModal={

@@ -20,6 +20,7 @@ import {
   Mic,
   Globe,
   Check,
+  Crown,
 } from 'lucide-react';
 import { GradeLevel } from '../../types';
 import { BackgroundTheme } from '../../types/theme';
@@ -51,6 +52,9 @@ interface HeaderProps {
   onOpenNameModal?: () => void;
   currentUser?: UserAccount | null;
   onOpenAuthModal?: () => void;
+  onOpenAdminLogin?: () => void;
+  onOpenControlCenter?: () => void;
+  isAdmin?: boolean;
   userAvatar?: string;
   onOpenAvatarModal?: () => void;
   onOpenStoreModal?: () => void;
@@ -97,6 +101,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenNameModal,
   currentUser,
   onOpenAuthModal,
+  onOpenAdminLogin,
+  onOpenControlCenter,
+  isAdmin = false,
   userAvatar,
   onOpenAvatarModal,
   onOpenStoreModal,
@@ -428,6 +435,37 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </button>
 
+        {/* Cổng Quản trị viên (Đăng nhập hoặc Điều khiển) */}
+        {(onOpenAdminLogin || (isAdmin && onOpenControlCenter)) && (
+          <button
+            type="button"
+            onClick={() => {
+              if (isAdmin && onOpenControlCenter) {
+                onOpenControlCenter();
+              } else {
+                onOpenAdminLogin?.();
+              }
+            }}
+            className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 btn-3d-surface ${
+              isAdmin
+                ? activeTab === 'control'
+                  ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-xs'
+                  : isDark
+                  ? 'bg-amber-500/15 border-amber-400/35 hover:bg-amber-500/25 text-amber-300'
+                  : 'bg-amber-50 border-amber-300 hover:bg-amber-100 text-amber-800'
+                : isDark
+                ? 'bg-slate-900/75 border-amber-400/25 hover:bg-amber-500/15 text-amber-300'
+                : 'bg-white border-amber-200/80 hover:bg-amber-50 text-amber-700'
+            }`}
+            title={isAdmin ? 'Mở Trung tâm Điều khiển Quản trị viên' : 'Đăng nhập Quản trị viên Max10 AI'}
+          >
+            <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span className="hidden xl:inline">
+              {isAdmin ? 'Điều khiển Admin' : 'Quản trị viên'}
+            </span>
+          </button>
+        )}
+
         {/* Compact Profile Dropdown */}
         <div className="relative shrink-0" ref={profileRef}>
           <button
@@ -494,6 +532,42 @@ export const Header: React.FC<HeaderProps> = ({
                   <span className="font-bold">
                     {currentUser ? 'Chuyển tài khoản' : 'Đăng nhập Học sinh / GV'}
                   </span>
+                </button>
+              )}
+
+              {onOpenAdminLogin && !isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenAdminLogin();
+                    setShowProfileMenu(false);
+                  }}
+                  className={`w-full flex items-center gap-2 p-2 rounded-xl text-left transition-colors cursor-pointer ${
+                    isDark
+                      ? 'hover:bg-amber-500/15 text-amber-300'
+                      : 'hover:bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  <Crown className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span className="font-bold">Đăng nhập Quản trị viên</span>
+                </button>
+              )}
+
+              {isAdmin && onOpenControlCenter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenControlCenter();
+                    setShowProfileMenu(false);
+                  }}
+                  className={`w-full flex items-center gap-2 p-2 rounded-xl text-left transition-colors cursor-pointer ${
+                    isDark
+                      ? 'hover:bg-amber-500/15 text-amber-300'
+                      : 'hover:bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  <Crown className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span className="font-bold">Trung tâm Quản trị Max10</span>
                 </button>
               )}
 

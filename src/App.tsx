@@ -489,6 +489,7 @@ export function App() {
   const [showNameModal, setShowNameModal] = useState<boolean>(false);
   const [showAvatarModal, setShowAvatarModal] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
+  const [authInitialTab, setAuthInitialTab] = useState<'guest' | 'admin'>('guest');
   const [showStoreModal, setShowStoreModal] = useState<boolean>(false);
   const [showPricingModal, setShowPricingModal] = useState<boolean>(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState<boolean>(false);
@@ -1951,7 +1952,14 @@ export function App() {
             userName={userName}
             onOpenNameModal={() => setShowNameModal(true)}
             currentUser={currentUser}
-            onOpenAuthModal={() => setShowAuthModal(true)}
+            onOpenAuthModal={() => {
+              setAuthInitialTab('guest');
+              setShowAuthModal(true);
+            }}
+            onOpenAdminLogin={() => {
+              setAuthInitialTab('admin');
+              setShowAuthModal(true);
+            }}
             userAvatar={userAvatar}
             onOpenAvatarModal={() => setShowAvatarModal(true)}
             onOpenStoreModal={() => setShowStoreModal(true)}
@@ -2028,7 +2036,16 @@ export function App() {
             userName={userName}
             onOpenNameModal={() => setShowNameModal(true)}
             currentUser={currentUser}
-            onOpenAuthModal={() => setShowAuthModal(true)}
+            onOpenAuthModal={() => {
+              setAuthInitialTab('guest');
+              setShowAuthModal(true);
+            }}
+            onOpenAdminLogin={() => {
+              setAuthInitialTab('admin');
+              setShowAuthModal(true);
+            }}
+            onOpenControlCenter={isAdmin ? () => setActiveTab('control') : undefined}
+            isAdmin={isAdmin}
             userAvatar={userAvatar}
             onOpenAvatarModal={() => setShowAvatarModal(true)}
             onOpenStoreModal={() => setShowStoreModal(true)}
@@ -2533,6 +2550,7 @@ export function App() {
         onLogout={handleLogout}
         isDark={isDark}
         onOpenAvatarModal={() => setShowAvatarModal(true)}
+        initialTab={authInitialTab}
       />
 
       {/* 8. Store & PWA Install Modal */}

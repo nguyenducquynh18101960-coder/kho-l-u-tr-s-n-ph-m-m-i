@@ -53,6 +53,7 @@ interface AuthModalProps {
   defaultEmail?: string;
   onOpenAvatarModal?: () => void;
   onPresenceStatusChange?: (status: UserPresenceStatus) => void;
+  initialTab?: 'guest' | 'admin';
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -64,8 +65,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isDark,
   onOpenAvatarModal,
   onPresenceStatusChange,
+  initialTab = 'guest',
 }) => {
-  const [activeTab, setActiveTab] = useState<'guest' | 'admin'>('guest');
+  const [activeTab, setActiveTab] = useState<'guest' | 'admin'>(initialTab);
+  const [forceLoginForm, setForceLoginForm] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+      setForceLoginForm(initialTab === 'admin' && currentUser?.role !== 'admin');
+      setNotification('');
+    } else {
+      setForceLoginForm(false);
+    }
+  }, [isOpen, initialTab, currentUser?.role]);
 
   // Form states
   const [role, setRole] = useState<'student' | 'teacher'>('student');
@@ -198,6 +211,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       localStorage.setItem('max10_is_owner_access', 'true');
       sessionStorage.setItem('max10_master_security_verified', 'true');
       syncUserToServer(adminUser);
+      setForceLoginForm(false);
       onLoginSuccess(adminUser);
       onClose();
     } else {
@@ -441,7 +455,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {/* ========================================================== */}
           {/* VIEW 1: ĐÃ ĐĂNG NHẬP (DISCORD USER PROFILE & STATUS MODAL) */}
           {/* ========================================================== */}
-          {currentUser ? (
+          {currentUser && !forceLoginForm ? (
             <div>
               {/* Discord Profile Banner */}
               <div className="h-24 w-full bg-gradient-to-r from-[#5865F2] via-[#4752C4] to-[#5865F2] relative">
@@ -671,8 +685,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                 )}
 
-                {/* Logout Button */}
-                <div className="mt-4 pt-3 border-t border-black/10 dark:border-white/10">
+                {/* Admin Quick Login & Logout Actions */}
+                <div className="mt-4 pt-3 border-t border-black/10 dark:border-white/10 space-y-2">
+                  {currentUser.role !== 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('admin');
+                        setForceLoginForm(true);
+                        setNotification('');
+                      }}
+                      className="w-full py-2.5 px-4 rounded-[4px] bg-[#f0b232] hover:bg-[#d99b1f] text-[#111214] font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Crown className="w-4 h-4" />
+                      <span>Đăng nhập Quản trị viên</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleLogoutClick}
@@ -708,6 +736,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     ? 'Rất vui được đồng hành cùng Thầy/Cô trên Max10 AI!'
                     : 'Rất vui được gặp lại bạn trên Max10 AI!'}
                 </p>
+                {forceLoginForm && currentUser && (
+                  <button
+                    type="button"
+                    onClick={() => setForceLoginForm(false)}
+                    className="text-xs font-semibold text-[#5865F2] hover:underline cursor-pointer"
+                  >
+                    ← Quay lại hồ sơ ({currentUser.name})
+                  </button>
+                )}
               </div>
 
               {notification && (
