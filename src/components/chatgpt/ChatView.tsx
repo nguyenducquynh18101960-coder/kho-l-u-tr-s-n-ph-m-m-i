@@ -223,6 +223,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [pendingMediaKind, setPendingMediaKind] = useState<
     'text' | 'image' | 'video' | 'edit_image' | 'edit_video'
   >('text');
+  const [videoLoadPct, setVideoLoadPct] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
   const [failedImgUrls, setFailedImgUrls] = useState<Record<string, boolean>>({});
@@ -245,6 +246,24 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [achievementStats, setAchievementStats] = useState<StudentAchievementStats>(() =>
     loadStudentAchievements()
   );
+
+  useEffect(() => {
+    const isVideoPending =
+      loading && (pendingMediaKind === 'video' || pendingMediaKind === 'edit_video');
+    if (!isVideoPending) {
+      setVideoLoadPct(0);
+      return;
+    }
+    setVideoLoadPct(6);
+    const interval = window.setInterval(() => {
+      setVideoLoadPct((prev) => {
+        if (prev >= 96) return 96;
+        const step = prev < 35 ? 5 : prev < 68 ? 3 : prev < 86 ? 1.6 : 0.6;
+        return Math.min(96, Math.round((prev + step) * 10) / 10);
+      });
+    }, 350);
+    return () => window.clearInterval(interval);
+  }, [loading, pendingMediaKind]);
 
   useEffect(() => {
     const handleStatsUpdate = () => {
@@ -623,12 +642,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
       'tạo video',
       'làm video',
       'dựng video',
+      'video giảng',
+      'video bài giảng',
+      'video ai',
       'hoạt hình',
       'tạo clip',
       'làm clip',
       'clip ngắn',
       'video ngắn',
-      'video bài giảng',
       'video người ai nói',
       'animation',
       'create video',
@@ -644,9 +665,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
       'vẽ tranh',
       'minh họa',
       'hình ảnh',
+      'poster',
       'tạo poster',
       'làm poster',
       'tạo banner',
+      'tạo thiệp',
       'avatar',
       'draw ',
       'create image',
@@ -2059,25 +2082,37 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                     </div>
                                   </div>
                                 )}
-                                <div className="px-3.5 py-2 border-t border-black/5 dark:border-zinc-800/80 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
+                                <div className="px-3.5 py-2.5 border-t border-black/5 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
                                   <span className="font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
                                     {formatLabel}
                                   </span>
-                                  <span className="truncate opacity-80 flex-1">{imgItem.prompt}</span>
+                                  <span className="truncate opacity-80 flex-1 min-w-[90px]">
+                                    {imgItem.prompt}
+                                  </span>
                                   {!isBroken && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleDownloadImage(
-                                          activeUrl || '',
-                                          imgItem.prompt || 'max10-ai'
-                                        )
-                                      }
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-bold shrink-0 cursor-pointer"
-                                    >
-                                      <Download className="w-3 h-3" />
-                                      <span>Tải ảnh</span>
-                                    </button>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => setFullscreenImage(activeUrl || null)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-500/10 hover:bg-slate-500/20 text-slate-700 dark:text-slate-200 font-bold cursor-pointer transition-colors"
+                                      >
+                                        <Maximize2 className="w-3 h-3" />
+                                        <span>Phóng to</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleDownloadImage(
+                                            activeUrl || '',
+                                            imgItem.prompt || 'max10-ai'
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer transition-colors"
+                                      >
+                                        <Download className="w-3 h-3" />
+                                        <span>Tải ảnh xuống</span>
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
                               </div>
@@ -2296,59 +2331,135 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   </div>
                   {pendingMediaKind === 'image' || pendingMediaKind === 'edit_image' ? (
                     <div
-                      className={`w-full max-w-sm rounded-2xl border p-4 space-y-2.5 backdrop-blur-xl ${
+                      className={`w-full max-w-sm rounded-2xl border p-3.5 space-y-3 backdrop-blur-2xl shadow-lg ${
                         isDark
-                          ? 'bg-slate-900/80 border-emerald-400/25 text-slate-100'
-                          : 'bg-white border-emerald-200/80 text-slate-800 shadow-sm'
+                          ? 'bg-slate-900/85 border-emerald-400/25 text-slate-100'
+                          : 'bg-white/95 border-emerald-200/80 text-slate-800'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                        <ImageIcon className="w-4 h-4 animate-pulse shrink-0" />
-                        <span>
-                          {pendingMediaKind === 'edit_image'
-                            ? 'Đang chỉnh sửa hình ảnh theo ngữ cảnh...'
-                            : 'Đang vẽ hình minh họa...'}
+                      <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                        <span className="flex items-center gap-2">
+                          <ImageIcon className="w-4 h-4 animate-pulse shrink-0" />
+                          <span>
+                            {pendingMediaKind === 'edit_image'
+                              ? 'Đang chỉnh sửa ảnh theo ngữ cảnh...'
+                              : 'Đang sáng tạo hình ảnh VIP...'}
+                          </span>
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 dark:text-emerald-300">
+                          Google AI
                         </span>
                       </div>
+
+                      {/* Sleek ChatGPT / DALL-E 3 Frosted Blur Shimmer Preview */}
                       <div
-                        className={`h-36 rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 animate-pulse ${
+                        className={`relative h-56 rounded-xl overflow-hidden border ${
                           isDark
-                            ? 'bg-slate-950/60 border-white/10 text-slate-400'
-                            : 'bg-slate-50 border-slate-200 text-slate-500'
+                            ? 'bg-slate-950/90 border-white/10'
+                            : 'bg-slate-100/90 border-slate-200/80'
                         }`}
                       >
-                        <Sparkles className="w-6 h-6 text-emerald-500" />
-                        <span className="text-[11px] font-medium px-4 text-center">
-                          Đang dịch và tối ưu mô tả nghệ thuật chuẩn sắc nét...
-                        </span>
+                        {/* Ambient Blurred Color Orbs */}
+                        <div
+                          aria-hidden="true"
+                          className="absolute -top-6 -left-6 w-36 h-36 rounded-full bg-emerald-400/35 blur-2xl animate-pulse"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute -bottom-6 -right-4 w-40 h-40 rounded-full bg-sky-400/30 blur-2xl animate-pulse"
+                          style={{ animationDelay: '0.6s' }}
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute top-1/3 left-1/3 w-28 h-28 rounded-full bg-amber-300/20 blur-2xl animate-pulse"
+                          style={{ animationDelay: '1.1s' }}
+                        />
+                        {/* Frosted Glass Veil + Diagonal Light Shimmer */}
+                        <div className="absolute inset-0 backdrop-blur-2xl bg-white/5 dark:bg-slate-950/25" />
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-y-0 w-3/4 bg-gradient-to-r from-transparent via-white/35 dark:via-emerald-200/20 to-transparent animate-image-frosted-shimmer"
+                        />
+                        <div className="relative z-10 h-full flex flex-col items-center justify-center gap-2.5 px-5 text-center">
+                          <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 backdrop-blur-md flex items-center justify-center shadow-inner">
+                            <Sparkles className="w-5 h-5 text-emerald-400 animate-spin" style={{ animationDuration: '5s' }} />
+                          </div>
+                          <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                            Đang nâng cấp câu lệnh &amp; dựng nét nghệ thuật 4K...
+                          </p>
+                          <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                            Bức ảnh sắc nét sẽ xuất hiện ngay trong giây lát
+                          </p>
+                        </div>
                       </div>
                     </div>
                   ) : pendingMediaKind === 'video' || pendingMediaKind === 'edit_video' ? (
                     <div
-                      className={`w-full max-w-sm rounded-2xl border p-4 space-y-2.5 backdrop-blur-xl ${
+                      className={`w-full max-w-md rounded-2xl border p-4 space-y-3 backdrop-blur-2xl shadow-lg ${
                         isDark
-                          ? 'bg-slate-900/80 border-rose-400/25 text-slate-100'
-                          : 'bg-white border-rose-200/80 text-slate-800 shadow-sm'
+                          ? 'bg-slate-900/90 border-rose-400/25 text-slate-100'
+                          : 'bg-white/95 border-rose-200/80 text-slate-800'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 text-xs font-extrabold text-rose-600 dark:text-rose-400">
-                        <Film className="w-4 h-4 animate-pulse shrink-0" />
-                        <span>
-                          {pendingMediaKind === 'edit_video'
-                            ? 'Đang cập nhật video theo yêu cầu mới...'
-                            : 'Đang khởi tạo video, vui lòng chờ giây lát...'}
+                      <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+                        <span className="flex items-center gap-2 text-rose-500 dark:text-rose-400">
+                          <Film className="w-4 h-4 animate-pulse shrink-0" />
+                          <span>
+                            {pendingMediaKind === 'edit_video'
+                              ? 'Đang dựng lại video theo yêu cầu...'
+                              : 'Đang sáng tạo Video AI (Sora Studio)...'}
+                          </span>
+                        </span>
+                        <span className="text-xs font-black tabular-nums text-emerald-600 dark:text-emerald-400">
+                          {Math.round(videoLoadPct)}%
                         </span>
                       </div>
+
+                      {/* Animated Gradient Percentage Progress Bar */}
+                      <div className="space-y-1.5">
+                        <div
+                          className={`w-full h-3 rounded-full overflow-hidden p-0.5 border ${
+                            isDark
+                              ? 'bg-slate-950 border-white/10'
+                              : 'bg-slate-100 border-slate-200'
+                          }`}
+                        >
+                          <div
+                            className="relative h-full rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-300 overflow-hidden shadow-[0_0_12px_rgba(244,63,94,0.45)]"
+                            style={{ width: `${Math.max(6, videoLoadPct)}%` }}
+                          >
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-xp-shimmer"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <span>
+                            {videoLoadPct < 30
+                              ? '1/3 · Phân tích kịch bản & tối ưu Prompt...'
+                              : videoLoadPct < 70
+                              ? '2/3 · Kết xuất khung hình Google AI sắc nét...'
+                              : '3/3 · Ghép phụ đề & hoàn thiện trình phát...'}
+                          </span>
+                          <span className="tabular-nums text-[10px] opacity-80">16:9 HD</span>
+                        </div>
+                      </div>
+
                       <div
-                        className={`h-40 rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 animate-pulse ${
+                        className={`relative h-28 rounded-xl overflow-hidden border flex flex-col items-center justify-center gap-1.5 ${
                           isDark
-                            ? 'bg-slate-950/60 border-white/10 text-slate-400'
-                            : 'bg-slate-50 border-slate-200 text-slate-500'
+                            ? 'bg-slate-950/80 border-white/10 text-slate-300'
+                            : 'bg-slate-50 border-slate-200 text-slate-600'
                         }`}
                       >
-                        <Video className="w-6 h-6 text-rose-500" />
-                        <span className="text-[11px] font-medium px-4 text-center">
-                          Đang tối ưu cảnh quay tiếng Anh, lời thoại &amp; trình phát video...
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-y-0 w-2/3 bg-gradient-to-r from-transparent via-rose-400/15 to-transparent animate-image-frosted-shimmer"
+                        />
+                        <Video className="w-6 h-6 text-rose-500 relative z-10 animate-pulse" />
+                        <span className="text-[11px] font-medium px-4 text-center relative z-10">
+                          Hệ thống tự động chọn luồng Veo 2 hoặc Slideshow AI 4 phân cảnh sắc nét
                         </span>
                       </div>
                     </div>

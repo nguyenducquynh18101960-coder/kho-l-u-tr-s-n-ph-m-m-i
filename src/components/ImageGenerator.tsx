@@ -58,8 +58,39 @@ const QUICK_IMAGE_PROMPTS = [
     prompt: 'Vẽ minh họa chiến thắng Bạch Đằng năm 938 của Ngô Quyền với bãi cọc gỗ trên sông hào hùng',
   },
   {
-    title: 'Poster Chúc Mừng 20/10',
-    prompt: 'Tạo poster học tập chúc mừng ngày Phụ nữ Việt Nam 20/10 trang nhã ấm áp',
+    title: 'Poster Chúc Mừng 20/11',
+    prompt: 'Thiết kế poster chào mừng ngày Nhà giáo Việt Nam 20-11 với hoa hướng dương, bảng xanh và sách vở rực rỡ',
+  },
+];
+
+const QUICK_POSTER_PRESETS: Array<{
+  label: string;
+  prompt: string;
+  ratio: '9:16' | '16:9' | '1:1' | 'auto';
+}> = [
+  {
+    label: 'Poster Chào mừng Năm học mới / 20-11',
+    prompt:
+      'Thiết kế poster chào mừng Năm học mới và ngày Nhà giáo Việt Nam 20-11, học sinh mặc áo trắng khăn quàng đỏ tặng bó hoa hướng dương rực rỡ cho cô giáo, sân trường rợp bóng cây và cờ hoa tươi sáng, chữ ngắn 20-11',
+    ratio: '9:16',
+  },
+  {
+    label: 'Poster An toàn giao thông / Bảo vệ môi trường',
+    prompt:
+      'Vẽ poster tuyên truyền An toàn giao thông và Bảo vệ môi trường xanh sạch đẹp, các bạn học sinh đội mũ bảo hiểm đi xe đạp qua đường đúng vạch kẻ, thành phố nhiều cây xanh và bầu trời trong lành, màu sắc tươi sáng rõ nét',
+    ratio: '9:16',
+  },
+  {
+    label: 'Tranh minh họa Lịch sử / Địa lý Việt Nam',
+    prompt:
+      'Vẽ tranh minh họa Lịch sử và Địa lý Việt Nam hào hùng với ruộng bậc thang Tây Bắc, vịnh non nước hùng vĩ, hoa sen và trống đồng Đông Sơn trang trọng, bố cục trung tâm rõ nét rực rỡ',
+    ratio: '16:9',
+  },
+  {
+    label: 'Thiệp chúc mừng Lễ hội (Tết / Trung thu / Noel)',
+    prompt:
+      'Thiết kế thiệp chúc mừng lễ hội Tết cổ truyền Việt Nam và Trung thu rực rỡ sắc màu với hoa mai vàng, hoa đào hồng, đèn lồng đỏ lung linh và bánh chưng xanh ấm áp, phong cách poster hiện đại tươi vui',
+    ratio: '9:16',
   },
 ];
 
@@ -515,14 +546,47 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                 />
               </div>
               <div
-                className={`rounded-2xl px-4 py-3 border flex items-center gap-2.5 text-xs sm:text-sm font-semibold ${
+                className={`w-full max-w-sm rounded-2xl p-3.5 border space-y-3 backdrop-blur-2xl shadow-lg ${
                   isDark
-                    ? 'bg-slate-900/90 border-emerald-500/30 text-emerald-300'
-                    : 'bg-white border-emerald-200 text-emerald-700 shadow-xs'
+                    ? 'bg-slate-900/90 border-emerald-500/30 text-slate-100'
+                    : 'bg-white border-emerald-200 text-slate-800'
                 }`}
               >
-                <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
-                <span>Max10 đang phác thảo và vẽ ảnh theo yêu cầu của bạn...</span>
+                <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>Max10 đang nâng cấp Prompt &amp; vẽ ảnh...</span>
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/15">
+                    VIP 4K
+                  </span>
+                </div>
+                <div
+                  className={`relative aspect-square max-h-64 w-full rounded-xl overflow-hidden border ${
+                    isDark ? 'bg-slate-950 border-white/10' : 'bg-slate-100 border-slate-200'
+                  }`}
+                >
+                  <div
+                    aria-hidden="true"
+                    className="absolute -top-6 -left-6 w-36 h-36 rounded-full bg-emerald-400/35 blur-2xl animate-pulse"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute -bottom-6 -right-6 w-40 h-40 rounded-full bg-sky-400/30 blur-2xl animate-pulse"
+                    style={{ animationDelay: '0.6s' }}
+                  />
+                  <div className="absolute inset-0 backdrop-blur-2xl bg-white/5 dark:bg-slate-950/20" />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-y-0 w-3/4 bg-gradient-to-r from-transparent via-white/35 dark:via-emerald-200/20 to-transparent animate-image-frosted-shimmer"
+                  />
+                  <div className="relative z-10 h-full flex flex-col items-center justify-center gap-2 px-5 text-center">
+                    <Sparkles className="w-7 h-7 text-emerald-400 animate-pulse" />
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Đang kết xuất hình ảnh từ Google AI...
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -533,13 +597,40 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
 
       {/* Bottom Chat Bar for Max10 Image Creation */}
       <div
-        className={`shrink-0 px-4 sm:px-6 py-3.5 border-t ${
+        className={`shrink-0 px-4 sm:px-6 py-3 border-t ${
           isDark
             ? 'bg-slate-950/90 border-white/[0.08]'
             : 'bg-white/95 border-slate-200/80'
         }`}
       >
-        <div className="max-w-3xl mx-auto space-y-2">
+        <div className="max-w-3xl mx-auto space-y-2.5">
+          {/* 4 Quick Poster Suggestions — auto-fills standard Vietnamese prompt into chat bar */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mr-1">
+              <Sparkles className="w-3 h-3" />
+              <span>Gợi ý tạo Poster nhanh:</span>
+            </span>
+            {QUICK_POSTER_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  handleTextareaChange(preset.prompt);
+                  setRatioHint(preset.ratio);
+                  textareaRef.current?.focus();
+                }}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
+                  isDark
+                    ? 'bg-slate-900 border-white/10 hover:border-emerald-500/50 hover:bg-emerald-950/40 text-slate-200'
+                    : 'bg-slate-50 border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 text-slate-700'
+                }`}
+                title="Bấm để điền mô tả chuẩn vào thanh chat"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
           <div
             className={`flex items-end gap-2 p-2 pl-3 rounded-2xl border transition-all ${
               isDark

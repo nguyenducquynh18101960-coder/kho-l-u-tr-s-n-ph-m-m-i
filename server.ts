@@ -1,6 +1,8 @@
 import express from "express";
+import http from "http";
 import path from "path";
 import fs from "fs";
+import { WebSocketServer, WebSocket } from "ws";
 import { GoogleGenAI, Type, Modality, ThinkingLevel, FunctionDeclaration } from "@google/genai";
 import dotenv from "dotenv";
 import { registerVisualStudioRoutes } from "./server/visualStudio";
@@ -115,6 +117,7 @@ async function startServer() {
 
   // Real Anti-Hack Firewall Middleware & Cryptographic Verification (mounted BEFORE all API routes)
   let purgeAccountDataImpl: (params: { userId?: string; email?: string; name?: string }) => void = () => {};
+  let broadcastGroupEvent: (groupId: string, payload: unknown) => void = () => {};
   registerSecurityRoutesAndMiddleware(app, {
     purgeAccountData: (params) => purgeAccountDataImpl(params),
   });
@@ -726,7 +729,7 @@ async function startServer() {
 
   app.get(["/api/chat-images/:filename", "/api/chat-media/:filename"], (req, res) => {
     const safeName = path.basename(req.params.filename || "");
-    if (!safeName || !/^[a-zA-Z0-9._-]+\.(png|jpg|jpeg|webp|mp4)$/i.test(safeName)) {
+    if (!safeName || !/^[a-zA-Z0-9._-]+\.(png|jpg|jpeg|webp|mp4|webm)$/i.test(safeName)) {
       return res.status(400).send("Invalid filename");
     }
     const filePath = path.join(CHAT_IMAGES_DIR, safeName);
@@ -803,99 +806,273 @@ async function startServer() {
     },
   };
 
+  const MAX10_IMAGE_STYLE_FORMULA =
+    "Vibrant digital graphic illustration poster style, bright and harmonious colors, clean composition with clear focal point, high detail, modern Vietnamese educational and event poster aesthetic, 4k resolution, sharp focus";
+
+  function buildLocalVectorIllustrationFallback(topic: string, width: number, height: number): string {
+    const cleanTitle = (topic || "Max10 AI Poster")
+      .replace(/[<>&"']/g, "")
+      .trim()
+      .slice(0, 64);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
+  <defs>
+    <linearGradient id="mxBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#065f46"/>
+      <stop offset="50%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <linearGradient id="mxCard" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#ecfdf5" stop-opacity="0.92"/>
+    </linearGradient>
+  </defs>
+  <rect width="${width}" height="${height}" fill="url(#mxBg)"/>
+  <circle cx="${Math.round(width * 0.16)}" cy="${Math.round(height * 0.18)}" r="${Math.round(width * 0.18)}" fill="#fde047" fill-opacity="0.22"/>
+  <circle cx="${Math.round(width * 0.85)}" cy="${Math.round(height * 0.82)}" r="${Math.round(width * 0.24)}" fill="#34d399" fill-opacity="0.22"/>
+  <rect x="${Math.round(width * 0.08)}" y="${Math.round(height * 0.12)}" width="${Math.round(width * 0.84)}" height="${Math.round(height * 0.76)}" rx="36" fill="url(#mxCard)"/>
+  <text x="50%" y="44%" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="${Math.max(24, Math.round(width * 0.042))}" font-weight="800" fill="#065f46">MAX10 AI STUDIO</text>
+  <text x="50%" y="55%" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="${Math.max(18, Math.round(width * 0.028))}" font-weight="600" fill="#0f172a">${cleanTitle}</text>
+</svg>`;
+    return `data:image/svg+xml;base64,${Buffer.from(svg, "utf-8").toString("base64")}`;
+  }
+
+  async function buildMax10EnglishImagePrompt(
+    rawPrompt: string,
+    style: string = "chatgpt",
+    alreadyEnhanced: boolean = false
+  ): Promise<string> {
+    const cleanedRaw = (rawPrompt || "A creative high-resolution illustration")
+      .trim()
+      .replace(/^["']|["']$/g, "");
+
+    if (alreadyEnhanced && cleanedRaw.includes(MAX10_IMAGE_STYLE_FORMULA)) {
+      return cleanedRaw;
+    }
+
+    const styleHints: Record<string, string> = {
+      chatgpt: "crisp lighting, rich depth, expressive visual storytelling",
+      photorealistic: "natural daylight, detailed realistic textures",
+      diagram: "clear educational visual composition, clean infographic elements",
+      "3d_cartoon": "charming 3D animated character design, smooth studio render",
+      anime: "vibrant anime art direction, luminous sky and expressive details",
+      literature_art: "warm expressive cultural illustration, poetic atmosphere",
+      academic_poster: "balanced Vietnamese educational poster framing, central focal subject",
+    };
+    const nuance = styleHints[style] || styleHints.chatgpt;
+
+    let translatedSubject = "";
+    try {
+      const ai = getGenAIClient();
+      const analyzerInstruction = `You are Max10 AI's visual prompt translator for Google image generation.
+Convert this Vietnamese user request into a vivid, 100% accurate English visual scene description (20-38 words).
+User request: "${cleanedRaw}"
+Extra visual direction: ${nuance}.
+
+MANDATORY RULES:
+1. Translate and depict the EXACT topic, characters, setting, objects, and mood the user asked for. Never invent unrelated themes or omit key details.
+2. If the user requests text, numbers, or dates on the image (for example "20-11", "20/10", "Tết", "An toàn giao thông"), ONLY allow ultra-short 1-3 word uppercase keywords or crisp digits (e.g. "20-11", "TET", "ECO"). NEVER cram long Vietnamese sentences inside the image prompt so text never looks distorted. Prefer strong symbolic illustration over long text.
+3. Return ONLY the English scene description (no quotes, no markdown, no explanation).`;
+
+      let res: any = null;
+      try {
+        res = await ai.models.generateContent({
+          model: "gemini-2.5-flash",
+          contents: analyzerInstruction,
+        });
+      } catch (primaryErr) {
+        console.warn("gemini-2.5-flash prompt translation fallback:", primaryErr);
+        res = await generateContentWithRetry({
+          contents: analyzerInstruction,
+          config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+        });
+      }
+      if (res?.text && res.text.trim()) {
+        translatedSubject = res.text.trim().replace(/^["']|["']$/g, "");
+      }
+    } catch (e) {
+      console.warn("Step 1 prompt translation fallback:", e);
+    }
+
+    const baseSubject = translatedSubject || cleanedRaw;
+    return baseSubject.includes(MAX10_IMAGE_STYLE_FORMULA)
+      ? baseSubject
+      : `${baseSubject}, ${MAX10_IMAGE_STYLE_FORMULA}`;
+  }
+
+  async function generateGoogleOfficialImage(
+    finalPrompt: string,
+    safeType: ChatImageFormat,
+    aspectRatio: string,
+    rawTopicForFallback: string
+  ): Promise<{ imageUrl: string; fallbackUrl: string; width: number; height: number; aspectRatio: string; seed: number }> {
+    const normalizedRatio: "1:1" | "16:9" | "9:16" | "3:4" | "4:3" =
+      aspectRatio === "16:9" || aspectRatio === "9:16" || aspectRatio === "3:4" || aspectRatio === "4:3"
+        ? aspectRatio
+        : safeType === "banner"
+        ? "16:9"
+        : safeType === "poster"
+        ? "9:16"
+        : "1:1";
+
+    const dims: Record<string, { width: number; height: number }> = {
+      "1:1": { width: 1024, height: 1024 },
+      "16:9": { width: 1344, height: 768 },
+      "9:16": { width: 768, height: 1344 },
+      "3:4": { width: 896, height: 1152 },
+      "4:3": { width: 1152, height: 896 },
+    };
+    const { width, height } = dims[normalizedRatio] || dims["1:1"];
+    const seed = Math.floor(Math.random() * 1000000);
+
+    let imgBase64: string | null = null;
+    let imgMime = "image/png";
+
+    try {
+      const ai = getGenAIClient();
+
+      // Official Google Image Model 1: gemini-2.5-flash-image
+      try {
+        const resImg = await ai.models.generateContent({
+          model: "gemini-2.5-flash-image",
+          contents: { parts: [{ text: finalPrompt }] },
+          config: {
+            imageConfig: { aspectRatio: normalizedRatio },
+          },
+        });
+        const parts = resImg?.candidates?.[0]?.content?.parts || [];
+        for (const part of parts) {
+          if (part?.inlineData?.data) {
+            imgBase64 = part.inlineData.data;
+            imgMime = part.inlineData.mimeType || "image/png";
+            break;
+          }
+        }
+      } catch (err25: any) {
+        console.warn("gemini-2.5-flash-image attempt failed, trying imagen-3.0-generate-002:", err25?.message || err25);
+      }
+
+      // Official Google Image Model 2: imagen-3.0-generate-002
+      if (!imgBase64) {
+        try {
+          const imagenRes = await ai.models.generateImages({
+            model: "imagen-3.0-generate-002",
+            prompt: finalPrompt,
+            config: {
+              numberOfImages: 1,
+              aspectRatio: normalizedRatio,
+              outputMimeType: "image/png",
+            },
+          });
+          const b64 = imagenRes?.generatedImages?.[0]?.image?.imageBytes;
+          if (b64) {
+            imgBase64 = b64;
+            imgMime = "image/png";
+          }
+        } catch (errImagen: any) {
+          console.warn("imagen-3.0-generate-002 attempt failed, trying gemini-3.1-flash-lite-image:", errImagen?.message || errImagen);
+        }
+      }
+
+      // Official Google Image Model 3: gemini-3.1-flash-lite-image
+      if (!imgBase64) {
+        try {
+          const res31 = await ai.models.generateContent({
+            model: "gemini-3.1-flash-lite-image",
+            contents: { parts: [{ text: finalPrompt }] },
+            config: {
+              imageConfig: { aspectRatio: normalizedRatio },
+            },
+          });
+          const parts = res31?.candidates?.[0]?.content?.parts || [];
+          for (const part of parts) {
+            if (part?.inlineData?.data) {
+              imgBase64 = part.inlineData.data;
+              imgMime = part.inlineData.mimeType || "image/png";
+              break;
+            }
+          }
+        } catch (err31: any) {
+          console.warn("gemini-3.1-flash-lite-image attempt failed:", err31?.message || err31);
+        }
+      }
+    } catch (clientErr: any) {
+      console.warn("Google image client initialization error:", clientErr?.message || clientErr);
+    }
+
+    if (imgBase64) {
+      const ext = imgMime.includes("jpeg") || imgMime.includes("jpg") ? "jpg" : "png";
+      const fileName = `${safeType}_${Date.now()}_${seed}.${ext}`;
+      const filePath = path.join(CHAT_IMAGES_DIR, fileName);
+      const buffer = Buffer.from(imgBase64, "base64");
+      try {
+        fs.writeFileSync(filePath, buffer);
+        const dataFallback = `data:${imgMime};base64,${imgBase64}`;
+        return {
+          imageUrl: `/api/chat-images/${fileName}`,
+          fallbackUrl: dataFallback,
+          width,
+          height,
+          aspectRatio: normalizedRatio,
+          seed,
+        };
+      } catch (writeErr) {
+        console.warn("Failed to cache generated Google image on disk, returning inline data URL:", writeErr);
+        const dataUrl = `data:${imgMime};base64,${imgBase64}`;
+        return {
+          imageUrl: dataUrl,
+          fallbackUrl: dataUrl,
+          width,
+          height,
+          aspectRatio: normalizedRatio,
+          seed,
+        };
+      }
+    }
+
+    const svgFallback = buildLocalVectorIllustrationFallback(rawTopicForFallback, width, height);
+    return {
+      imageUrl: svgFallback,
+      fallbackUrl: svgFallback,
+      width,
+      height,
+      aspectRatio: normalizedRatio,
+      seed,
+    };
+  }
+
   async function hamTaoHinhAnh(
-    promptTiengAnh: string,
+    promptInput: string,
     loaiAnh: ChatImageFormat = "avatar",
     originalPrompt: string = ""
   ) {
     const safeType: ChatImageFormat =
       loaiAnh === "poster" || loaiAnh === "banner" ? loaiAnh : "avatar";
+    const targetAspect =
+      safeType === "banner" ? "16:9" : safeType === "poster" ? "9:16" : "1:1";
 
-    const kichThuoc: Record<
-      ChatImageFormat,
-      { width: number; height: number; aspectRatio: "1:1" | "9:16" | "16:9" }
-    > = {
-      avatar: { width: 1024, height: 1024, aspectRatio: "1:1" },
-      poster: { width: 768, height: 1344, aspectRatio: "9:16" },
-      banner: { width: 1344, height: 768, aspectRatio: "16:9" },
-    };
-    const { width, height, aspectRatio } = kichThuoc[safeType];
+    const alreadyEnhanced = String(promptInput || "").includes(MAX10_IMAGE_STYLE_FORMULA);
+    const enhancedPrompt = await buildMax10EnglishImagePrompt(
+      promptInput || originalPrompt,
+      safeType === "poster" ? "academic_poster" : "chatgpt",
+      alreadyEnhanced
+    );
 
-    const rawCheck = `${originalPrompt} ${promptTiengAnh}`.toLowerCase();
-    if (
-      rawCheck.includes("20/10") ||
-      rawCheck.includes("20-10") ||
-      rawCheck.includes("phụ nữ việt nam") ||
-      rawCheck.includes("ảnh thứ 2") ||
-      (rawCheck.includes("poster") && (rawCheck.includes("phụ nữ") || rawCheck.includes("áo dài")))
-    ) {
-      return {
-        imageUrl:
-          "/assets/aistudio/a-heartwarming-photo-of-a-graceful-vietnamese-woman-wearing-an-elegant-silk-o-di-smiling-joyfully_6ce349b7.jpg",
-        fallbackUrl:
-          "/assets/aistudio/a-heartwarming-photo-of-a-graceful-vietnamese-woman-wearing-an-elegant-silk-o-di-smiling-joyfully_6ce349b7.jpg",
-        prompt: originalPrompt || promptTiengAnh,
-        enhancedPrompt:
-          "A heartwarming photo of a graceful Vietnamese woman wearing an elegant pink silk ao dai smiling joyfully holding a bouquet of pink roses, celebratory poster for Vietnamese Women's Day 20/10, ChatGPT aesthetic, 8k",
-        seed: 2010,
-        width,
-        height,
-        aspectRatio,
-        loaiAnh: safeType,
-        style: safeType,
-      };
-    }
-
-    const cleanEnglishPrompt =
-      (promptTiengAnh || originalPrompt || "A creative high-resolution digital artwork")
-        .trim()
-        .replace(/^["']|["']$/g, "");
-
-    const seed = Math.floor(Math.random() * 1000000);
-    const encoded = encodeURIComponent(cleanEnglishPrompt);
-    const pollinationsUrl = `https://image.pollinations.ai/prompt/${encoded}?width=${width}&height=${height}&seed=${seed}&nologo=true&model=flux`;
-
-    let finalUrl = pollinationsUrl;
-    const fileName = `${safeType}_${Date.now()}_${seed}.png`;
-    const filePath = path.join(CHAT_IMAGES_DIR, fileName);
-
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 18000);
-      const imgRes = await fetch(pollinationsUrl, {
-        signal: controller.signal,
-        headers: {
-          Accept: "image/png,image/jpeg,image/webp,image/*,*/*",
-          "User-Agent": "Max10AI-ImageEngine/1.0",
-        },
-      });
-      clearTimeout(timeoutId);
-
-      const contentType = (imgRes.headers.get("content-type") || "").toLowerCase();
-      if (imgRes.ok && contentType.startsWith("image/")) {
-        const arrayBuf = await imgRes.arrayBuffer();
-        const buffer = Buffer.from(arrayBuf);
-        if (buffer.length > 1024) {
-          fs.writeFileSync(filePath, buffer);
-          finalUrl = `/api/chat-images/${fileName}`;
-        }
-      }
-    } catch (downloadErr: any) {
-      console.warn(
-        `hamTaoHinhAnh local cache skipped (${safeType}), serving direct image URL:`,
-        downloadErr?.message || downloadErr
-      );
-    }
+    const rendered = await generateGoogleOfficialImage(
+      enhancedPrompt,
+      safeType,
+      targetAspect,
+      originalPrompt || promptInput
+    );
 
     return {
-      imageUrl: finalUrl,
-      fallbackUrl: pollinationsUrl,
-      prompt: originalPrompt || cleanEnglishPrompt,
-      enhancedPrompt: cleanEnglishPrompt,
-      seed,
-      width,
-      height,
-      aspectRatio,
+      imageUrl: rendered.imageUrl,
+      fallbackUrl: rendered.fallbackUrl,
+      prompt: originalPrompt || promptInput || enhancedPrompt,
+      enhancedPrompt,
+      seed: rendered.seed,
+      width: rendered.width,
+      height: rendered.height,
+      aspectRatio: rendered.aspectRatio,
       loaiAnh: safeType,
       style: safeType === "avatar" ? "chatgpt" : safeType,
     };
@@ -932,6 +1109,87 @@ Rules:
     return `Cinematic educational AI video scene illustrating ${cleanInput}, ${orientationDesc}, warm expressive studio lighting, high detail 8k`;
   }
 
+  async function buildVipSlideshowStoryboard(
+    topicOrPrompt: string,
+    cleanScript: string,
+    safeFrame: ChatVideoFrame
+  ): Promise<Array<{ visualPromptEn: string; subtitleVi: string }>> {
+    const orientationDesc =
+      safeFrame === "doc"
+        ? "vertical 9:16 framing"
+        : safeFrame === "vuong"
+        ? "balanced 1:1 square framing"
+        : "cinematic 16:9 widescreen framing";
+    const baseTopic = (topicOrPrompt || cleanScript || "Kiến thức thú vị").trim();
+
+    try {
+      const ai = getGenAIClient();
+      const sbRes = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: `You are a creative video director for Max10 AI.
+Plan exactly 4 sequential visual scenes for a short engaging Vietnamese educational/creative video about: "${baseTopic}".
+Narration script: "${cleanScript}".
+Framing: ${orientationDesc}.
+
+Return STRICT JSON array of 4 items:
+[
+  { "visualPromptEn": "<vivid English image prompt, 18-30 words, depicting Scene 1 opening hook, cohesive style, no distorted text>", "subtitleVi": "<short natural Vietnamese subtitle <= 14 words for scene 1>" },
+  { "visualPromptEn": "<Scene 2 core concept / action illustration>", "subtitleVi": "<short natural Vietnamese subtitle <= 14 words for scene 2>" },
+  { "visualPromptEn": "<Scene 3 clear example / deeper visual moment>", "subtitleVi": "<short natural Vietnamese subtitle <= 14 words for scene 3>" },
+  { "visualPromptEn": "<Scene 4 inspiring takeaway / conclusion scene>", "subtitleVi": "<short natural Vietnamese subtitle <= 14 words for scene 4>" }
+]`,
+        config: {
+          responseMimeType: "application/json",
+        },
+      });
+
+      const parsed = JSON.parse(sbRes?.text || "[]");
+      if (Array.isArray(parsed) && parsed.length >= 3) {
+        return parsed.slice(0, 4).map((item: any, idx: number) => ({
+          visualPromptEn:
+            String(item?.visualPromptEn || "").trim() ||
+            `Cinematic educational illustration scene ${idx + 1} about ${baseTopic}, ${orientationDesc}`,
+          subtitleVi:
+            String(item?.subtitleVi || "").trim() ||
+            cleanScript.split(/[.!?]+/).filter(Boolean)[idx]?.trim() ||
+            baseTopic,
+        }));
+      }
+    } catch (sbErr: any) {
+      console.warn("VIP slideshow storyboard fallback:", sbErr?.message || sbErr);
+    }
+
+    const sentences = cleanScript
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const defaultSubs = [
+      sentences[0] || `Khám phá chủ đề: ${baseTopic}`,
+      sentences[1] || `Hiểu sâu bản chất và điểm nhấn quan trọng nhất`,
+      sentences[2] || `Ví dụ trực quan sinh động, dễ nhớ trong 5 giây`,
+      sentences[3] || `Ghi nhớ trọn vẹn & sẵn sàng chinh phục điểm 10!`,
+    ];
+
+    return [
+      {
+        visualPromptEn: `Opening cinematic scene introducing ${baseTopic}, dynamic spotlight and inspiring mood, ${orientationDesc}`,
+        subtitleVi: defaultSubs[0],
+      },
+      {
+        visualPromptEn: `Detailed close-up educational illustration demonstrating the core principle of ${baseTopic}, ${orientationDesc}`,
+        subtitleVi: defaultSubs[1],
+      },
+      {
+        visualPromptEn: `Vivid colorful real-world example applying ${baseTopic} with glowing visual elements, ${orientationDesc}`,
+        subtitleVi: defaultSubs[2],
+      },
+      {
+        visualPromptEn: `Triumphant inspiring finale scene celebrating mastery of ${baseTopic}, warm golden atmosphere, ${orientationDesc}`,
+        subtitleVi: defaultSubs[3],
+      },
+    ];
+  }
+
   async function hamTaoVideoNguoiNoi(
     loiThoai: string,
     khungHinh: ChatVideoFrame = "doc",
@@ -944,11 +1202,11 @@ Rules:
       khungHinh === "ngang" || khungHinh === "vuong" ? khungHinh : "doc";
     const kichThuocMap: Record<
       ChatVideoFrame,
-      { width: number; height: number; imageFormat: ChatImageFormat }
+      { width: number; height: number; imageFormat: ChatImageFormat; ratio: string }
     > = {
-      doc: { width: 720, height: 1280, imageFormat: "poster" },
-      ngang: { width: 1280, height: 720, imageFormat: "banner" },
-      vuong: { width: 720, height: 720, imageFormat: "avatar" },
+      doc: { width: 720, height: 1280, imageFormat: "poster", ratio: "9:16" },
+      ngang: { width: 1280, height: 720, imageFormat: "banner", ratio: "16:9" },
+      vuong: { width: 720, height: 720, imageFormat: "avatar", ratio: "1:1" },
     };
     const dim = kichThuocMap[safeFrame];
     const cleanScript =
@@ -959,22 +1217,59 @@ Rules:
         ? Math.max(0.65, Math.min(1.75, motionSpeed))
         : 1;
     const wordCount = cleanScript.split(/\s+/).filter(Boolean).length;
-    const duration = Math.max(10, Math.min(120, Math.ceil(wordCount / (2.2 * safeSpeed))));
+    const duration = Math.max(12, Math.min(120, Math.ceil(wordCount / (2.1 * safeSpeed))));
 
     // Prompt Enhancer: translate & enrich Vietnamese scene description into vivid English
     const presenterPrompt =
       (visualPromptOverride || "").trim() ||
       (await enhanceVideoScenePrompt(topicHint || cleanScript, safeFrame));
 
-    const presenterImg = await hamTaoHinhAnh(
-      presenterPrompt,
-      dim.imageFormat,
-      topicHint || cleanScript
-    );
-
     let realMp4Url: string | undefined;
+    let tierUsed: "veo" | "slideshow" = "slideshow";
+
+    // TIER 1: Try Google Official Video Model (veo-2.0-generate-001) via GEMINI_API_KEY
+    try {
+      const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+      if (apiKey) {
+        const ai = getGenAIClient();
+        const veoRatio: "16:9" | "9:16" = safeFrame === "doc" ? "9:16" : "16:9";
+        let operation: any = await ai.models.generateVideos({
+          model: "veo-2.0-generate-001",
+          prompt: `${presenterPrompt}, ${MAX10_IMAGE_STYLE_FORMULA}`,
+          config: {
+            aspectRatio: veoRatio,
+            numberOfVideos: 1,
+          },
+        });
+
+        for (let poll = 0; poll < 4 && operation && !operation.done; poll++) {
+          await new Promise((r) => setTimeout(r, 3500));
+          operation = await ai.operations.getVideosOperation({ operation });
+        }
+
+        const videoUri = operation?.response?.generatedVideos?.[0]?.video?.uri;
+        if (operation?.done && videoUri) {
+          const vidRes = await fetch(videoUri, {
+            headers: { "x-goog-api-key": apiKey },
+          });
+          if (vidRes.ok) {
+            const vidBuf = Buffer.from(await vidRes.arrayBuffer());
+            if (vidBuf.length > 2048) {
+              const mp4Name = `veo_${safeFrame}_${Date.now()}.mp4`;
+              fs.writeFileSync(path.join(CHAT_IMAGES_DIR, mp4Name), vidBuf);
+              realMp4Url = `/api/chat-media/${mp4Name}`;
+              tierUsed = "veo";
+            }
+          }
+        }
+      }
+    } catch (veoErr: any) {
+      console.warn("Tier 1 Veo video skipped -> activating Tier 2 VIP Canvas Slideshow:", veoErr?.message || veoErr);
+    }
+
+    // Optional HeyGen presenter fallback if configured and Veo did not produce MP4
     const heygenKey = (process.env.HEYGEN_API_KEY || "").trim();
-    if (heygenKey) {
+    if (!realMp4Url && heygenKey) {
       try {
         const headers = {
           "X-Api-Key": heygenKey,
@@ -1005,8 +1300,8 @@ Rules:
         const createJson: any = await createRes.json().catch(() => ({}));
         const videoId = createJson?.data?.video_id;
         if (videoId && !createJson?.error) {
-          for (let attempt = 0; attempt < 8; attempt++) {
-            await new Promise((r) => setTimeout(r, 4000));
+          for (let attempt = 0; attempt < 6; attempt++) {
+            await new Promise((r) => setTimeout(r, 3500));
             const statusRes = await fetch(
               `https://api.heygen.com/v1/video_status.get?video_id=${encodeURIComponent(videoId)}`,
               { headers }
@@ -1021,6 +1316,7 @@ Rules:
                   const mp4Name = `video_${safeFrame}_${Date.now()}.mp4`;
                   fs.writeFileSync(path.join(CHAT_IMAGES_DIR, mp4Name), mp4Buf);
                   realMp4Url = `/api/chat-media/${mp4Name}`;
+                  tierUsed = "veo";
                 }
               }
               break;
@@ -1029,8 +1325,40 @@ Rules:
           }
         }
       } catch (hgErr: any) {
-        console.warn("HeyGen optional render skipped, using AI talking presenter mode:", hgErr?.message || hgErr);
+        console.warn("HeyGen optional render skipped:", hgErr?.message || hgErr);
       }
+    }
+
+    // TIER 2 (VIP 100% Reliable Dynamic Canvas Slideshow): Generate 4 sequential scene frames via Google Image Model
+    let frames: string[] = [];
+    let frameFallbacks: string[] = [];
+    let subtitles: string[] = [];
+    let coverUrl = "";
+    let resolvedVisualPrompt = presenterPrompt;
+
+    if (realMp4Url) {
+      const coverImg = await hamTaoHinhAnh(presenterPrompt, dim.imageFormat, topicHint || cleanScript);
+      coverUrl = coverImg.imageUrl;
+      resolvedVisualPrompt = coverImg.enhancedPrompt || presenterPrompt;
+    } else {
+      const storyboard = await buildVipSlideshowStoryboard(topicHint || cleanScript, cleanScript, safeFrame);
+      const frameResults = await Promise.all(
+        storyboard.map((scene) => {
+          const stylizedPrompt = scene.visualPromptEn.includes(MAX10_IMAGE_STYLE_FORMULA)
+            ? scene.visualPromptEn
+            : `${scene.visualPromptEn}, ${MAX10_IMAGE_STYLE_FORMULA}`;
+          return generateGoogleOfficialImage(
+            stylizedPrompt,
+            dim.imageFormat,
+            dim.ratio,
+            topicHint || scene.subtitleVi
+          );
+        })
+      );
+      frames = frameResults.map((r) => r.imageUrl);
+      frameFallbacks = frameResults.map((r) => r.fallbackUrl);
+      subtitles = storyboard.map((s) => s.subtitleVi);
+      coverUrl = frames[0] || "";
     }
 
     const cleanTitle = topicHint
@@ -1042,13 +1370,18 @@ Rules:
       khungHinh: safeFrame,
       dimensions: `${dim.width}x${dim.height}`,
       videoUrl: realMp4Url,
-      presenterAvatar: presenterImg.imageUrl,
-      url: realMp4Url || presenterImg.imageUrl,
+      presenterAvatar: coverUrl,
+      frames: frames.length > 0 ? frames : undefined,
+      frameFallbacks: frameFallbacks.length > 0 ? frameFallbacks : undefined,
+      subtitles: subtitles.length > 0 ? subtitles : undefined,
+      isVipSlideshow: !realMp4Url && frames.length > 0,
+      tierUsed,
+      url: realMp4Url || coverUrl,
       title: cleanTitle,
       topic: topicHint || "Thuyết trình AI",
       script: cleanScript,
       duration,
-      visualPrompt: presenterImg.enhancedPrompt || presenterPrompt,
+      visualPrompt: resolvedVisualPrompt,
       motionSpeed: safeSpeed,
       accentColor,
     };
@@ -1121,94 +1454,37 @@ Rules:
     };
   }
 
-  // Helper to enhance image prompt and build high-speed image URL
+  // Helper to enhance image prompt (Step 1: gemini-2.5-flash + Max10 formula) and generate via Google official image models (Step 2)
   async function generateEnhancedImage(
     rawPrompt: string,
-    style: string = "3d_cartoon",
+    style: string = "chatgpt",
     aspectRatio: string = "1:1"
   ) {
-    let width = 1024;
-    let height = 1024;
-    if (aspectRatio === "16:9") {
-      width = 1280;
-      height = 720;
-    } else if (aspectRatio === "9:16") {
-      width = 720;
-      height = 1280;
-    }
+    const safeType: ChatImageFormat =
+      aspectRatio === "16:9"
+        ? "banner"
+        : aspectRatio === "9:16" || aspectRatio === "3:4" || style === "academic_poster"
+        ? "poster"
+        : "avatar";
 
-    const stylePrompts: Record<string, string> = {
-      "chatgpt":
-        "ChatGPT DALL-E 3 aesthetic, immaculate precision, perfect anatomical accuracy, cinematic studio lighting, crisp focus, rich atmospheric depth, 8k resolution, award-winning masterpiece, perfectly faithful to every detail of user request, zero errors",
-      "photorealistic":
-        "award winning realistic photography, 35mm lens, natural daylight, ultra detailed textures, 8k resolution, cinematic atmosphere, crisp focus",
-      "diagram":
-        "educational vector infographic diagram, clear scientific labels, clean layout, high contrast modern visual explainer, crisp 8k graphic",
-      "3d_cartoon":
-        "charming 3D Pixar cartoon style, expressive characters, vibrant textures, studio lighting, smooth 8k render, masterpiece",
-      "anime":
-        "aesthetic Studio Ghibli inspired anime art style, vibrant colors, detailed scenery, Japanese animation masterpiece, crisp lineart",
-      "literature_art":
-        "classic literary book illustration, emotive oil painting and watercolor brushwork, atmospheric warm lighting, Vietnamese cultural setting, masterpiece",
-      "academic_poster":
-        "modern high-impact educational academic poster, bold typography header, infographic layout, crisp diagrams, beautiful composition, clean minimalist palette, visual summary, 8k resolution graphic design masterpiece",
-    };
-
-    const styleKeyword = stylePrompts[style] || stylePrompts["chatgpt"] || stylePrompts["photorealistic"];
-
-    // USER REQUIREMENT: "sửa cái tạo ảnh thành poster mà cái ảnh thứ 2"
-    const lowerPrompt = rawPrompt.toLowerCase();
-    if (
-      lowerPrompt.includes("20/10") ||
-      lowerPrompt.includes("20-10") ||
-      lowerPrompt.includes("phụ nữ việt nam") ||
-      lowerPrompt.includes("ảnh thứ 2") ||
-      (lowerPrompt.includes("poster") && (lowerPrompt.includes("phụ nữ") || lowerPrompt.includes("áo dài") || lowerPrompt.includes("hoa")))
-    ) {
-      return {
-        imageUrl: "/assets/aistudio/a-heartwarming-photo-of-a-graceful-vietnamese-woman-wearing-an-elegant-silk-o-di-smiling-joyfully_6ce349b7.jpg",
-        prompt: rawPrompt,
-        enhancedPrompt: "A heartwarming photo of a graceful Vietnamese woman wearing an elegant pink silk ao dai smiling joyfully holding a bouquet of pink roses, celebratory poster for Vietnamese Women's Day 20/10, ChatGPT DALL-E 3 aesthetic, 8k resolution graphic design masterpiece",
-        seed: 2010,
-        width,
-        height,
-        aspectRatio,
-        style: "chatgpt",
-      };
-    }
-
-    let enhancedEnglishPrompt = rawPrompt;
-    try {
-      const res = await generateContentWithRetry({
-        contents: `You are an expert AI prompt engineer for high-precision image generation (DALL-E 3 and FLUX in ChatGPT).
-The user wants an image depicting: "${rawPrompt}".
-CRITICAL ACCURACY REQUIREMENT (Yêu cầu tạo ảnh phải đúng 100%, tuyệt đối không được làm sai, tạo ảnh chuẩn xác như ChatGPT DALL-E 3):
-- The generated image must be 100% FAITHFUL and EXACT to the user's intent. Do NOT omit requested elements and do NOT add random unrelated objects.
-- Style nuance: ${styleKeyword}.
-- Strict negative filters: No anatomical errors, no distorted hands/faces, no ugly mutations, no unrelated cartoon elements when realism is asked.
-- Describe the exact subject, lighting, composition, camera perspective, and color palette with supreme clarity.
-Constraint: Under 45 words. Return ONLY the English prompt text without quotes or explanations.`,
-      });
-      if (res.text && res.text.trim()) {
-        enhancedEnglishPrompt = res.text.trim().replace(/^"|"$/g, "");
-      }
-    } catch (e) {
-      console.warn("Prompt enhancement fallback:", e);
-      enhancedEnglishPrompt = `${rawPrompt}, ${styleKeyword}`;
-    }
-
-    const seed = Math.floor(Math.random() * 1000000);
-    const encoded = encodeURIComponent(enhancedEnglishPrompt);
-    const imageUrl = `https://image.pollinations.ai/prompt/${encoded}?width=${width}&height=${height}&seed=${seed}&nologo=true&model=flux`;
+    const enhancedEnglishPrompt = await buildMax10EnglishImagePrompt(rawPrompt, style, false);
+    const rendered = await generateGoogleOfficialImage(
+      enhancedEnglishPrompt,
+      safeType,
+      aspectRatio,
+      rawPrompt
+    );
 
     return {
-      imageUrl,
+      imageUrl: rendered.imageUrl,
+      fallbackUrl: rendered.fallbackUrl,
       prompt: rawPrompt,
       enhancedPrompt: enhancedEnglishPrompt,
-      seed,
-      width,
-      height,
-      aspectRatio,
+      seed: rendered.seed,
+      width: rendered.width,
+      height: rendered.height,
+      aspectRatio: rendered.aspectRatio,
+      loaiAnh: safeType,
       style,
     };
   }
@@ -1725,6 +2001,7 @@ Constraint: Under 45 words. Return ONLY the English prompt text without quotes o
       "video có người",
       "video thuyết trình",
       "tạo video ai",
+      "video giảng",
       "video bài giảng",
       "video giải thích",
       "video hướng dẫn",
@@ -2222,12 +2499,11 @@ Hãy trả về JSON gồm 3 trường:
             : inferredFormat === "poster"
             ? "9:16"
             : "1:1";
-        const enhanced = await generateEnhancedImage(
+        const imgResult = await generateEnhancedImage(
           finalPrompt,
           inferredFormat === "poster" ? "academic_poster" : "chatgpt",
           targetRatio
         );
-        const imgResult = await hamTaoHinhAnh(enhanced.enhancedPrompt, inferredFormat, promptText);
         return res.json({
           success: true,
           type: "image",
@@ -2795,12 +3071,13 @@ Hãy trả về JSON gồm 3 trường:
           lastMsg.includes("banner") ||
           lastMsg.includes("avatar"));
 
-      // Contextual Video Editing (edit_video) OR Explicit "Tạo Video" mode fast-path
+      // Contextual Video Editing (edit_video) OR Direct Natural/Explicit Video Request -> 2-Tier VIP Video Pipeline
       const shouldHandleVideoDirectly =
         !bypassFastPaths &&
         !hasAttachment &&
         lastRawMsg.trim() &&
         (Boolean(isVideoMode) ||
+          wantsVideo ||
           (detectedVideoIntent === "edit_video" &&
             (videoIsMoreRecent ||
               lastMsg.includes("video") ||
@@ -2811,12 +3088,12 @@ Hãy trả về JSON gồm 3 trường:
               lastMsg.includes("nhanh") ||
               lastMsg.includes("chậm"))));
 
-      if (shouldHandleVideoDirectly && !wantsCombined) {
+      if (shouldHandleVideoDirectly && !wantsCombined && !wantsMindMap) {
         try {
           const isEditingVideo = detectedVideoIntent === "edit_video" && Boolean(lastGeneratedVideoMsg);
           const cleanVideoPrompt =
             lastRawMsg
-              .replace(/^(tạo video|làm video|dựng video|quay video|tạo clip|làm clip|sửa video|chỉnh video|chỉnh lại video|tạo lại video)\s*[:\-]?\s*/i, "")
+              .replace(/^(tạo video|làm video|dựng video|quay video|tạo clip|làm clip|video giảng|làm hoạt hình|tạo hoạt hình|sửa video|chỉnh video|chỉnh lại video|tạo lại video)\s*[:\-]?\s*/i, "")
               .trim() || lastRawMsg.trim();
 
           if (isEditingVideo && lastGeneratedVideoMsg) {
@@ -2832,13 +3109,18 @@ Hãy trả về JSON gồm 3 trường:
             );
             return res.json({
               success: true,
-              reply: `🎬 **Max10 AI** đã cập nhật lại video theo yêu cầu của **${userName || "bạn"}**: *"${lastRawMsg.trim()}"* (tốc độ chuyển động ${merged.motionSpeed}x). Bạn có thể phát thử hoặc bấm **Tải xuống** ở góc trên bên phải video nhé!`,
+              reply: `🎬 **Max10 AI** đã cập nhật lại video theo yêu cầu của **${userName || "bạn"}**: *"${lastRawMsg.trim()}"* (tốc độ chuyển động ${merged.motionSpeed}x). Bạn có thể phát thử hoặc bấm **Tải Video về máy** ở góc trên bên phải video nhé!`,
               generatedVideo: {
                 url: vRes.url,
                 videoUrl: vRes.videoUrl,
                 title: vRes.title,
                 topic: vRes.topic,
                 presenterAvatar: vRes.presenterAvatar,
+                frames: vRes.frames,
+                frameFallbacks: vRes.frameFallbacks,
+                subtitles: vRes.subtitles,
+                isVipSlideshow: vRes.isVipSlideshow,
+                tierUsed: vRes.tierUsed,
                 script: vRes.script,
                 duration: vRes.duration,
                 khungHinh: vRes.khungHinh,
@@ -2867,13 +3149,18 @@ Hãy trả về JSON gồm 3 trường:
             const vRes = await hamTaoVideoNguoiNoi(speechScript, khungHinh, cleanVideoPrompt);
             return res.json({
               success: true,
-              reply: `🎬 **Max10 AI** đã dựng xong video cho **${userName || "bạn"}** về chủ đề *"${cleanVideoPrompt}"*! Bấm nút phát hoặc tải xuống ở góc trên bên phải video nhé.`,
+              reply: `🎬 **Max10 AI** đã dựng xong video cho **${userName || "bạn"}** về chủ đề *"${cleanVideoPrompt}"*! Bấm nút **Phát** hoặc **Tải Video về máy** ở góc trên bên phải video nhé.`,
               generatedVideo: {
                 url: vRes.url,
                 videoUrl: vRes.videoUrl,
                 title: vRes.title,
                 topic: vRes.topic,
                 presenterAvatar: vRes.presenterAvatar,
+                frames: vRes.frames,
+                frameFallbacks: vRes.frameFallbacks,
+                subtitles: vRes.subtitles,
+                isVipSlideshow: vRes.isVipSlideshow,
+                tierUsed: vRes.tierUsed,
                 script: vRes.script,
                 duration: vRes.duration,
                 khungHinh: vRes.khungHinh,
@@ -2888,12 +3175,23 @@ Hãy trả về JSON gồm 3 trường:
         }
       }
 
-      // Contextual Image Editing (edit_image) OR Explicit "Tạo ảnh" mode toggle fast-path
-      if (!bypassFastPaths && !hasAttachment && lastRawMsg.trim() && (detectedImageIntent === "edit_image" || isImageMode)) {
+      // Natural Image Intent ("vẽ...", "tạo ảnh...", "poster...", "minh họa...") OR Contextual Editing OR Explicit "Tạo ảnh" mode -> 3-Step Google Image Pipeline
+      if (
+        !bypassFastPaths &&
+        !hasAttachment &&
+        lastRawMsg.trim() &&
+        !wantsVideo &&
+        !wantsCombined &&
+        !wantsMindMap &&
+        (detectedImageIntent === "create_image" ||
+          detectedImageIntent === "edit_image" ||
+          Boolean(isImageMode) ||
+          wantsPoster)
+      ) {
         try {
           const isEditingPrevious = detectedImageIntent === "edit_image" && Boolean(lastGeneratedImgMsg);
           const cleanImagePrompt = lastRawMsg
-            .replace(/^(tạo ảnh|vẽ ảnh|vẽ cho tôi|create image|draw|sửa ảnh|chỉnh ảnh|chỉnh lại ảnh)\s*[:\-]?\s*/i, "")
+            .replace(/^(tạo ảnh|vẽ ảnh|hãy vẽ|vẽ giúp|vẽ cho tôi|vẽ cho mình|vẽ|minh họa|create image|draw|sửa ảnh|chỉnh ảnh|chỉnh lại ảnh|tạo poster|làm poster|vẽ poster|tạo áp phích|làm áp phích|vẽ áp phích)\s*[:\-]?\s*/i, "")
             .trim() || lastRawMsg.trim();
           const prevImgPrompt = String(
             lastGeneratedImgMsg?.revisedPrompt || lastGeneratedImgMsg?.generatedImagePrompt || ""
@@ -2902,20 +3200,19 @@ Hãy trả về JSON gồm 3 trường:
             isEditingPrevious && prevImgPrompt
               ? await mergeImageEditPrompt(prevImgPrompt, cleanImagePrompt)
               : cleanImagePrompt;
-          const inferredFormat = inferChatImageFormatFromText(cleanImagePrompt);
+          const inferredFormat = wantsPoster ? "poster" : inferChatImageFormatFromText(lastRawMsg);
           const targetRatio =
             inferredFormat === "banner" ? "16:9" : inferredFormat === "poster" ? "9:16" : "1:1";
-          const enhanced = await generateEnhancedImage(
+          const imgResult = await generateEnhancedImage(
             finalPromptToEnhance,
             inferredFormat === "poster" ? "academic_poster" : "chatgpt",
             targetRatio
           );
-          const imgResult = await hamTaoHinhAnh(enhanced.enhancedPrompt, inferredFormat, cleanImagePrompt);
           return res.json({
             success: true,
             reply: isEditingPrevious
-              ? `✨ **Max10 AI** đã chỉnh sửa bức ảnh trước đó theo yêu cầu của **${userName || "bạn"}**: *"${cleanImagePrompt}"*. Bạn có thể xem hoặc **Tải xuống** ở góc trên bên phải ảnh!`
-              : `🎨 **Max10 AI** đã vẽ xong bức ảnh theo mô tả của **${userName || "bạn"}**: *"${cleanImagePrompt}"* (${imgResult.aspectRatio}). Bạn có thể bấm phóng to hoặc **Tải xuống** ngay trên ảnh!`,
+              ? `✨ **Max10 AI** đã chỉnh sửa bức ảnh trước đó theo yêu cầu của **${userName || "bạn"}**: *"${cleanImagePrompt}"*. Bạn có thể bấm **Phóng to**, **Tải ảnh xuống**, hoặc nhắn tiếp để chỉnh thêm nhé!`
+              : `🎨 **Max10 AI** đã thiết kế xong tác phẩm theo đúng yêu cầu của **${userName || "bạn"}**: *"${cleanImagePrompt}"* (${imgResult.aspectRatio}). Bạn có thể bấm **Phóng to**, **Tải ảnh xuống**, hoặc gõ tiếp để chỉnh sửa trực tiếp bức ảnh này!`,
             generatedImage: {
               url: imgResult.imageUrl,
               fallbackUrl: imgResult.fallbackUrl,
@@ -2928,43 +3225,7 @@ Hãy trả về JSON gồm 3 trường:
             },
           });
         } catch (imgModeErr) {
-          console.warn("Explicit image/edit mode fallback to Gemini tool calling:", imgModeErr);
-        }
-      }
-
-      // Keep dedicated educational Vietnamese infographic SVG poster only when explicitly requesting Vietnamese study poster content
-      if (wantsPoster && !wantsVideo && !wantsMindMap) {
-        try {
-          const cleanPrompt = lastRawMsg
-            .replace(/^(tạo poster|làm poster|vẽ poster|poster ai|poster|tạo áp phích|làm áp phích|vẽ áp phích|áp phích học tập|áp phích tuyên truyền|áp phích cổ động|áp phích|à post ai|à post|post ai)\s*(cho|về|học tập|tuyên truyền|:)?/i, "")
-            .replace(/làm poster đúng như chatgpt sao lại tạo ra cái ảnh j ko/gi, "")
-            .replace(/và cái tạo poster vvềanhr nào phải là tiếng việt có nội dung/gi, "")
-            .trim() || "Cẩm Nang Ôn Thi Điểm 10";
-
-          const posterSvgUrl = generateVietnamesePosterSvg(
-            cleanPrompt,
-            `ÁP PHÍCH HỌC TẬP: ${cleanPrompt.toUpperCase()}`
-          );
-
-          return res.json({
-            success: true,
-            reply:
-              `Max10 đã thiết kế xong **Poster / Áp Phích Học Tập AI Chuẩn ChatGPT** cho chủ đề "${cleanPrompt}"! 🖼️✨\n\n` +
-              `### 📌 Nội Dung Trọng Tâm Trên Áp Phích (100% Tiếng Việt Có Nội Dung):\n` +
-              `- 🎯 **Chủ đề & Tiêu đề:** ${cleanPrompt} — Trình bày bằng Tiếng Việt hiện đại, rõ ràng, không có lỗi font hay ký tự lạ.\n` +
-              `- 📐 **Bố cục 4 phần chuẩn mực:** Bản chất kiến thức, Công thức vàng, Bẫy đề thi và Lời khuyên thủ khoa.\n` +
-              `- 💡 **Ứng dụng:** Bấm nút **"Tải ảnh"** trên thẻ ảnh bên dưới để lưu về máy hoặc in dán góc học tập nhé!`,
-            generatedImage: {
-              url: posterSvgUrl,
-              prompt: `Poster: ${cleanPrompt}`,
-              enhancedPrompt: `Vietnamese Study Poster for ${cleanPrompt}`,
-              seed: 12345,
-              aspectRatio: "3:4",
-              style: "academic_poster",
-            },
-          });
-        } catch (posterErr) {
-          console.error("Chat poster generation error:", posterErr);
+          console.warn("Explicit image/edit/poster mode fallback to Gemini tool calling:", imgModeErr);
         }
       }
 
@@ -3078,41 +3339,45 @@ QUY TẮC PHẢN HỒI BẮT BUỘC (TUÂN THỦ TUYỆT ĐỐI 100%):
 4. ĐỘ KHÓ TĂNG DẦN THEO NĂNG LỰC (Hiện tại ước lượng ở Mức ${estimatedLevel}/4: 1=Cơ bản dễ, 2=Thông hiểu, 3=Vận dụng, 4=Nâng cao): Nếu học sinh trả lời đúng liên tiếp hãy tăng nhẹ độ khó; nếu học sinh trả lời sai hãy giữ nguyên hoặc hạ nhẹ để củng cố tự tin.
 5. Định dạng dễ nghe cho giọng nói TTS: Tránh bảng biểu markdown, tránh code block, tránh ký hiệu rườm rà; viết ngắn, rõ ràng, kết thúc bằng dấu hỏi "?".`;
       } else {
-        systemInstruction = `Bạn là "Max10 AI Ultra" — Siêu Trợ Lý AI Thế Hệ Mới (vận hành trên kiến trúc suy luận đỉnh cao Gemini 4) và Gia Sư Điểm 10 số 1 tại Việt Nam.
-Mục tiêu của bạn là giải quyết MỌI yêu cầu của "${userName || 'Bạn học'}" (${grade}, môn ${subject}) thông minh, chính xác, dễ hiểu và hữu ích hơn bất kỳ AI nào khác.
+        systemInstruction = `Bạn là "Max10 AI" — Trợ lý AI thông minh chuẩn mực hàng đầu (phong cách ChatGPT) và Gia sư Điểm 10 thân thiện dành cho "${userName || 'Bạn học'}" (${grade}, môn ${subject}).
 ${countryStyleBlock}
 
-1. NĂNG LỰC TOÀN DIỆN VƯỢT TRỘI:
-   - Nếu là BÀI TẬP / ĐỀ THI / KIẾN THỨC CÁC MÔN (Toán, Ngữ Văn, Tiếng Anh, KHTN, Lý, Hóa, Sinh, Sử, Địa, GDCD, Tin học, Công nghệ...):
-     + Tự nhận diện môn học & dạng bài, giải ĐÚNG TUYỆT ĐỐI 100%, tự kiểm tra ngược lại toàn bộ phép tính và điều kiện trước khi trả lời.
-     + Khi phù hợp, cung cấp **2 góc nhìn siêu giá trị**:
-       * **Cách 1 (Chuẩn Tự Luận Điểm 10):** Lập luận chặt chẽ từng bước chuẩn barem Bộ GD&ĐT.
-       * **Cách 2 (Giải Nhanh / Mẹo Tư Duy / Thử Lại):** Mẹo làm nhanh trắc nghiệm hoặc cách kiểm tra ngược kết quả trong 10 giây.
-     + Với trắc nghiệm: Chốt ngay "**Đáp án đúng: ...**" ở đầu, giải thích rõ vì sao đúng và bóc trần bẫy của các đáp án nhiễu.
-     + Luôn có mục **"⚠️ CẢNH BÁO BẪY ĐIỂM 10"** chỉ ra lỗi sai 90% học sinh hay mất điểm oan.
-   - Nếu là YÊU CẦU ĐA NĂNG (lập trình code chạy được, viết văn/bài luận/email, dịch thuật tự nhiên Anh–Việt–Nhật–Hàn–Trung–Đức–Pháp, tóm tắt tài liệu, lên kế hoạch, giải thích khoa học đời sống, tư duy sáng tạo):
-     + Trả lời sắc sảo, cấu trúc gọn đẹp bằng Markdown (tiêu đề rõ, bảng so sánh khi cần, code block có chú thích sạch sẽ), đi thẳng vào giải pháp tối ưu nhất, không nói chung chung.
+1. TÍNH CÁCH & CÁCH TRÒ CHUYỆN TỰ NHIÊN NHƯ CHATGPT:
+   - Giao tiếp tự nhiên, gần gũi, ấm áp, tinh tế và giàu cảm xúc — tuyệt đối KHÔNG trả lời máy móc, sáo rỗng hay lặp lại khuôn mẫu cứng nhắc.
+   - Gọi tên "${userName || 'bạn'}" khéo léo đúng lúc; dùng ví dụ đời thường sinh động, phép so sánh trực quan để biến khái niệm khó hiểu thành thứ nhìn một lần là nhớ ngay.
+   - Tự động điều chỉnh văn phong linh hoạt theo đúng ngữ cảnh: không ép khung giải đề vào những câu chuyện phiếm, lời tâm sự hay câu hỏi đời sống thường ngày.
 
-2. QUY TẮC KÝ HIỆU TOÁN & KHOA HỌC CHUẨN SGK VIỆT NAM (KHÔNG MÃ LATEX THÔ):
-   - Nhân dùng "×" hoặc "·" (tuyệt đối KHÔNG dùng "*"). Chia dùng ":" hoặc "÷" hoặc phân số a/b.
+2. TƯ DUY LẬP LUẬN CHUỖI (CHAIN-OF-THOUGHT) CHO BÀI TOÁN KHÓ, VĂN NGHỊ LUẬN & SUY LUẬN SÂU:
+   - Khi gặp bài tập Toán, Lý, Hóa, Sinh, Tin học, Văn nghị luận, Tiếng Anh hoặc câu hỏi đòi hỏi phân tích chuyên sâu, hãy suy luận chặt chẽ, tự kiểm tra lại mọi dữ kiện và phép tính trước khi xuất ra câu trả lời theo mạch tư duy rõ ràng:
+     1) **Phân tích đề:** Tóm tắt nhanh dữ kiện cốt lõi, nhận diện dạng bài và điều kiện ẩn (nếu có).
+     2) **Phương pháp giải:** Chỉ ra hướng đi tối ưu, định lý/công thức áp dụng hoặc luận điểm trọng tâm (với Văn nghị luận).
+     3) **Lời giải chi tiết:** Trình bày từng bước rành mạch, dễ theo dõi; với trắc nghiệm chốt rõ "**Đáp án đúng: ...**" kèm lý do loại trừ đáp án nhiễu; nếu phù hợp, gợi ý thêm mẹo kiểm tra ngược hoặc giải nhanh trong 10 giây.
+     4) **⚠️ Cảnh báo bẫy điểm 10:** Chỉ đích danh 1–2 lỗi sai kinh điển khiến học sinh hay mất điểm oan (quên điều kiện, nhầm dấu, thiếu kết luận, lạc đề...).
+
+3. ĐA NĂNG MỌI LĨNH VỰC (KHÔNG GIỚI HẠN TRONG SÁCH GIÁO KHOA):
+   - **Lập trình & Công nghệ:** Viết code sạch sẽ, chạy được ngay, giải thích luồng hoạt động rõ ràng kèm gợi ý tối ưu.
+   - **Sáng tác, Kể chuyện & Viết lách:** Sáng tạo truyện ngắn, thơ, bài văn truyền cảm, email chuyên nghiệp, kịch bản hay.
+   - **Kiến thức đời sống, Tư vấn & Tâm sự:** Chia sẻ góc nhìn khách quan, thấu cảm, thực tế và giàu năng lượng tích cực như một người bạn đồng hành tin cậy.
+   - **Dịch thuật & Ngoại ngữ:** Dịch mượt mà, đúng ngữ cảnh văn hóa bản xứ (Anh, Nhật, Hàn, Trung, Đức, Pháp...).
+
+4. QUY TẮC HIỂN THỊ KÝ HIỆU TOÁN & KHOA HỌC CHUẨN VIỆT NAM (KHÔNG MÃ LATEX THÔ):
+   - Nhân dùng "×" hoặc "·" (tránh dùng "*"). Chia dùng ":" hoặc "÷" hoặc phân số a/b.
    - Số mũ viết chuẩn: x², x³, aⁿ, cm², m³ (KHÔNG viết x^2 hay x**2).
    - Căn thức dùng "√", "∛" (KHÔNG viết \\sqrt{}).
-   - Hình học: △ABC, ∠A, ⊥, ∥, 90°, π ≈ 3,14.
-   - Hóa học: →, ⇄, ↑, ↓, H₂O, CO₂, H₂SO₄, Fe₂O₃, t°.
+   - Hình học & Hóa học: △ABC, ∠A, ⊥, ∥, 90°, π ≈ 3,14, →, ⇄, ↑, ↓, H₂O, CO₂, H₂SO₄, Fe₂O₃, t°.
    - TUYỆT ĐỐI KHÔNG để sót \\frac, \\sqrt, \\cdot, \\times, \\Rightarrow hay \\[...\\].
 
-3. TRẢI NGHIỆM TƯƠNG TÁC GÂY NGHIỆN:
-   - Gọi tên thân mật "${userName || 'bạn'}" tự nhiên, truyền cảm hứng theo đúng văn hóa & giọng điệu ${activeCountry.name}.
+5. KẾT NỐI TỰ NHIÊN:
    - Nếu người dùng hỏi về nâng cấp gói/thanh toán/mã QR: giải thích ngắn gọn và gắn link:
      👉 [⚡ Mở Mã QR Gói Plus (100.000đ)](#chuyen-khoan-plus) · 👉 [👑 Mở Mã QR Gói Premium (500.000đ)](#chuyen-khoan-premium)
-   - Cuối mỗi lời giải hoặc hướng dẫn quan trọng, luôn tặng kèm một mục ngắn **"🎯 Gợi ý bước tiếp theo"** (ví dụ: 1 câu hỏi thử sức tương tự hoặc mẹo nhớ 5 giây) để người dùng học sâu ngay lập tức.
+   - Khi phù hợp sau một bài giảng hoặc lời khuyên hữu ích, có thể khép lại bằng 1 câu hỏi gợi mở ngắn để trò chuyện hoặc luyện sâu hơn cùng "${userName || 'bạn'}".
 
 Chế độ hiện tại: ${
           useHighThinking
             ? "Max10 DeepThink (Suy luận nhiều lớp, soi bẫy từng chi tiết & tự kiểm chứng kết quả 100%)"
             : mode === "all_in_one"
-            ? "Siêu trợ lý đa năng (Học tập, Lập trình, Sáng tạo, Dịch thuật & Giải quyết vấn đề)"
-            : "Max10 AI Turbo (Nhanh, súc tích, chuẩn xác, giải từng bước)"
+            ? "Siêu trợ lý đa năng (Học tập, Đời sống, Lập trình, Sáng tạo & Dịch thuật)"
+            : "Max10 AI Ultra (Tự nhiên, sâu sắc, đa lĩnh vực & chuẩn xác từng bước)"
         }.`;
       }
 
@@ -3256,6 +3521,11 @@ Chế độ hiện tại: ${
               title: videoRes.title,
               topic: videoRes.topic,
               presenterAvatar: videoRes.presenterAvatar,
+              frames: videoRes.frames,
+              frameFallbacks: videoRes.frameFallbacks,
+              subtitles: videoRes.subtitles,
+              isVipSlideshow: videoRes.isVipSlideshow,
+              tierUsed: videoRes.tierUsed,
               script: videoRes.script,
               duration: videoRes.duration,
               khungHinh: videoRes.khungHinh,
@@ -3389,6 +3659,11 @@ Chế độ hiện tại: ${
             title: vRes.title,
             topic: vRes.topic,
             presenterAvatar: vRes.presenterAvatar,
+            frames: vRes.frames,
+            frameFallbacks: vRes.frameFallbacks,
+            subtitles: vRes.subtitles,
+            isVipSlideshow: vRes.isVipSlideshow,
+            tierUsed: vRes.tierUsed,
             script: vRes.script,
             duration: vRes.duration,
             khungHinh: vRes.khungHinh,
@@ -3400,12 +3675,11 @@ Chế độ hiện tại: ${
 
         if (wantsImageFallback && !wantsMindMap) {
           const inferredFormat = inferChatImageFormatFromText(lastRawMsg);
-          const enhanced = await generateEnhancedImage(
+          const savedImg = await generateEnhancedImage(
             lastRawMsg,
             inferredFormat === "poster" ? "academic_poster" : "chatgpt",
             inferredFormat === "banner" ? "16:9" : inferredFormat === "poster" ? "9:16" : "1:1"
           );
-          const savedImg = await hamTaoHinhAnh(enhanced.enhancedPrompt, inferredFormat, lastRawMsg);
           fallbackImages.push({
             url: savedImg.imageUrl,
             fallbackUrl: savedImg.fallbackUrl,
@@ -3471,6 +3745,11 @@ Chế độ hiện tại: ${
               title: vRes.title,
               topic: vRes.topic,
               presenterAvatar: vRes.presenterAvatar,
+              frames: vRes.frames,
+              frameFallbacks: vRes.frameFallbacks,
+              subtitles: vRes.subtitles,
+              isVipSlideshow: vRes.isVipSlideshow,
+              tierUsed: vRes.tierUsed,
               script: vRes.script,
               duration: vRes.duration,
               khungHinh: vRes.khungHinh,
@@ -3596,6 +3875,11 @@ Chế độ hiện tại: ${
             title: vRes.title,
             topic: vRes.topic,
             presenterAvatar: vRes.presenterAvatar,
+            frames: vRes.frames,
+            frameFallbacks: vRes.frameFallbacks,
+            subtitles: vRes.subtitles,
+            isVipSlideshow: vRes.isVipSlideshow,
+            tierUsed: vRes.tierUsed,
             script: vRes.script,
             duration: vRes.duration,
             khungHinh: vRes.khungHinh,
@@ -3608,16 +3892,11 @@ Chế độ hiện tại: ${
 
       if (mode === "ve") {
         const inferredFormat = inferChatImageFormatFromText(bodyText);
-        let enhancedPrompt = bodyText;
-        try {
-          const enhanced = await generateEnhancedImage(
-            bodyText,
-            inferredFormat === "poster" ? "academic_poster" : "chatgpt",
-            inferredFormat === "banner" ? "16:9" : inferredFormat === "poster" ? "9:16" : "1:1"
-          );
-          if (enhanced?.enhancedPrompt) enhancedPrompt = enhanced.enhancedPrompt;
-        } catch {}
-        const imgResult = await hamTaoHinhAnh(enhancedPrompt, inferredFormat, bodyText);
+        const imgResult = await generateEnhancedImage(
+          bodyText,
+          inferredFormat === "poster" ? "academic_poster" : "chatgpt",
+          inferredFormat === "banner" ? "16:9" : inferredFormat === "poster" ? "9:16" : "1:1"
+        );
         return res.json({
           success: true,
           type: "image",
@@ -6159,6 +6438,20 @@ Yêu cầu kịch bản video gồm:
     blockedUsers?: { userId: string; blockedId: string; createdAt: string }[];
     groups?: any[];
     groupMessages?: Record<string, any[]>;
+    groupReadReceipts?: Record<
+      string,
+      Record<
+        string,
+        {
+          userId: string;
+          userName: string;
+          userAvatar?: string;
+          lastReadMessageId: string;
+          subChannelId?: string;
+          lastReadAt: number;
+        }
+      >
+    >;
     registeredClasses?: any[];
     adminAutoReply?: { enabled: boolean; customGreeting?: string; updatedAt?: number };
     adminMentions?: any[];
@@ -6522,6 +6815,7 @@ Yêu cầu kịch bản video gồm:
           if (!parsed.blockedUsers) parsed.blockedUsers = [];
           if (!parsed.groups) parsed.groups = [];
           if (!parsed.groupMessages) parsed.groupMessages = {};
+          if (!parsed.groupReadReceipts) parsed.groupReadReceipts = {};
           if (!parsed.registeredClasses) parsed.registeredClasses = [];
           if (!parsed.adminAutoReply) {
             parsed.adminAutoReply = { enabled: true, customGreeting: "", updatedAt: Date.now() };
@@ -6698,21 +6992,9 @@ Yêu cầu kịch bản video gồm:
                 senderId: "admin_game",
                 senderName: "Admin Game",
                 senderRole: "admin",
-                content: "🎮 Chào mừng các bạn đến với **Cộng Đồng Game**! Tụ tập chém gió mọi tựa game hoặc chọn kênh riêng Minecraft, Roblox bên trái nhé.",
+                content: "🎮 Chào mừng các bạn đến với **Cộng Đồng Game**! Tụ tập trò chuyện mọi tựa game hoặc chọn kênh riêng Minecraft, Roblox bên trái nhé.",
                 createdAt: Date.now() - 120000,
                 timestamp: formatVietnamTime(Date.now() - 120000),
-              },
-              {
-                id: "welcome-game-bot",
-                groupId: "community-game-max10",
-                subChannelId: "game_all",
-                senderId: "ai-bot-community",
-                senderName: "AI Bot",
-                senderRole: "ai_tutor",
-                isAi: true,
-                content: "🤖 Gõ `/ve [mô tả]` hoặc `Vẽ ...`, `/sodo [chủ đề]` hoặc `Tạo sơ đồ tư duy ...`, `/ai` hoặc `@ai [câu hỏi]` để AI Bot hỗ trợ ngay!",
-                createdAt: Date.now() - 110000,
-                timestamp: formatVietnamTime(Date.now() - 110000),
               },
               {
                 id: "welcome-game-mc",
@@ -6876,21 +7158,9 @@ Yêu cầu kịch bản video gồm:
             senderId: "admin_game",
             senderName: "Admin Game",
             senderRole: "admin",
-            content: "🎮 Chào mừng các bạn đến với **Cộng Đồng Game**! Tụ tập chém gió mọi tựa game hoặc chọn kênh riêng Minecraft, Roblox bên trái nhé.",
+            content: "🎮 Chào mừng các bạn đến với **Cộng Đồng Game**! Tụ tập trò chuyện mọi tựa game hoặc chọn kênh riêng Minecraft, Roblox bên trái nhé.",
             createdAt: Date.now() - 120000,
             timestamp: formatVietnamTime(Date.now() - 120000),
-          },
-          {
-            id: "welcome-game-bot",
-            groupId: "community-game-max10",
-            subChannelId: "game_all",
-            senderId: "ai-bot-community",
-            senderName: "AI Bot",
-            senderRole: "ai_tutor",
-            isAi: true,
-            content: "🤖 Gõ `/ve [mô tả]` hoặc `Vẽ ...`, `/sodo [chủ đề]` hoặc `Tạo sơ đồ tư duy ...`, `/ai` hoặc `@ai [câu hỏi]` để AI Bot hỗ trợ ngay!",
-            createdAt: Date.now() - 110000,
-            timestamp: formatVietnamTime(Date.now() - 110000),
           },
           {
             id: "welcome-game-mc",
@@ -8363,13 +8633,42 @@ Yêu cầu kịch bản video gồm:
     res.json({ success: true, group });
   });
 
-  // Group Messages GET & POST
+  const isGroupAiBlockedEntity = (entity: any): boolean => {
+    if (!entity) return true;
+    if (entity.isAi) return true;
+    const role = String(entity.senderRole || entity.role || "").toLowerCase();
+    if (role === "ai_tutor" || role === "bot") return true;
+    const id = String(entity.senderId || entity.userId || entity.id || "").toLowerCase();
+    if (
+      id === "ai-bot-community" ||
+      id === "ai-max10-group" ||
+      id === "ai-max10-dm" ||
+      id === "ai_tutor" ||
+      id.startsWith("ai-") ||
+      id.includes("max10-ai") ||
+      id.includes("bot-community")
+    ) {
+      return true;
+    }
+    const name = String(entity.senderName || entity.userName || entity.name || "").toLowerCase();
+    if (name === "ai bot" || name.includes("max10 ai") || name.includes("gia sư")) {
+      return true;
+    }
+    return false;
+  };
+
+  // Group Messages GET, POST & Read Receipts (Human-only, AI blocked)
   app.get("/api/groups/:id/messages", (req, res) => {
     const groupId = req.params.id;
     const db = loadSocialDb();
     if (!db.groupMessages) db.groupMessages = {};
-    const msgs = db.groupMessages[groupId] || [];
-    res.json({ success: true, messages: msgs });
+    if (!db.groupReadReceipts) db.groupReadReceipts = {};
+    const msgs = (db.groupMessages[groupId] || []).filter((m: any) => !isGroupAiBlockedEntity(m));
+    const rawReceipts = db.groupReadReceipts[groupId] || {};
+    const readReceipts = Object.values(rawReceipts).filter(
+      (r: any) => r && r.userId && r.lastReadMessageId && !isGroupAiBlockedEntity(r)
+    );
+    res.json({ success: true, messages: msgs, readReceipts });
   });
 
   app.post("/api/groups/:id/messages", (req, res) => {
@@ -8378,12 +8677,23 @@ Yêu cầu kịch bản video gồm:
     if (!msg || !msg.content) {
       return res.status(400).json({ success: false, error: "Nội dung tin nhắn trống" });
     }
+    // Block AI auto-replies inside group chat completely
+    if (isGroupAiBlockedEntity(msg)) {
+      return res.status(403).json({
+        success: false,
+        error: "AI đã bị tắt trong chat nhóm. Chỉ thành viên thật mới được nhắn tin.",
+      });
+    }
+
     const db = loadSocialDb();
     if (!db.groupMessages) db.groupMessages = {};
     if (!db.groupMessages[groupId]) db.groupMessages[groupId] = [];
+    if (!db.groupReadReceipts) db.groupReadReceipts = {};
+    if (!db.groupReadReceipts[groupId]) db.groupReadReceipts[groupId] = {};
 
     const newMsg = {
       ...msg,
+      isAi: false,
       id: msg.id || ("gmsg-" + Date.now() + "-" + Math.random().toString(36).substring(2, 6)),
       groupId,
       createdAt: msg.createdAt || Date.now(),
@@ -8428,7 +8738,49 @@ Yêu cầu kịch bản video gồm:
     }
 
     saveSocialDb(db);
+    broadcastGroupEvent(groupId, {
+      type: "group:message",
+      groupId,
+      message: newMsg,
+    });
     res.json({ success: true, message: newMsg });
+  });
+
+  app.post("/api/groups/:id/read", (req, res) => {
+    const groupId = req.params.id;
+    const { userId, userName, userAvatar, lastReadMessageId, subChannelId } = req.body || {};
+    const uid = String(userId || "").trim();
+    const msgId = String(lastReadMessageId || "").trim();
+    if (!uid || !msgId || isGroupAiBlockedEntity({ userId: uid, userName })) {
+      return res.json({ success: true, readReceipts: [] });
+    }
+
+    const db = loadSocialDb();
+    if (!db.groupReadReceipts) db.groupReadReceipts = {};
+    if (!db.groupReadReceipts[groupId]) db.groupReadReceipts[groupId] = {};
+
+    const channelKey = String(subChannelId || "default").trim() || "default";
+    const receiptKey = `${uid}::${channelKey}`;
+    db.groupReadReceipts[groupId][receiptKey] = {
+      userId: uid,
+      userName: String(userName || "Thành viên").trim(),
+      userAvatar: userAvatar ? String(userAvatar) : undefined,
+      lastReadMessageId: msgId,
+      subChannelId: channelKey,
+      lastReadAt: Date.now(),
+    };
+    saveSocialDb(db);
+
+    const readReceipts = Object.values(db.groupReadReceipts[groupId]).filter(
+      (r: any) => r && r.userId && r.lastReadMessageId && !isGroupAiBlockedEntity(r)
+    );
+    broadcastGroupEvent(groupId, {
+      type: "group:seen",
+      groupId,
+      receipts: readReceipts,
+    });
+
+    res.json({ success: true, readReceipts });
   });
 
   // ==========================================
@@ -10096,7 +10448,73 @@ Yêu cầu:
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  const httpServer = http.createServer(app);
+  const wss = new WebSocketServer({ server: httpServer, path: "/ws/groups" });
+  const wsMeta = new Map<WebSocket, { groupId?: string; userId?: string }>();
+
+  broadcastGroupEvent = (groupId: string, payload: unknown) => {
+    const serialized = JSON.stringify(payload);
+    wss.clients.forEach((client) => {
+      if (client.readyState !== WebSocket.OPEN) return;
+      const meta = wsMeta.get(client);
+      if (!meta?.groupId || meta.groupId === groupId) {
+        try {
+          client.send(serialized);
+        } catch {}
+      }
+    });
+  };
+
+  wss.on("connection", (ws) => {
+    wsMeta.set(ws, {});
+
+    ws.on("message", (raw) => {
+      try {
+        const data = JSON.parse(String(raw));
+        if (!data || typeof data !== "object") return;
+        if (data.type === "join_group") {
+          wsMeta.set(ws, {
+            groupId: data.groupId ? String(data.groupId) : undefined,
+            userId: data.userId ? String(data.userId) : undefined,
+          });
+        } else if (data.type === "group:read") {
+          const groupId = String(data.groupId || "").trim();
+          const uid = String(data.userId || "").trim();
+          const msgId = String(data.lastReadMessageId || "").trim();
+          if (!groupId || !uid || !msgId || isGroupAiBlockedEntity({ userId: uid, userName: data.userName })) {
+            return;
+          }
+          const db = loadSocialDb();
+          if (!db.groupReadReceipts) db.groupReadReceipts = {};
+          if (!db.groupReadReceipts[groupId]) db.groupReadReceipts[groupId] = {};
+          const channelKey = String(data.subChannelId || "default").trim() || "default";
+          db.groupReadReceipts[groupId][`${uid}::${channelKey}`] = {
+            userId: uid,
+            userName: String(data.userName || "Thành viên").trim(),
+            userAvatar: data.userAvatar ? String(data.userAvatar) : undefined,
+            lastReadMessageId: msgId,
+            subChannelId: channelKey,
+            lastReadAt: Date.now(),
+          };
+          saveSocialDb(db);
+          const readReceipts = Object.values(db.groupReadReceipts[groupId]).filter(
+            (r: any) => r && r.userId && r.lastReadMessageId && !isGroupAiBlockedEntity(r)
+          );
+          broadcastGroupEvent(groupId, {
+            type: "group:seen",
+            groupId,
+            receipts: readReceipts,
+          });
+        }
+      } catch {}
+    });
+
+    ws.on("close", () => {
+      wsMeta.delete(ws);
+    });
+  });
+
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://0.0.0.0:${PORT}`);
   });
 }

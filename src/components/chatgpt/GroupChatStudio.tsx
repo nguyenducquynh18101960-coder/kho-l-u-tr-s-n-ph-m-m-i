@@ -494,16 +494,16 @@ const CORE_COMMUNITY_CONFIGS: Record<string, CoreCommunityConfig> = {
       {
         id: 'chia_se_prompt',
         label: 'chia-sẻ-prompt',
-        desc: 'Cùng chia sẻ câu lệnh AI hay và hiệu quả',
-        category: 'Thảo luận & AI',
+        desc: 'Cùng chia sẻ câu lệnh và mẹo học hay với mọi người',
+        category: 'Thảo luận & Chia sẻ',
         iconType: 'hash',
       },
       {
-        id: 'hoi_dap_max10_bot',
-        label: 'hỏi-đáp-max10-bot',
-        desc: 'Gõ @Max10 để hỏi trực tiếp trợ lý AI',
-        category: 'Thảo luận & AI',
-        iconType: 'bot',
+        id: 'hoi_dap_thanh_vien',
+        label: 'hỏi-đáp-thành-viên',
+        desc: 'Hỏi bài, trao đổi và giải đáp trực tiếp giữa các thành viên thật',
+        category: 'Thảo luận & Chia sẻ',
+        iconType: 'hash',
       },
     ],
   },
@@ -580,6 +580,15 @@ interface ReadGroupServerState {
   lastReadMsgId: string;
   lastReadCount: number;
   lastReadCreatedAt: number;
+}
+
+interface GroupReadReceipt {
+  userId: string;
+  userName: string;
+  userAvatar?: string;
+  lastReadMessageId: string;
+  subChannelId?: string;
+  lastReadAt: number;
 }
 
 const UPDATED_BROADCAST_COPY =
@@ -941,13 +950,12 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
       const validIds = new Set([
         ...cfg.subChannels.map((c) => c.id),
         'admin_news',
-        'ai_tutor',
         'duel',
       ]);
       setDiscordChannel((prev) => (validIds.has(prev) ? prev : cfg.defaultChannel));
     } else {
       setDiscordChannel((prev) =>
-        prev === 'admin_news' || prev === 'general' || prev === 'ai_tutor' || prev === 'duel'
+        prev === 'admin_news' || prev === 'general' || prev === 'duel'
           ? prev
           : 'general'
       );
@@ -1029,6 +1037,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     } catch {}
     return {};
   });
+
+  const [groupReadReceipts, setGroupReadReceipts] = useState<Record<string, GroupReadReceipt[]>>({});
+  const groupWsRef = useRef<WebSocket | null>(null);
+  const lastReportedReadKeyRef = useRef<string>('');
 
   const getVisibleServerMessages = (gid: string, msgsMap = groupMessages): GroupChatMessage[] => {
     return (msgsMap[gid] || []).filter(
@@ -1444,7 +1456,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     } catch (e) {}
   };
 
-  // Sync group messages from server (deduplicated & ordered by createdAt)
+  // Sync group messages & read receipts from server (deduplicated & ordered by createdAt, AI blocked)
   const syncGroupMessages = async (overrideGroupId?: string) => {
     const targetGid = overrideGroupId || activeGroupId;
     if (!targetGid) return;
@@ -1459,6 +1471,9 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             const merged: GroupChatMessage[] = [];
             [...currentList, ...data.messages].forEach((m: GroupChatMessage) => {
               if (!m || !m.id || seen.has(m.id)) return;
+              if (m.isAi || m.senderRole === 'ai_tutor' || isAiEntity({ id: m.senderId, name: m.senderName, isAi: m.isAi, role: m.senderRole })) {
+                return;
+              }
               seen.add(m.id);
               merged.push(m);
             });
@@ -1471,6 +1486,15 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               [targetGid]: merged,
             };
           });
+          if (Array.isArray(data.readReceipts)) {
+            const cleanReceipts = (data.readReceipts as GroupReadReceipt[]).filter(
+              (r) => r && r.userId && r.lastReadMessageId && !isAiEntity({ id: r.userId, name: r.userName })
+            );
+            setGroupReadReceipts((prev) => ({
+              ...prev,
+              [targetGid]: cleanReceipts,
+            }));
+          }
         }
       }
     } catch (e) {}
@@ -1618,9 +1642,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     setDiscordChannel(channelId);
     setShowCommunitiesView(false);
     setMobileShowChat(true);
-    if ((channelId === 'ai_tutor' || channelId === 'hoi_dap_max10_bot') && !inputMessage.trim()) {
-      setInputMessage('@Max10 ');
-    } else if (channelId === 'game_minigame_quiz') {
+    if (channelId === 'game_minigame_quiz') {
       setShowMiniGameQuizModal(true);
     } else if (channelId === 'game_math_challenge') {
       setShowMathChallengeModal(true);
@@ -1754,6 +1776,96 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
       window.dispatchEvent(new CustomEvent('max10_notifications_viewed'));
     }
   }, [activeMode, activeFriendId]);
+
+  // Real-time WebSocket connection for instant human-only Group Chat messages & Seen receipts
+  useEffect(() => {
+    if (activeMode !== 'group' || !activeGroupId || typeof window === 'undefined') {
+      if (groupWsRef.current) {
+        try {
+          groupWsRef.current.close();
+        } catch {}
+        groupWsRef.current = null;
+      }
+      return;
+    }
+
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${wsProtocol}//${window.location.host}/ws/groups`;
+    let ws: WebSocket | null = null;
+    let isCancelled = false;
+
+    try {
+      ws = new WebSocket(wsUrl);
+      groupWsRef.current = ws;
+
+      ws.onopen = () => {
+        if (isCancelled || !ws) return;
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'join_group',
+              groupId: activeGroupId,
+              userId: activeUserId,
+            })
+          );
+        } catch {}
+      };
+
+      ws.onmessage = (evt) => {
+        if (isCancelled) return;
+        try {
+          const payload = JSON.parse(String(evt.data || '{}'));
+          if (payload?.type === 'group:message' && payload.groupId && payload.message) {
+            const incomingMsg = payload.message as GroupChatMessage;
+            if (
+              incomingMsg.isAi ||
+              incomingMsg.senderRole === 'ai_tutor' ||
+              isAiEntity({
+                id: incomingMsg.senderId,
+                name: incomingMsg.senderName,
+                isAi: incomingMsg.isAi,
+                role: incomingMsg.senderRole,
+              })
+            ) {
+              return;
+            }
+            setGroupMessages((prev) => {
+              const cur = prev[payload.groupId] || [];
+              if (cur.some((m) => m.id === incomingMsg.id)) return prev;
+              const next = [...cur, incomingMsg].sort(
+                (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
+              );
+              return { ...prev, [payload.groupId]: next };
+            });
+          } else if (
+            payload?.type === 'group:seen' &&
+            payload.groupId &&
+            Array.isArray(payload.receipts)
+          ) {
+            const cleanReceipts = (payload.receipts as GroupReadReceipt[]).filter(
+              (r) => r && r.userId && r.lastReadMessageId && !isAiEntity({ id: r.userId, name: r.userName })
+            );
+            setGroupReadReceipts((prev) => ({
+              ...prev,
+              [payload.groupId]: cleanReceipts,
+            }));
+          }
+        } catch {}
+      };
+    } catch {}
+
+    return () => {
+      isCancelled = true;
+      if (ws) {
+        try {
+          ws.close();
+        } catch {}
+      }
+      if (groupWsRef.current === ws) {
+        groupWsRef.current = null;
+      }
+    };
+  }, [activeMode, activeGroupId, activeUserId]);
 
   // Sync on mount and periodically every 2.5 seconds for real-time friend requests, direct messages, and groups
   useEffect(() => {
@@ -3053,8 +3165,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
     const lower = text.toLowerCase();
 
-    // Trigger @Admin (Mạc Khánh Duy) in Community / Group when tagged OR inside #thông-báo-admin:
-    // If Admin Auto-Reply is ON -> automatically answer as Admin; if OFF -> notify Admin for manual self-reply!
+    // Group Chat is 100% real-human communication: notify Admin manually on @Admin without AI auto-reply,
+    // and completely block AI bots/auto-replies from jumping into group discussions.
     const isTaggingAdmin =
       !isRealAdmin &&
       (discordChannel === 'admin_news' ||
@@ -3078,247 +3190,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     }
 
     if (isTaggingAdmin) {
-      let shouldAutoReply = adminAutoReplyEnabled;
-      let customPrefix = adminAutoReplyGreeting;
-      try {
-        const cfgRes = await fetch('/api/admin/auto-reply');
-        if (cfgRes.ok) {
-          const cfgData = await cfgRes.json();
-          if (cfgData?.success) {
-            shouldAutoReply = Boolean(cfgData.enabled);
-            customPrefix = cfgData.customGreeting || '';
-            setAdminAutoReplyEnabled(shouldAutoReply);
-          }
-        }
-      } catch {}
-
-      if (shouldAutoReply) {
-        setIsAiReplying(true);
-        try {
-          const resAdmin = await fetch('/api/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              message: `Bạn là Quản trị viên hệ thống Max10 AI (đang bật chế độ Tự động trả lời). Trong ${activeGroup.isCommunity ? 'Cộng đồng' : 'Nhóm'} "${activeGroup.name}", thành viên "${activeUserName}" vừa @tag hỏi bạn: "${text}". Hãy trả lời thân thiện, chính xác và ngắn gọn bằng tiếng Việt.`,
-              grade: currentGrade,
-              subject: activeGroup.subject || 'Tổng hợp',
-            }),
-          });
-          const dataAdmin = await resAdmin.json();
-          const replyCore =
-            dataAdmin?.reply ||
-            dataAdmin?.text ||
-            `Chào **${activeUserName}**! Quản trị viên Max10 đã nhận được câu hỏi của bạn trong **${activeGroup.name}** và sẵn sàng hỗ trợ nhé!`;
-          const finalAdminReply = customPrefix ? `${customPrefix}\n\n${replyCore}` : replyCore;
-
-          const adminReplyMsg: GroupChatMessage = {
-            id: 'admin-auto-' + Date.now(),
-            groupId: activeGroupId,
-            subChannelId: discordChannel,
-            senderId: ADMIN_ID,
-            senderName: 'Quản trị viên Max10 (Tự động)',
-            senderAvatar: REAL_ADMIN_AVATAR,
-            senderRole: 'admin',
-            isAi: false,
-            content: finalAdminReply,
-            createdAt: Date.now(),
-            timestamp: formatAccurateTime(Date.now()),
-            replyTo: { id: userMsg.id, senderName: activeUserName, content: text },
-          };
-
-          setGroupMessages((prev) => ({
-            ...prev,
-            [activeGroupId]: [...(prev[activeGroupId] || []), adminReplyMsg],
-          }));
-
-          fetch(`/api/groups/${encodeURIComponent(activeGroupId)}/messages`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(adminReplyMsg),
-          }).catch(() => {});
-        } catch {
-        } finally {
-          setIsAiReplying(false);
-        }
-      } else {
-        setToastMessage('📩 Đã gửi @tag cho Quản trị viên Max10 — Admin sẽ tự trả lời trực tiếp!');
-        setTimeout(() => setToastMessage(''), 3500);
-      }
-    }
-
-    const isBotTrigger =
-      /^\/(ve|sodo|video|ai)(\s|$)/i.test(text) ||
-      /^@ai(\s|$|[.,!?])/i.test(lower) ||
-      lower.startsWith('vẽ ') ||
-      lower.startsWith('ve ') ||
-      ['tạo video', 'làm video', 'hoạt hình', 'tạo clip', 'làm clip'].some((kw) => lower.includes(kw)) ||
-      lower.includes('sơ đồ tư duy') ||
-      lower.includes('so do tu duy');
-
-    if (isBotTrigger) {
-      setIsAiReplying(true);
-      try {
-        const commCat: 'game' | 'chat' | 'study' =
-          activeGroup.communityCategory === 'game'
-            ? 'game'
-            : activeGroup.communityCategory === 'chat'
-            ? 'chat'
-            : 'study';
-        const resBot = await fetch('/api/bot', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            message: text,
-            userName: activeUserName,
-            grade: currentGrade,
-            subject: activeGroup.subject || (commCat === 'game' ? 'Game' : commCat === 'chat' ? 'Trò chuyện' : 'Học tập'),
-            communityContext: {
-              isCommunity: Boolean(activeGroup.isCommunity),
-              category: commCat,
-              name: activeGroup.name,
-              description: activeGroup.description,
-            },
-          }),
-        });
-        const botData = await resBot.json();
-        const botMsg: GroupChatMessage = {
-          id: 'bot-reply-' + Date.now(),
-          groupId: activeGroupId,
-          subChannelId: discordChannel,
-          senderId: 'ai-bot-community',
-          senderName: 'AI Bot',
-          senderAvatar: '/max10-avatar.jpg',
-          senderRole: 'ai_tutor',
-          isAi: true,
-          content:
-            botData?.reply ||
-            `🤖 **AI Bot** đã nhận lệnh của **${activeUserName}**!`,
-          attachment: botData?.imageUrl
-            ? {
-                type: 'image',
-                url: botData.imageUrl,
-                fallbackUrl: botData.fallbackUrl,
-                aspectRatio: botData.aspectRatio,
-                name: botData.prompt || text,
-              }
-            : undefined,
-          video: botData?.video || undefined,
-          createdAt: Date.now(),
-          timestamp: formatAccurateTime(Date.now()),
-          replyTo: { id: userMsg.id, senderName: activeUserName, content: text },
-        };
-
-        setGroupMessages((prev) => ({
-          ...prev,
-          [activeGroupId]: [...(prev[activeGroupId] || []), botMsg],
-        }));
-
-        fetch(`/api/groups/${encodeURIComponent(activeGroupId)}/messages`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(botMsg),
-        }).catch(() => {});
-      } catch {
-        setToastMessage('⚠️ Không kết nối được AI Bot, vui lòng thử lại!');
-        setTimeout(() => setToastMessage(''), 3000);
-      } finally {
-        setIsAiReplying(false);
-      }
-    }
-
-    // Trigger @Max10 AI in group/community when explicitly tagged OR inside #hoi-max10-ai / #hoi-dap-max10-bot channel
-    const isTaggingAi =
-      !isBotTrigger &&
-      (lower.includes('@max10 ai') ||
-        lower.includes('@max10') ||
-        ((discordChannel === 'ai_tutor' || discordChannel === 'hoi_dap_max10_bot') && !isTaggingAdmin));
-
-    if (isTaggingAi) {
-      setIsAiReplying(true);
-      try {
-        const commCat: 'game' | 'chat' | 'study' =
-          activeGroup.communityCategory === 'game'
-            ? 'game'
-            : activeGroup.communityCategory === 'chat'
-            ? 'chat'
-            : 'study';
-        const recentHistory = [...(groupMessages[activeGroupId] || []), userMsg]
-          .filter((m) => !m.isSystemNotice)
-          .slice(-8)
-          .map((m) => ({
-            role: m.isAi || m.senderRole === 'ai_tutor' ? 'assistant' : 'user',
-            content: `${m.senderName}: ${m.content}`,
-          }));
-
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            message: text,
-            messages: recentHistory,
-            grade: currentGrade,
-            subject: activeGroup.subject || (commCat === 'game' ? 'Game' : commCat === 'chat' ? 'Trò chuyện' : 'Toán'),
-            userName: activeUserName,
-            countryCode,
-            bilingualMode,
-            communityContext: {
-              isCommunity: Boolean(activeGroup.isCommunity),
-              category: commCat,
-              name: activeGroup.name,
-              gameTitle: activeGroup.gameTitle,
-              gamePlatform: activeGroup.gamePlatform,
-              gameGenre: activeGroup.gameGenre,
-              description: activeGroup.description,
-            },
-          }),
-        });
-        const data = await res.json();
-        const aiText =
-          data?.reply ||
-          data?.text ||
-          `Chào **${activeUserName}**! Mình đã có mặt trong **${activeGroup.name}** để thảo luận cùng mọi người theo đúng chủ đề rồi đây!`;
-        const firstGenImg =
-          (Array.isArray(data?.generatedImages) && data.generatedImages[0]) || data?.generatedImage;
-
-        const aiGroupReply: GroupChatMessage = {
-          id: 'ai-group-' + Date.now(),
-          groupId: activeGroupId,
-          subChannelId: discordChannel,
-          senderId: 'ai-max10-group',
-          senderName: 'Max10 AI (AI trong cộng đồng)',
-          senderAvatar: '/max10-avatar.jpg',
-          senderRole: 'ai_tutor',
-          isAi: true,
-          content: aiText,
-          attachment: firstGenImg?.url
-            ? {
-                type: 'image',
-                url: firstGenImg.url,
-                fallbackUrl: firstGenImg.fallbackUrl,
-                aspectRatio: firstGenImg.aspectRatio,
-                name: firstGenImg.prompt || text,
-              }
-            : undefined,
-          video: data?.generatedVideo || undefined,
-          createdAt: Date.now(),
-          timestamp: formatAccurateTime(Date.now()),
-        };
-
-        setGroupMessages((prev) => ({
-          ...prev,
-          [activeGroupId]: [...(prev[activeGroupId] || []), aiGroupReply],
-        }));
-
-        fetch(`/api/groups/${encodeURIComponent(activeGroupId)}/messages`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(aiGroupReply),
-        }).catch(() => {});
-      } catch (err) {
-        // Silent fail on network error
-      } finally {
-        setIsAiReplying(false);
-      }
+      setToastMessage('📩 Đã gửi @tag cho Quản trị viên — thành viên/Admin sẽ trả lời trực tiếp!');
+      setTimeout(() => setToastMessage(''), 3500);
     }
   };
 
@@ -4016,9 +3889,13 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
   }, [currentDirectMsgs, chatSearchText, activeFriendId, hiddenOtherBroadcastAt, activeUserId]);
 
   const displayedGroupMsgs = useMemo(() => {
-    // Hiển thị thành viên người thật + Max10 AI (khi được tag @Max10 AI trong nhóm), loại bỏ bot giả cũ
+    // Chỉ hiển thị tin nhắn giữa các thành viên thật với nhau, chặn hoàn toàn AI Bot / trợ lý AI trong chat nhóm
     const cleanMsgs = messages.filter(
       (m) =>
+        m &&
+        !m.isAi &&
+        m.senderRole !== 'ai_tutor' &&
+        !isAiEntity({ id: m.senderId, name: m.senderName, isAi: m.isAi, role: m.senderRole }) &&
         m.senderId !== 'user-quynh' &&
         !(m.senderId || '').startsWith('teacher-') &&
         !(m.senderId || '').startsWith('std-')
@@ -4074,7 +3951,85 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     );
   }, [messages, chatSearchText, discordChannel, adminBroadcastMessages, activeGroupId, activeUserId]);
 
-  // Compute live @mention candidates across ALL chats (ALWAYS includes Admin + Max10 AI + real human members)
+  // Report current real user's "Seen" receipt to server & WebSocket whenever viewing active group messages
+  useEffect(() => {
+    if (activeMode !== 'group' || !activeGroupId || showCommunitiesView || !activeUserId) return;
+    if (isAiEntity({ id: activeUserId, name: activeUserName, role: currentUser?.role })) return;
+    if (displayedGroupMsgs.length === 0) return;
+
+    const latestReadable =
+      [...displayedGroupMsgs]
+        .reverse()
+        .find((m) => m && m.id && !m.isAi && m.senderRole !== 'ai_tutor' && !m.isSystemNotice && !m.isAnnouncement) ||
+      displayedGroupMsgs[displayedGroupMsgs.length - 1];
+    if (!latestReadable?.id) return;
+
+    const reportKey = `${activeGroupId}::${discordChannel}::${latestReadable.id}::${activeUserId}`;
+    if (lastReportedReadKeyRef.current === reportKey) return;
+    lastReportedReadKeyRef.current = reportKey;
+
+    const receiptPayload = {
+      type: 'group:read',
+      groupId: activeGroupId,
+      userId: activeUserId,
+      userName: activeUserName,
+      userAvatar: activeUserAvatar,
+      lastReadMessageId: latestReadable.id,
+      subChannelId: discordChannel,
+    };
+
+    if (groupWsRef.current && groupWsRef.current.readyState === WebSocket.OPEN) {
+      try {
+        groupWsRef.current.send(JSON.stringify(receiptPayload));
+      } catch {}
+    }
+
+    fetch(`/api/groups/${encodeURIComponent(activeGroupId)}/read`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(receiptPayload),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.readReceipts)) {
+          const clean = (d.readReceipts as GroupReadReceipt[]).filter(
+            (r) => r && r.userId && r.lastReadMessageId && !isAiEntity({ id: r.userId, name: r.userName })
+          );
+          setGroupReadReceipts((prev) => ({ ...prev, [activeGroupId]: clean }));
+        }
+      })
+      .catch(() => {});
+  }, [activeMode, activeGroupId, discordChannel, showCommunitiesView, displayedGroupMsgs, activeUserId, activeUserName, activeUserAvatar, currentUser?.role]);
+
+  // Compute Messenger-style per-message "Seen" avatars (strictly real members, zero AI avatars)
+  const seenByMessageId = useMemo(() => {
+    const map: Record<string, GroupReadReceipt[]> = {};
+    if (activeMode !== 'group' || !activeGroupId) return map;
+    const rawReceipts = groupReadReceipts[activeGroupId] || [];
+    const displayedIds = new Set(displayedGroupMsgs.map((m) => m.id));
+    const perUserLatest = new Map<string, GroupReadReceipt>();
+
+    rawReceipts.forEach((r) => {
+      if (!r || !r.userId || !r.lastReadMessageId) return;
+      if (r.userId === activeUserId) return; // Messenger displays other members' avatars beneath messages they've read
+      if (isAiEntity({ id: r.userId, name: r.userName })) return;
+      if (!displayedIds.has(r.lastReadMessageId)) return;
+      if (r.subChannelId && r.subChannelId !== 'default' && r.subChannelId !== discordChannel) return;
+      const existing = perUserLatest.get(r.userId);
+      if (!existing || (r.lastReadAt || 0) >= (existing.lastReadAt || 0)) {
+        perUserLatest.set(r.userId, r);
+      }
+    });
+
+    perUserLatest.forEach((receipt) => {
+      const targetMsgId = receipt.lastReadMessageId;
+      if (!map[targetMsgId]) map[targetMsgId] = [];
+      map[targetMsgId].push(receipt);
+    });
+    return map;
+  }, [activeMode, activeGroupId, groupReadReceipts, displayedGroupMsgs, activeUserId, discordChannel]);
+
+  // Compute live @mention candidates: in Group Chat ONLY real human members + real Admin (NO AI)
   const mentionCandidates = useMemo(() => {
     if (mentionQuery === null) return [];
     const q = mentionQuery.toLowerCase().trim();
@@ -4082,20 +4037,22 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
       {
         id: ADMIN_ID,
         name: `${ADMIN_NAME} (Admin)`,
-        roleLabel: adminAutoReplyEnabled
-          ? 'Quản trị viên · Đang bật Tự động trả lời'
-          : 'Quản trị viên · Trả lời trực tiếp',
+        roleLabel: 'Quản trị viên · Trả lời trực tiếp',
         avatar: REAL_ADMIN_AVATAR,
         isAi: false,
         isAdmin: true,
       },
-      {
-        id: 'ai-max10-group',
-        name: 'Max10 AI',
-        roleLabel: 'Gia sư AI · Hỗ trợ giải bài khi được @tag',
-        avatar: '/max10-avatar.jpg',
-        isAi: true,
-      },
+      ...(activeMode === 'direct'
+        ? [
+            {
+              id: 'ai-max10-group',
+              name: 'Max10 AI',
+              roleLabel: 'Gia sư AI · Hỗ trợ giải bài khi được @tag',
+              avatar: '/max10-avatar.jpg',
+              isAi: true,
+            },
+          ]
+        : []),
     ];
 
     if (activeMode === 'group' && activeGroup) {
@@ -6310,24 +6267,12 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                         title: 'Thông báo hệ thống & Nhắn hỏi Admin',
                         externalGameGroup: null as ChatGroup | null,
                       },
-                      {
-                        id: 'ai_tutor',
-                        label: 'Hỏi bài AI',
-                        title: 'Hỏi bài trực tiếp cùng Gia sư @Max10 AI',
-                        externalGameGroup: null as ChatGroup | null,
-                      },
                     ]
                   : [
                       {
                         id: 'general',
                         label: 'Thảo luận chung',
                         title: 'Kênh thảo luận chung của cộng đồng / nhóm',
-                        externalGameGroup: null as ChatGroup | null,
-                      },
-                      {
-                        id: 'ai_tutor',
-                        label: 'Hỏi bài AI',
-                        title: 'Hỏi bài trực tiếp cùng Gia sư @Max10 AI',
                         externalGameGroup: null as ChatGroup | null,
                       },
                       {
@@ -7465,6 +7410,40 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       </div>
                     </div>
                   </div>
+                  {(seenByMessageId[msg.id] || []).length > 0 && (
+                    <div className="w-full flex items-center justify-end gap-1 mt-1 pr-1">
+                      <div className="flex items-center -space-x-1">
+                        {seenByMessageId[msg.id].slice(0, 5).map((reader) =>
+                          reader.userAvatar ? (
+                            <img
+                              key={reader.userId}
+                              src={reader.userAvatar}
+                              alt={reader.userName}
+                              title={`Đã xem bởi ${reader.userName}`}
+                              referrerPolicy="no-referrer"
+                              className="w-4 h-4 rounded-full object-cover ring-1 ring-white dark:ring-slate-900 shadow-2xs"
+                            />
+                          ) : (
+                            <span
+                              key={reader.userId}
+                              title={`Đã xem bởi ${reader.userName}`}
+                              className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[8px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-slate-900 shadow-2xs"
+                            >
+                              {reader.userName.trim().slice(0, 1).toUpperCase()}
+                            </span>
+                          )
+                        )}
+                      </div>
+                      {seenByMessageId[msg.id].length > 5 && (
+                        <span
+                          className="text-[9px] font-bold text-slate-400 dark:text-slate-500"
+                          title={`Đã xem bởi ${seenByMessageId[msg.id].map((r) => r.userName).join(', ')}`}
+                        >
+                          +{seenByMessageId[msg.id].length - 5}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -7548,19 +7527,21 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   : 'bg-white border-slate-200 text-slate-800'
               }`}
             >
-              <button
-                type="button"
-                onClick={() => {
-                  setShowComposerPlusMenu(false);
-                  const trimmed = inputMessage.trim();
-                  if (!trimmed) setInputMessage('@Max10 AI ');
-                  else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Gọi @Max10 AI giải bài</span>
-              </button>
+              {activeMode === 'direct' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowComposerPlusMenu(false);
+                    const trimmed = inputMessage.trim();
+                    if (!trimmed) setInputMessage('@Max10 AI ');
+                    else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Gọi @Max10 AI giải bài</span>
+                </button>
+              )}
               {!isRealAdmin && (
                 <button
                   type="button"
@@ -7589,50 +7570,54 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   <span>Mở trận Thi đấu kiến thức</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setShowComposerPlusMenu(false);
-                  setInputMessage('/ve ');
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
-              >
-                <ImageIcon className="w-4 h-4 text-sky-400" />
-                <span>Lệnh /ve (Vẽ ảnh AI)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowComposerPlusMenu(false);
-                  setInputMessage('/video ');
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
-              >
-                <Video className="w-4 h-4 text-violet-400" />
-                <span>Lệnh /video (Tạo video AI)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowComposerPlusMenu(false);
-                  setInputMessage('/sodo ');
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
-              >
-                <Rocket className="w-4 h-4 text-emerald-400" />
-                <span>Lệnh /sodo (Vẽ sơ đồ tư duy)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowComposerPlusMenu(false);
-                  setInputMessage('/ai ');
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
-              >
-                <Bot className="w-4 h-4 text-indigo-400" />
-                <span>Lệnh /ai (Hỏi AI Bot)</span>
-              </button>
+              {activeMode === 'direct' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowComposerPlusMenu(false);
+                      setInputMessage('/ve ');
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                  >
+                    <ImageIcon className="w-4 h-4 text-sky-400" />
+                    <span>Lệnh /ve (Vẽ ảnh AI)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowComposerPlusMenu(false);
+                      setInputMessage('/video ');
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                  >
+                    <Video className="w-4 h-4 text-violet-400" />
+                    <span>Lệnh /video (Tạo video AI)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowComposerPlusMenu(false);
+                      setInputMessage('/sodo ');
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                  >
+                    <Rocket className="w-4 h-4 text-emerald-400" />
+                    <span>Lệnh /sodo (Vẽ sơ đồ tư duy)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowComposerPlusMenu(false);
+                      setInputMessage('/ai ');
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                  >
+                    <Bot className="w-4 h-4 text-indigo-400" />
+                    <span>Lệnh /ai (Hỏi AI Bot)</span>
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -7757,15 +7742,13 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 isAiReplying
                   ? 'Đang phản hồi...'
                   : activeMode === 'group'
-                  ? activeGroupId === 'community-chat-max10'
-                    ? `Nhắn tin tới #${getActiveChannelMeta(discordChannel, activeGroupId).label} (Gõ @Max10 để gọi AI)...`
-                    : `Nhắn tin tới #${getActiveChannelMeta(discordChannel, activeGroupId).label} (gõ @Max10, /ve, /sodo hoặc "vẽ ...")`
+                  ? `Nhắn tin trò chuyện cùng các thành viên trong #${getActiveChannelMeta(discordChannel, activeGroupId).label}...`
                   : `Nhắn tin tới @${activeConversationTitle}`
               }
               className="flex-1 min-w-0 bg-transparent border-none text-xs sm:text-sm outline-none text-slate-900 dark:text-[#dbdee1] placeholder-[#6d6f78] dark:placeholder-[#87898c]"
             />
 
-            {/* Quick @Admin & @Max10 AI chips */}
+            {/* Quick @Admin & @Max10 AI chips (AI chip hidden in Group Chat) */}
             {!isRealAdmin && (
               <button
                 type="button"
@@ -7785,20 +7768,22 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              disabled={isAiReplying || (activeMode === 'direct' && isFriendBlocked)}
-              onClick={() => {
-                const trimmed = inputMessage.trim();
-                if (!trimmed) setInputMessage('@Max10 AI ');
-                else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
-              }}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
-              title="Gọi Gia sư @Max10 AI giải bài trực tiếp"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>@Max10 AI</span>
-            </button>
+            {activeMode === 'direct' && (
+              <button
+                type="button"
+                disabled={isAiReplying || isFriendBlocked}
+                onClick={() => {
+                  const trimmed = inputMessage.trim();
+                  if (!trimmed) setInputMessage('@Max10 AI ');
+                  else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
+                }}
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
+                title="Gọi Gia sư @Max10 AI giải bài trực tiếp"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>@Max10 AI</span>
+              </button>
+            )}
 
             <button
               type="button"

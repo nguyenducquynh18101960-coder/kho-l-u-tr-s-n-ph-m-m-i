@@ -53,6 +53,11 @@ export interface GeneratedVideoInfo {
   title: string;
   topic: string;
   presenterAvatar?: string;
+  frames?: string[];
+  frameFallbacks?: string[];
+  subtitles?: string[];
+  isVipSlideshow?: boolean;
+  tierUsed?: 'veo' | 'slideshow';
   script?: string;
   duration?: number;
   audioUrl?: string;

@@ -311,6 +311,27 @@
   }
 }
 
+@keyframes imageFrostedShimmer {
+  0% {
+    transform: translateX(-110%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+@keyframes mythicAuraSpin {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.06);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
 .animate-xp-shimmer {
   animation: xpBarShimmer 2.4s ease-in-out infinite;
   will-change: transform;
@@ -320,11 +341,23 @@
   animation: arenaLedBlink 1.3s ease-in-out infinite;
 }
 
+.animate-image-frosted-shimmer {
+  animation: imageFrostedShimmer 1.85s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-mythic-aura-spin {
+  animation: mythicAuraSpin 9s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-holiday-petal,
   .animate-holiday-gift,
   .animate-xp-shimmer,
-  .animate-arena-led {
+  .animate-arena-led,
+  .animate-image-frosted-shimmer,
+  .animate-mythic-aura-spin {
     animation: none;
   }
 }

@@ -39,6 +39,7 @@ import {
 import { soundEffects } from '../../utils/soundEffects';
 import ronaldoSiuStadiumImg from '../../assets/images/ronaldo_siu_stadium_1794918922903.jpg';
 import type { MainTabId } from './Sidebar';
+import { Spin3DArtwork, Spin3DWedgeGlyph, resolveSpin3DArtworkKind } from './Spin3DIcons';
 
 export interface XpSpinItem {
   id: string;
@@ -197,6 +198,7 @@ export const XP_SPIN_POOL: XpSpinItem[] = [
 
 interface WheelWedge {
   rarity: GiftRarity;
+  itemId: string;
   label: string;
   xpText: string;
   icon: string;
@@ -259,6 +261,7 @@ function buildWedgesFromPool(pool: XpSpinItem[]): WheelWedge[] {
 
     return {
       rarity,
+      itemId: chosen.id,
       label: RARITY_MAP[rarity].label,
       xpText: `+${chosen.xpBonus.toLocaleString()} XP`,
       icon: chosen.icon,
@@ -462,6 +465,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   });
   const [trackOffsetPx, setTrackOffsetPx] = useState<number>(0);
   const [wheelRotationDeg, setWheelRotationDeg] = useState<number>(0);
+  const [pointerBounceDeg, setPointerBounceDeg] = useState<number>(0);
   const [wonItems, setWonItems] = useState<XpSpinItem[]>([]);
   const [flippedCards, setFlippedCards] = useState<Array<{ item: XpSpinItem; revealed: boolean }>>([]);
   const [spinCount, setSpinCount] = useState<number>(() => loadSpinCount());
@@ -479,6 +483,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const [showRatesModal, setShowRatesModal] = useState<boolean>(false);
 
   const spinTimersRef = useRef<number[]>([]);
+  const spinRafRef = useRef<number | null>(null);
+  const wheelRotRef = useRef<number>(0);
 
   // Chỉ hiển thị ngày lễ nằm trong tháng hiện tại, các tháng khác tự động ẩn
   const visibleHolidayThemes = useMemo(() => {
@@ -499,6 +505,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const clearSpinTimers = () => {
     spinTimersRef.current.forEach((id) => window.clearTimeout(id));
     spinTimersRef.current = [];
+    if (spinRafRef.current !== null) {
+      window.cancelAnimationFrame(spinRafRef.current);
+      spinRafRef.current = null;
+    }
+    setPointerBounceDeg(0);
   };
 
   useEffect(() => {
@@ -557,6 +568,24 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     soundEffects.playClick();
   };
 
+  const celebrateWinRarity = (bestRarity: GiftRarity) => {
+    if (bestRarity === 'mythic') {
+      triggerRonaldoSiuCelebration(6800);
+    } else if (bestRarity === 'legendary') {
+      celebrateMilestone();
+      launchCanvasFireworks(3800);
+      launchConfettiCannons();
+      launchGoldenStarBurst();
+      soundEffects.playBadgeUnlocked();
+    } else if (bestRarity === 'super_rare') {
+      celebrateMilestone();
+      launchGoldenStarBurst();
+      soundEffects.playBadgeUnlocked();
+    } else {
+      soundEffects.playCheckInReward();
+    }
+  };
+
   const handleRevealHolidayCard = (index: number) => {
     const target = flippedCards[index];
     if (!target || target.revealed) return;
@@ -572,16 +601,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     awardItemsXp([target.item]);
     setWonItems([target.item]);
     setPhase('result');
-
-    if (target.item.rarity === 'mythic') {
-      triggerRonaldoSiuCelebration(6800);
-    } else if (target.item.rarity === 'legendary' || target.item.rarity === 'super_rare') {
-      celebrateMilestone();
-      launchGoldenStarBurst();
-      soundEffects.playBadgeUnlocked();
-    } else {
-      soundEffects.playCheckInReward();
-    }
+    celebrateWinRarity(target.item.rarity);
   };
 
   const levelInfo = calculateLevel(stats.totalXp);
@@ -698,6 +718,60 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     return prevRotation + 360 * 6 + deltaMod + jitter;
   };
 
+  const runPhysicsSpin = (opts: {
+    fromDeg: number;
+    toDeg: number;
+    fromOffset: number;
+    toOffset: number;
+    durationMs: number;
+    onComplete: () => void;
+  }) => {
+    const { fromDeg, toDeg, fromOffset, toOffset, durationMs, onComplete } = opts;
+    const startTs = performance.now();
+    const segAngle = 360 / activeWedges.length;
+    let lastBoundary = Math.floor(fromDeg / segAngle);
+    let bounce = 0;
+
+    const tick = (now: number) => {
+      const elapsed = now - startTs;
+      const t = Math.min(1, elapsed / durationMs);
+      // Natural friction deceleration curve (fast launch -> long dramatic slow-down)
+      const ease = 1 - Math.pow(1 - t, 4.2);
+
+      const curDeg = fromDeg + (toDeg - fromDeg) * ease;
+      const curOffset = fromOffset + (toOffset - fromOffset) * ease;
+
+      wheelRotRef.current = curDeg;
+      setWheelRotationDeg(curDeg);
+      if (toOffset !== fromOffset) {
+        setTrackOffsetPx(curOffset);
+      }
+
+      const boundary = Math.floor(curDeg / segAngle);
+      if (boundary !== lastBoundary) {
+        lastBoundary = boundary;
+        bounce = -18;
+        try {
+          soundEffects.playClick();
+        } catch {}
+      } else {
+        bounce *= 0.82;
+        if (Math.abs(bounce) < 0.35) bounce = 0;
+      }
+      setPointerBounceDeg(bounce);
+
+      if (t < 1) {
+        spinRafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        spinRafRef.current = null;
+        setPointerBounceDeg(0);
+        onComplete();
+      }
+    };
+
+    spinRafRef.current = window.requestAnimationFrame(tick);
+  };
+
   const handleSpinSingle = () => {
     if (phase === 'spinning' || phase === 'spinning_multi') return;
     if (bonusSpins > 0) {
@@ -723,37 +797,23 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     });
     soundEffects.playCorrect();
 
-    const startFrame = window.setTimeout(() => {
-      const jitter = Math.floor(Math.random() * 24) - 12;
-      setTrackOffsetPx(WINNING_INDEX * SLOT_WIDTH + jitter);
-      setWheelRotationDeg((prev) => computeTargetWheelAngle(winningItem.rarity, prev));
-    }, 50);
+    const fromDeg = wheelRotRef.current;
+    const toDeg = computeTargetWheelAngle(winningItem.rarity, fromDeg);
+    const jitter = Math.floor(Math.random() * 24) - 12;
+    const toOffset = WINNING_INDEX * SLOT_WIDTH + jitter;
 
-    [220, 440, 700, 1000, 1360, 1780, 2240, 2680].forEach((ms) => {
-      const t = window.setTimeout(() => {
-        try {
-          soundEffects.playClick();
-        } catch {}
-      }, ms);
-      spinTimersRef.current.push(t);
+    runPhysicsSpin({
+      fromDeg,
+      toDeg,
+      fromOffset: 0,
+      toOffset,
+      durationMs: 4300,
+      onComplete: () => {
+        setPhase('result');
+        awardItemsXp([winningItem]);
+        celebrateWinRarity(winningItem.rarity);
+      },
     });
-
-    const finishTimer = window.setTimeout(() => {
-      setPhase('result');
-      awardItemsXp([winningItem]);
-
-      if (winningItem.rarity === 'mythic') {
-        triggerRonaldoSiuCelebration(6800);
-      } else if (winningItem.rarity === 'legendary' || winningItem.rarity === 'super_rare') {
-        celebrateMilestone();
-        launchGoldenStarBurst();
-        soundEffects.playBadgeUnlocked();
-      } else {
-        soundEffects.playCheckInReward();
-      }
-    }, 3150);
-
-    spinTimersRef.current.push(startFrame, finishTimer);
   };
 
   const handleSpinMulti5 = () => {
@@ -776,43 +836,24 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     });
     soundEffects.playCorrect();
 
-    const kickWheel = window.setTimeout(() => {
-      if (topBatchItem) {
-        setWheelRotationDeg((prev) => computeTargetWheelAngle(topBatchItem.rarity, prev));
-      }
-    }, 40);
-    spinTimersRef.current.push(kickWheel);
+    const fromDeg = wheelRotRef.current;
+    const toDeg = topBatchItem
+      ? computeTargetWheelAngle(topBatchItem.rarity, fromDeg)
+      : fromDeg + 360 * 5;
 
-    [150, 320, 500, 700].forEach((ms) => {
-      const t = window.setTimeout(() => {
-        try {
-          soundEffects.playClick();
-        } catch {}
-      }, ms);
-      spinTimersRef.current.push(t);
+    runPhysicsSpin({
+      fromDeg,
+      toDeg,
+      fromOffset: trackOffsetPx,
+      toOffset: trackOffsetPx,
+      durationMs: 1750,
+      onComplete: () => {
+        setPhase('result');
+        awardItemsXp(batch);
+        const bestRarity = topBatchItem?.rarity || 'common';
+        celebrateWinRarity(bestRarity);
+      },
     });
-
-    const finishTimer = window.setTimeout(() => {
-      setPhase('result');
-      awardItemsXp(batch);
-
-      const hasMythic = batch.some((item) => item.rarity === 'mythic');
-      const hasLegendaryOrSuper = batch.some(
-        (item) => item.rarity === 'legendary' || item.rarity === 'super_rare'
-      );
-
-      if (hasMythic) {
-        triggerRonaldoSiuCelebration(6800);
-      } else if (hasLegendaryOrSuper) {
-        celebrateMilestone();
-        launchConfettiCannons();
-        soundEffects.playBadgeUnlocked();
-      } else {
-        soundEffects.playCheckInReward();
-      }
-    }, 1150);
-
-    spinTimersRef.current.push(finishTimer);
   };
 
   const handleClose = () => {
@@ -1171,9 +1212,13 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   className="pointer-events-none absolute -inset-4 rounded-full bg-gradient-to-tr from-emerald-500/20 via-amber-400/15 to-cyan-500/20 blur-2xl"
                 />
 
-                {/* Sharp Golden Pointer Arrow at Top */}
+                {/* Sharp Golden Pointer Arrow at Top with Physics Peg Bounce */}
                 <div
-                  className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 drop-shadow-[0_6px_12px_rgba(251,191,36,0.85)]"
+                  className="absolute -top-3.5 left-1/2 z-30 drop-shadow-[0_6px_12px_rgba(251,191,36,0.85)]"
+                  style={{
+                    transform: `translateX(-50%) rotate(${pointerBounceDeg}deg)`,
+                    transformOrigin: '50% 8px',
+                  }}
                   aria-hidden="true"
                 >
                   <svg width="34" height="36" viewBox="0 0 34 36">
@@ -1199,14 +1244,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 <div className="absolute inset-0 rounded-full p-[10px] bg-gradient-to-br from-amber-200 via-amber-500 to-yellow-700 shadow-[0_0_38px_rgba(245,158,11,0.38),inset_0_2px_4px_rgba(255,255,255,0.75)]">
                   {/* Inner dark ring housing */}
                   <div className="w-full h-full rounded-full bg-slate-950 p-[3px] shadow-inner relative">
-                    {/* Rotating 10-Wedge Wheel SVG */}
+                    {/* Rotating 10-Wedge Wheel SVG (Driven by rAF physics) */}
                     <div
                       className="w-full h-full rounded-full overflow-hidden will-change-transform shadow-inner"
                       style={{
                         transform: `rotate(${wheelRotationDeg}deg)`,
-                        transition: isSpinning
-                          ? 'transform 3.05s cubic-bezier(0.08, 0.88, 0.14, 1)'
-                          : 'transform 0.35s ease-out',
                       }}
                     >
                       <svg viewBox="0 0 320 320" className="w-full h-full">
@@ -1222,7 +1264,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           const endAngle = startAngle + wedgeAngle;
                           const midAngle = startAngle + wedgeAngle / 2;
                           const iconPos = polarToCartesian(160, 160, 118, midAngle);
-                          const xpPos = polarToCartesian(160, 160, 82, midAngle);
+                          const xpPos = polarToCartesian(160, 160, 81, midAngle);
+                          const pegPos = polarToCartesian(160, 160, 152, startAngle);
+                          const glyphKind = resolveSpin3DArtworkKind(wedge.itemId, wedge.icon);
                           return (
                             <g key={idx}>
                               <path
@@ -1231,16 +1275,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                                 stroke="#fde68a"
                                 strokeWidth="1.6"
                               />
-                              <text
-                                x={iconPos.x}
-                                y={iconPos.y}
-                                textAnchor="middle"
-                                dominantBaseline="central"
-                                fontSize="19"
-                                transform={`rotate(${midAngle}, ${iconPos.x}, ${iconPos.y})`}
+                              <g
+                                transform={`translate(${iconPos.x}, ${iconPos.y}) rotate(${midAngle}) scale(0.46) translate(-32, -32)`}
                               >
-                                {wedge.icon}
-                              </text>
+                                <Spin3DWedgeGlyph kind={glyphKind} />
+                              </g>
                               <text
                                 x={xpPos.x}
                                 y={xpPos.y}
@@ -1253,6 +1292,15 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                               >
                                 {wedge.xpText}
                               </text>
+                              {/* Metallic Peg on Wedge Boundary */}
+                              <circle
+                                cx={pegPos.x}
+                                cy={pegPos.y}
+                                r="3.2"
+                                fill="#fef08a"
+                                stroke="#92400e"
+                                strokeWidth="1"
+                              />
                             </g>
                           );
                         })}
@@ -1350,14 +1398,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                     style={{
                       paddingLeft: 'calc(50% - 48px)',
                       transform: `translateX(-${trackOffsetPx}px)`,
-                      transition:
-                        phase === 'spinning'
-                          ? 'transform 3.05s cubic-bezier(0.08, 0.88, 0.14, 1)'
-                          : 'none',
                     }}
                   >
                     {spinTrack.map((item, idx) => {
                       const tier = RARITY_MAP[item.rarity];
+                      const artKind = resolveSpin3DArtworkKind(item.id, item.icon);
                       return (
                         <div
                           key={`${item.id}-${idx}`}
@@ -1366,7 +1411,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                             item.rarity
                           )} flex flex-col items-center justify-center p-1.5 text-center transition-transform`}
                         >
-                          <span className="text-3xl mb-1 drop-shadow-sm">{item.icon}</span>
+                          <Spin3DArtwork kind={artKind} className="w-11 h-11 mb-0.5" />
                           <span className="text-[11px] font-black text-white line-clamp-1 tabular-nums">
                             +{item.xpBonus.toLocaleString()} XP
                           </span>
@@ -1459,13 +1504,17 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               <div className="grid grid-cols-3 gap-3 max-w-xl mx-auto">
                 {flippedCards.map((card, idx) => {
                   const tier = RARITY_MAP[card.item.rarity];
+                  const cardArtKind = resolveSpin3DArtworkKind(card.item.id, card.item.icon);
+                  const isHighTierCard =
+                    card.revealed &&
+                    (card.item.rarity === 'mythic' || card.item.rarity === 'legendary');
                   return (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => handleRevealHolidayCard(idx)}
                       disabled={card.revealed}
-                      className={`p-3 rounded-2xl border-2 text-center transition-all cursor-pointer min-h-[120px] flex flex-col items-center justify-center gap-1 ${
+                      className={`relative overflow-hidden p-3 rounded-2xl border-2 text-center transition-all cursor-pointer min-h-[126px] flex flex-col items-center justify-center gap-1 ${
                         card.revealed
                           ? getArenaRarityCardStyle(card.item.rarity)
                           : `bg-gradient-to-br ${
@@ -1475,24 +1524,34 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                             } border-amber-300/60 text-white hover:-translate-y-1 shadow-lg`
                       }`}
                     >
+                      {isHighTierCard && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-6 opacity-35 animate-mythic-aura-spin"
+                          style={{
+                            background:
+                              card.item.rarity === 'mythic'
+                                ? 'conic-gradient(from 0deg, transparent 0deg, rgba(52,211,153,0.75) 35deg, transparent 70deg, rgba(251,191,36,0.7) 180deg, transparent 215deg)'
+                                : 'conic-gradient(from 0deg, transparent 0deg, rgba(251,191,36,0.85) 35deg, transparent 70deg, rgba(249,115,22,0.75) 180deg, transparent 215deg)',
+                          }}
+                        />
+                      )}
                       {card.revealed ? (
-                        <>
+                        <div className="relative z-10 flex flex-col items-center justify-center gap-1">
                           <span className={`text-[10px] font-black uppercase ${tier.textClass}`}>
                             {tier.label}
                           </span>
-                          <span className="text-3xl select-none">{card.item.icon}</span>
+                          <Spin3DArtwork kind={cardArtKind} className="w-11 h-11" />
                           <span className="text-[11px] font-extrabold text-white line-clamp-1">
                             {card.item.name}
                           </span>
                           <span className="text-xs font-black text-emerald-300 tabular-nums">
                             +{card.item.xpBonus.toLocaleString()} XP
                           </span>
-                        </>
+                        </div>
                       ) : (
                         <>
-                          <span className="text-3xl select-none">
-                            {activeHolidayMeta ? activeHolidayMeta.backEmoji : '🎁'}
-                          </span>
+                          <Spin3DArtwork kind="chest" className="w-11 h-11" />
                           <span className="text-xs font-black">Thẻ Quà #{idx + 1}</span>
                           <span className="text-[10px] opacity-85">Bấm để mở</span>
                         </>
@@ -1591,21 +1650,50 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               {wonItems.length === 1 ? (
                 (() => {
                   const tier = RARITY_MAP[bestWonItem.rarity];
+                  const isGrandWin =
+                    bestWonItem.rarity === 'mythic' || bestWonItem.rarity === 'legendary';
+                  const winArtKind = resolveSpin3DArtworkKind(bestWonItem.id, bestWonItem.icon);
                   return (
                     <div
-                      className={`p-5 rounded-2xl border-2 text-center space-y-2.5 ${getArenaRarityCardStyle(
+                      className={`relative overflow-hidden p-5 rounded-2xl border-2 text-center space-y-2.5 ${getArenaRarityCardStyle(
                         bestWonItem.rarity
                       )}`}
                     >
-                      <div className="flex items-center justify-center">
+                      {/* Radiant Rotating Golden / Emerald Aura Halo for Mythic & Legendary Wins */}
+                      {isGrandWin && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full opacity-45 animate-mythic-aura-spin"
+                          style={{
+                            background:
+                              bestWonItem.rarity === 'mythic'
+                                ? 'conic-gradient(from 0deg, transparent 0deg, rgba(52,211,153,0.7) 25deg, transparent 55deg, rgba(250,204,21,0.75) 120deg, transparent 150deg, rgba(52,211,153,0.7) 240deg, transparent 275deg)'
+                                : 'conic-gradient(from 0deg, transparent 0deg, rgba(251,191,36,0.8) 25deg, transparent 55deg, rgba(249,115,22,0.75) 120deg, transparent 150deg, rgba(253,224,71,0.7) 240deg, transparent 275deg)',
+                          }}
+                        />
+                      )}
+
+                      <div className="relative z-10 flex items-center justify-center">
                         <span
                           className={`px-3 py-1 rounded-full text-xs font-black uppercase ${tier.badgeClass}`}
                         >
                           {tier.label} · Tỷ lệ {tier.rateLabel}
                         </span>
                       </div>
-                      <div className="text-5xl select-none">{bestWonItem.icon}</div>
-                      <div className="space-y-1">
+
+                      <div className="relative z-10 flex items-center justify-center py-1">
+                        {isGrandWin && (
+                          <div
+                            aria-hidden="true"
+                            className={`absolute w-24 h-24 rounded-full blur-xl opacity-70 animate-pulse ${
+                              bestWonItem.rarity === 'mythic' ? 'bg-emerald-400' : 'bg-amber-400'
+                            }`}
+                          />
+                        )}
+                        <Spin3DArtwork kind={winArtKind} className="w-16 h-16 relative z-10" />
+                      </div>
+
+                      <div className="relative z-10 space-y-1">
                         <div className="text-xs font-black text-emerald-300 tabular-nums">
                           Đã cộng +{bestWonItem.xpBonus.toLocaleString()} XP vào cấp độ của bạn!
                         </div>
@@ -1630,21 +1718,36 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                     {wonItems.map((item, idx) => {
                       const tier = RARITY_MAP[item.rarity];
+                      const isGrandItem =
+                        item.rarity === 'mythic' || item.rarity === 'legendary';
+                      const itemArtKind = resolveSpin3DArtworkKind(item.id, item.icon);
                       return (
                         <div
                           key={idx}
-                          className={`p-3 rounded-xl border-2 text-center flex flex-col items-center justify-between gap-1 ${getArenaRarityCardStyle(
+                          className={`relative overflow-hidden p-3 rounded-xl border-2 text-center flex flex-col items-center justify-between gap-1 ${getArenaRarityCardStyle(
                             item.rarity
                           )}`}
                         >
-                          <span className={`text-[10px] font-black uppercase ${tier.textClass}`}>
+                          {isGrandItem && (
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -inset-6 opacity-35 animate-mythic-aura-spin"
+                              style={{
+                                background:
+                                  item.rarity === 'mythic'
+                                    ? 'conic-gradient(from 0deg, transparent 0deg, rgba(52,211,153,0.75) 35deg, transparent 70deg, rgba(250,204,21,0.7) 180deg, transparent 215deg)'
+                                    : 'conic-gradient(from 0deg, transparent 0deg, rgba(251,191,36,0.8) 35deg, transparent 70deg, rgba(249,115,22,0.7) 180deg, transparent 215deg)',
+                              }}
+                            />
+                          )}
+                          <span className={`relative z-10 text-[10px] font-black uppercase ${tier.textClass}`}>
                             {tier.label}
                           </span>
-                          <span className="text-3xl my-0.5 select-none">{item.icon}</span>
-                          <span className="text-[11px] font-extrabold text-white line-clamp-2 leading-tight">
+                          <Spin3DArtwork kind={itemArtKind} className="w-10 h-10 my-0.5 relative z-10" />
+                          <span className="relative z-10 text-[11px] font-extrabold text-white line-clamp-2 leading-tight">
                             {item.name}
                           </span>
-                          <span className="text-xs font-black text-emerald-300 tabular-nums">
+                          <span className="relative z-10 text-xs font-black text-emerald-300 tabular-nums">
                             +{item.xpBonus.toLocaleString()} XP
                           </span>
                         </div>
@@ -1674,7 +1777,10 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       rec.item.rarity
                     )}`}
                   >
-                    <span>{rec.item.icon}</span>
+                    <Spin3DArtwork
+                      kind={resolveSpin3DArtworkKind(rec.item.id, rec.item.icon)}
+                      className="w-5 h-5 shrink-0"
+                    />
                     <span className="font-bold text-slate-100 max-w-[110px] truncate">
                       {rec.item.name}
                     </span>
