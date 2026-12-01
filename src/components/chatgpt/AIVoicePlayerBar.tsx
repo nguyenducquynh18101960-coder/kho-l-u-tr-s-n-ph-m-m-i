@@ -77,8 +77,8 @@ export const AIVoicePlayerBar: React.FC<AIVoicePlayerBarProps> = ({
                 {state.isLoading
                   ? 'Đang tải...'
                   : state.engineUsed === 'gemini'
-                  ? 'Gemini'
-                  : 'AI Voice'}
+                  ? 'Max10 HD'
+                  : 'Max10 Voice'}
               </span>
             </div>
 

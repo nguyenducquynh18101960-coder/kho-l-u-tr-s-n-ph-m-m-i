@@ -583,7 +583,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                   <div className="relative z-10 h-full flex flex-col items-center justify-center gap-2 px-5 text-center">
                     <Sparkles className="w-7 h-7 text-emerald-400 animate-pulse" />
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Đang kết xuất hình ảnh từ Google AI...
+                      Đang kết xuất hình ảnh từ Max10 AI...
                     </span>
                   </div>
                 </div>

@@ -951,7 +951,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 ? 'Max10 Đa Năng (Code · Dịch · Viết)'
                 : selectedModel === 'studio'
                 ? 'Max10 Studio (Ảnh & Video AI)'
-                : 'Max10 AI Ultra (Thế Hệ Mới)'}
+                : 'Max10 AI Ultra — Thế Hệ Mới'}
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </button>
@@ -970,7 +970,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 }`}
               >
                 <div className="px-2.5 py-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider">
-                  Chế độ Max10 AI Thế Hệ Mới
+                  Chế độ Max10 AI Ultra — Thế Hệ Mới
                 </div>
 
                 <button
@@ -2347,11 +2347,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           </span>
                         </span>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 dark:text-emerald-300">
-                          Google AI
+                          Max10 Studio
                         </span>
                       </div>
 
-                      {/* Sleek ChatGPT / DALL-E 3 Frosted Blur Shimmer Preview */}
+                      {/* Sleek Max10 Studio Frosted Blur Shimmer Preview */}
                       <div
                         className={`relative h-56 rounded-xl overflow-hidden border ${
                           isDark
@@ -2407,7 +2407,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           <span>
                             {pendingMediaKind === 'edit_video'
                               ? 'Đang dựng lại video theo yêu cầu...'
-                              : 'Đang sáng tạo Video AI (Sora Studio)...'}
+                              : 'Đang sáng tạo Video AI (Max10 Studio)...'}
                           </span>
                         </span>
                         <span className="text-xs font-black tabular-nums text-emerald-600 dark:text-emerald-400">
@@ -2437,9 +2437,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           <span>
                             {videoLoadPct < 30
-                              ? '1/3 · Phân tích kịch bản & tối ưu Prompt...'
+                              ? '1/3 · Phân tích kịch bản & tối ưu câu lệnh...'
                               : videoLoadPct < 70
-                              ? '2/3 · Kết xuất khung hình Google AI sắc nét...'
+                              ? '2/3 · Kết xuất khung hình Max10 AI sắc nét...'
                               : '3/3 · Ghép phụ đề & hoàn thiện trình phát...'}
                           </span>
                           <span className="tabular-nums text-[10px] opacity-80">16:9 HD</span>
@@ -2459,7 +2459,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         />
                         <Video className="w-6 h-6 text-rose-500 relative z-10 animate-pulse" />
                         <span className="text-[11px] font-medium px-4 text-center relative z-10">
-                          Hệ thống tự động chọn luồng Veo 2 hoặc Slideshow AI 4 phân cảnh sắc nét
+                          Hệ thống Max10 AI Studio tự động dựng video HD đa phân cảnh sắc nét
                         </span>
                       </div>
                     </div>
@@ -2856,7 +2856,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           {[
                             {
                               id: 'auto' as const,
-                              label: 'Tự động nhận diện (ChatGPT)',
+                              label: 'Tự động nhận diện (Max10 AI)',
                               desc: 'Tự vẽ ảnh / dựng video theo câu chữ',
                               icon: Sparkles,
                               color: 'text-emerald-500',

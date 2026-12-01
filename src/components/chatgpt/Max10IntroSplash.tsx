@@ -31,8 +31,8 @@ const INTRO_SCRIPTS = [
   {
     id: 'identity',
     prefix: '',
-    text: 'Max10 AI đồng hành cùng học sinh THCS chinh phục Điểm 10 trọn năm học với lộ trình học tập thông minh hoàn toàn miễn phí.',
-    highlight: 'Điểm 10',
+    text: 'Nền tảng Trí tuệ Nhân tạo giáo dục và sáng tạo đa phương tiện độc quyền dành cho học sinh Việt Nam, phát triển bởi Mạc Khánh Duy.',
+    highlight: 'Mạc Khánh Duy',
   },
   {
     id: 'how_to_use',
@@ -328,7 +328,7 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
               </span>
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              Hệ sinh thái học tập <strong className="text-slate-800 dark:text-slate-200">Max10 AI</strong> · Tác giả: <strong className="text-emerald-700 dark:text-emerald-400">Mạc Khánh Duy</strong>
+              Nền tảng Trí tuệ Nhân tạo giáo dục &amp; sáng tạo đa phương tiện độc quyền · Phát triển bởi <strong className="text-emerald-700 dark:text-emerald-400">Mạc Khánh Duy</strong>
             </div>
           </div>
         </div>
@@ -429,18 +429,13 @@ export const Max10IntroSplash: React.FC<Max10IntroSplashProps> = ({
                 )}
               </p>
 
-              <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <div className="inline-flex flex-wrap items-center justify-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 max-w-2xl">
                 <Award className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span>
-                  Nền tảng học tập{' '}
-                  <strong className="font-bold text-slate-800 dark:text-slate-100">
-                    Max10 AI
-                  </strong>{' '}
-                  · Tác giả:{' '}
+                  Nền tảng Trí tuệ Nhân tạo giáo dục và sáng tạo đa phương tiện độc quyền dành cho học sinh Việt Nam, phát triển bởi{' '}
                   <strong className="font-bold text-emerald-700 dark:text-emerald-400">
                     Mạc Khánh Duy
-                  </strong>{' '}
-                  · Miễn phí 100%
+                  </strong>
                 </span>
               </div>
             </div>

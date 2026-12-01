@@ -268,6 +268,7 @@ export interface GroupChatMessage {
   challengeId?: string;
   subChannelId?: string;
   isAnnouncement?: boolean;
+  triggeredByMention?: boolean;
 }
 
 export interface UserMuteRecord {
@@ -374,6 +375,7 @@ export interface DirectChatMessage {
   attachment?: {
     type: 'image' | 'file';
     url: string;
+    fallbackUrl?: string;
     name?: string;
     size?: string;
   };

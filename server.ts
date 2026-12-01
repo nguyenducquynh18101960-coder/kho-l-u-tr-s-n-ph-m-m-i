@@ -197,7 +197,7 @@ async function startServer() {
 
   const DYNAMIC_UPDATE_HIGHLIGHTS = [
     {
-      title: "SIÊU TRÍ TUỆ MAX10 AI THẾ HỆ MỚI (GEMINI 4)",
+      title: "SIÊU TRÍ TUỆ MAX10 AI ULTRA — THẾ HỆ MỚI",
       bullets: [
         "🧠 Nâng cấp lõi suy luận thế hệ mới: giải Toán, Lý, Hóa, Văn, Anh, Tin học & xử lý đa nhiệm (viết lách, lập trình, dịch thuật) chính xác vượt trội.",
         "⚡ Giải thích song song 2 tầng: Cách chuẩn tự luận 10/10 + Mẹo giải nhanh trắc nghiệm & Tự kiểm tra lại kết quả chống sai ngớ ngẩn.",
@@ -1740,7 +1740,7 @@ Return STRICT JSON array of 4 items:
 
     <!-- Subtitle -->
     <text x="400" y="130" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#34d399" text-anchor="middle" letter-spacing="0.5">
-      Hệ Thống Hóa Toàn Diện Kiến Thức &amp; Bẫy Điểm 10 • Chuẩn ChatGPT
+      Hệ Thống Hóa Toàn Diện Kiến Thức &amp; Bẫy Điểm 10 • Max10 Studio
     </text>
     <line x1="200" y1="150" x2="600" y2="150" stroke="#38bdf8" stroke-width="1.5" opacity="0.4"/>
   </g>
@@ -2461,7 +2461,7 @@ Hãy trả về JSON gồm 3 trường:
 
       if (!process.env.GEMINI_API_KEY) {
         return res.status(500).json({
-          error: "Chưa cấu hình GEMINI_API_KEY trong môi trường máy chủ.",
+          error: "Hệ thống kết nối Max10 AI chưa được cấu hình trên máy chủ.",
         });
       }
 
@@ -2645,7 +2645,7 @@ Hãy trả về JSON gồm 3 trường:
       if (!base64Data) {
         return res.status(500).json({
           success: false,
-          error: lastTtsErr?.message || "Không nhận được dữ liệu âm thanh từ Gemini TTS.",
+          error: lastTtsErr?.message || "Không nhận được dữ liệu âm thanh từ Max10 Voice.",
         });
       }
 
@@ -2662,10 +2662,10 @@ Hãy trả về JSON gồm 3 trường:
         textLength: cleanText.length,
       });
     } catch (err: any) {
-      console.error("Gemini TTS error:", err);
+      console.error("Max10 TTS error:", err);
       res.status(500).json({
         success: false,
-        error: err.message || "Lỗi tạo giọng nói AI Gemini",
+        error: err.message || "Lỗi tạo giọng nói Max10 AI",
       });
     }
   });
@@ -2942,16 +2942,16 @@ Hãy trả về JSON gồm 3 trường:
               `- **Reset từng tài khoản:** Đưa tài khoản người dùng về trạng thái mặc định ban đầu.\n` +
               `- **Reset & Xóa tất cả tài khoản:** Có sẵn nút **Reset Mọi Người** và **Xóa Hết Tài Khoản** trong Bảng Điều Khiển Quản Trị (luôn bảo vệ tài khoản Mạc Khánh Duy).\n\n` +
               `### 3. 🚫 Đã Bỏ 6 Nhân Vật AI Diễn Thuyết Mặc Định:\n` +
-              `- Thay vào đó, bạn hoàn toàn làm chủ: **Tự nhập lệnh tạo ảnh nhân vật mới theo ý bạn (DALL·E 3)** hoặc **tải ảnh chân dung tùy chỉnh của riêng bạn**.\n\n` +
+              `- Thay vào đó, bạn hoàn toàn làm chủ: **Tự nhập lệnh tạo ảnh nhân vật mới theo ý bạn (Max10 Studio)** hoặc **tải ảnh chân dung tùy chỉnh của riêng bạn**.\n\n` +
               `### 4. 🎙️ Thiết Lập Chế Độ: Theo Lệnh Thì Mới Cho Giọng Nói:\n` +
               `- Người AI **chỉ cất tiếng nói và chuyển động môi (Lip-sync) khi nhận được khẩu lệnh** của bạn.\n\n` +
-              `### 5. 🎨 Tạo Hình Ảnh Chuẩn Xác Như ChatGPT (DALL·E 3 Engine):\n` +
-              `![Bức ảnh chuẩn xác DALL-E 3](${imgResult.imageUrl})\n\n` +
+              `### 5. 🎨 Tạo Hình Ảnh Sắc Nét Độc Quyền Max10 Studio:\n` +
+              `![Bức ảnh sắc nét Max10 Studio](${imgResult.imageUrl})\n\n` +
               `---\n\n` +
               `👇 **BẤM CÁC NÚT DƯỚI ĐÂY ĐỂ TRẢI NGHIỆM NGAY:**\n` +
               `- 👉 **[⚡ Mở Thanh Điều Khiển Max10 - Quản Trị Viên Mạc Khánh Duy](#open-control-center)**\n` +
               `- 👉 **[🎬 Mở Studio Người AI Nói Theo Lệnh](#open-video-studio)**\n` +
-              `- 👉 **[🎨 Mở Xưởng Tạo Ảnh Chuẩn Như ChatGPT (DALL·E 3)](#open-image-studio)**`,
+              `- 👉 **[🎨 Mở Xưởng Tạo Ảnh Nghệ Thuật Max10 AI](#open-image-studio)**`,
             generatedImage: {
               url: imgResult.imageUrl,
               prompt: samplePrompt,
@@ -3003,7 +3003,7 @@ Hãy trả về JSON gồm 3 trường:
               `- **Tích hợp chung 2-trong-1:** Cả **Poster Học Tập AI** và **Video Người AI Nói** đều được xuất bản đồng thời ngay bên dưới!\n` +
               `- **Trình phát video trực tiếp:** Bạn có thể bấm nút **Phát (Play)** ngay bên dưới để nghe Người AI thuyết trình bài học bằng giọng tiếng Việt truyền cảm, mô phỏng khẩu hình sống động.\n\n` +
               `---\n\n` +
-              `### 2. 🖼️ Poster AI Chuẩn Như ChatGPT — 100% Tiếng Việt Có Nội Dung:\n` +
+              `### 2. 🖼️ Poster Học Tập Max10 AI — 100% Tiếng Việt Có Nội Dung:\n` +
               `- **Không tạo ảnh linh tinh:** Hệ thống đã loại bỏ hoàn toàn các ảnh vẽ rác/sai chủ đề. Poster được thiết kế theo chuẩn **Infographic Giáo dục chuyên nghiệp**.\n` +
               `- **Nội dung Tiếng Việt thực tế:** Đầy đủ tiêu đề lớn, 4 phần phân tích chuyên sâu: *Bản chất kiến thức*, *Công thức vàng*, *Bẫy trừ điểm oan* và *Lời khuyên thủ khoa*.\n\n` +
               `---\n\n` +
@@ -3017,7 +3017,7 @@ Hãy trả về JSON gồm 3 trường:
               `👇 **TRẢI NGHIỆM VIDEO & POSTER NGAY BÊN DƯỚI:**`,
             generatedImage: {
               url: posterSvgUrl,
-              prompt: "Poster AI Chuẩn ChatGPT: Bí Quyết Săn Điểm 10",
+              prompt: "Poster Học Tập Max10 AI: Bí Quyết Săn Điểm 10",
               enhancedPrompt: "Vietnamese Educational Poster with Real Content",
               seed: 12345,
               aspectRatio: "3:4",
@@ -3613,7 +3613,7 @@ Chế độ hiện tại: ${
             generatedImage: generatedImagesList[0],
             generatedImages: generatedImagesList.length > 0 ? generatedImagesList : undefined,
             generatedVideo: generatedVideoResult,
-            modelEngine: "Max10 Gemini 4 Ultra",
+            modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
           });
         }
       }
@@ -3700,14 +3700,14 @@ Chế độ hiện tại: ${
           generatedImage: fallbackImages[0],
           generatedImages: fallbackImages.length > 0 ? fallbackImages : undefined,
           generatedVideo: fallbackVideo,
-          modelEngine: "Max10 Gemini 4 Ultra",
+          modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
         });
       }
 
       res.json({
         success: true,
         reply: response.text || "Xin lỗi bạn, Max10 chưa xử lý được câu hỏi này. Bạn hãy thử gửi lại nhé!",
-        modelEngine: "Max10 Gemini 4 Ultra",
+        modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
       });
     } catch (err: any) {
       console.error("Chat error, activating smart offline solver fallback:", err?.message || err);
@@ -7938,7 +7938,8 @@ Yêu cầu kịch bản video gồm:
   // ==========================================
   app.post("/api/friends/messages", (req, res) => {
     const { senderId, senderName, senderAvatar, recipientId, content } = req.body;
-    if (!senderId || !recipientId || !content) {
+    const hasAttachment = Boolean(req.body?.attachment?.url);
+    if (!senderId || !recipientId || (!content && !hasAttachment)) {
       return res.status(400).json({ success: false, error: "Missing senderId, recipientId, or content" });
     }
 
@@ -7961,7 +7962,7 @@ Yêu cầu kịch bản video gồm:
 
     if (!db.directMessages) db.directMessages = [];
 
-    const rawContent = (content || "").trim();
+    const rawContent = (content || (hasAttachment ? "[Hình ảnh đính kèm]" : "")).trim();
     if (!rawContent) {
       return res.status(400).json({ success: false, error: "Tin nhắn không được để trống" });
     }
@@ -7973,6 +7974,7 @@ Yêu cầu kịch bản video gồm:
     const existingMsg = db.directMessages.find((m: any) => {
       if (m.id === msgId) return true;
       if (
+        !hasAttachment &&
         m.senderId === senderId &&
         m.recipientId === recipientId &&
         (m.content || "").trim() === rawContent &&
@@ -7998,6 +8000,7 @@ Yêu cầu kịch bản video gồm:
       timestamp: req.body.timestamp || formatVietnamTime(msgCreatedAt),
       createdAt: msgCreatedAt,
       ...(req.body.replyTo && req.body.replyTo.content ? { replyTo: req.body.replyTo } : {}),
+      ...(hasAttachment ? { attachment: req.body.attachment } : {}),
     };
 
     db.directMessages.push(newMsg);
@@ -8657,13 +8660,17 @@ Yêu cầu kịch bản video gồm:
     return false;
   };
 
-  // Group Messages GET, POST & Read Receipts (Human-only, AI blocked)
+  // Group Messages GET, POST & Read Receipts (Human-only by default, explicit @Max10 AI mention replies allowed)
   app.get("/api/groups/:id/messages", (req, res) => {
     const groupId = req.params.id;
     const db = loadSocialDb();
     if (!db.groupMessages) db.groupMessages = {};
     if (!db.groupReadReceipts) db.groupReadReceipts = {};
-    const msgs = (db.groupMessages[groupId] || []).filter((m: any) => !isGroupAiBlockedEntity(m));
+    const msgs = (db.groupMessages[groupId] || []).filter(
+      (m: any) =>
+        !isGroupAiBlockedEntity(m) ||
+        (Boolean(m?.triggeredByMention) && m?.senderId === "ai-max10-mention")
+    );
     const rawReceipts = db.groupReadReceipts[groupId] || {};
     const readReceipts = Object.values(rawReceipts).filter(
       (r: any) => r && r.userId && r.lastReadMessageId && !isGroupAiBlockedEntity(r)
@@ -8674,14 +8681,17 @@ Yêu cầu kịch bản video gồm:
   app.post("/api/groups/:id/messages", (req, res) => {
     const groupId = req.params.id;
     const msg = req.body;
-    if (!msg || !msg.content) {
+    if (!msg || (!msg.content && !msg.attachment?.url)) {
       return res.status(400).json({ success: false, error: "Nội dung tin nhắn trống" });
     }
-    // Block AI auto-replies inside group chat completely
-    if (isGroupAiBlockedEntity(msg)) {
+    const isExplicitMentionAiReply =
+      Boolean(msg.triggeredByMention) && msg.senderId === "ai-max10-mention";
+
+    // Block uninvited AI auto-replies inside group chat, allow explicit @Max10 AI replies
+    if (isGroupAiBlockedEntity(msg) && !isExplicitMentionAiReply) {
       return res.status(403).json({
         success: false,
-        error: "AI đã bị tắt trong chat nhóm. Chỉ thành viên thật mới được nhắn tin.",
+        error: "AI chỉ trả lời trong nhóm khi được nhắc tên @Max10 AI.",
       });
     }
 
@@ -8693,7 +8703,8 @@ Yêu cầu kịch bản video gồm:
 
     const newMsg = {
       ...msg,
-      isAi: false,
+      isAi: isExplicitMentionAiReply ? true : false,
+      ...(isExplicitMentionAiReply ? { triggeredByMention: true } : {}),
       id: msg.id || ("gmsg-" + Date.now() + "-" + Math.random().toString(36).substring(2, 6)),
       groupId,
       createdAt: msg.createdAt || Date.now(),

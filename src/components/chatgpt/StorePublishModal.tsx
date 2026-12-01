@@ -590,18 +590,18 @@ npx cap open ios       # Mở Xcode để đóng gói đưa lên App Store`;
                   </div>
                 </div>
 
-                {/* How to publish in AI Studio instruction */}
+                {/* How to publish instruction */}
                 <div className="p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/40 space-y-2.5">
                   <div className="flex items-center gap-1.5 text-slate-900 dark:text-white font-bold text-xs sm:text-sm">
                     <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span>Cách bấm Xuất Bản trên AI Studio</span>
+                    <span>Cách bấm Xuất Bản trên Hệ thống Max10</span>
                   </div>
                   <ol className="space-y-1.5 text-xs text-slate-600 dark:text-zinc-300">
                     <li className="flex items-start gap-2">
                       <span className="w-4 h-4 rounded-full bg-emerald-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                         1
                       </span>
-                      <span>Nhìn lên góc <strong>trên cùng bên phải</strong> của màn hình Google AI Studio.</span>
+                      <span>Nhìn lên góc <strong>trên cùng bên phải</strong> của bảng điều khiển xuất bản hệ thống.</span>
                     </li>
                     <li className="flex items-start gap-2">
                       <span className="w-4 h-4 rounded-full bg-emerald-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">

@@ -79,6 +79,7 @@ import {
   Megaphone,
   Wand2,
   Code2,
+  SquarePen,
 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import { ChatGPTVideoPlayer } from './ChatGPTVideoPlayer';
@@ -1471,7 +1472,12 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             const merged: GroupChatMessage[] = [];
             [...currentList, ...data.messages].forEach((m: GroupChatMessage) => {
               if (!m || !m.id || seen.has(m.id)) return;
-              if (m.isAi || m.senderRole === 'ai_tutor' || isAiEntity({ id: m.senderId, name: m.senderName, isAi: m.isAi, role: m.senderRole })) {
+              const isAllowedMentionAi =
+                Boolean(m.triggeredByMention) && m.senderId === 'ai-max10-mention';
+              if (
+                !isAllowedMentionAi &&
+                (m.isAi || m.senderRole === 'ai_tutor' || isAiEntity({ id: m.senderId, name: m.senderName, isAi: m.isAi, role: m.senderRole }))
+              ) {
                 return;
               }
               seen.add(m.id);
@@ -1817,15 +1823,18 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           const payload = JSON.parse(String(evt.data || '{}'));
           if (payload?.type === 'group:message' && payload.groupId && payload.message) {
             const incomingMsg = payload.message as GroupChatMessage;
+            const isAllowedMentionAi =
+              Boolean(incomingMsg.triggeredByMention) && incomingMsg.senderId === 'ai-max10-mention';
             if (
-              incomingMsg.isAi ||
-              incomingMsg.senderRole === 'ai_tutor' ||
-              isAiEntity({
-                id: incomingMsg.senderId,
-                name: incomingMsg.senderName,
-                isAi: incomingMsg.isAi,
-                role: incomingMsg.senderRole,
-              })
+              !isAllowedMentionAi &&
+              (incomingMsg.isAi ||
+                incomingMsg.senderRole === 'ai_tutor' ||
+                isAiEntity({
+                  id: incomingMsg.senderId,
+                  name: incomingMsg.senderName,
+                  isAi: incomingMsg.isAi,
+                  role: incomingMsg.senderRole,
+                }))
             ) {
               return;
             }
@@ -1892,7 +1901,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
   }, [activeUserId, activeFriendId, activeGroupId, activeMode, isRealAdmin]);
 
   useEffect(() => {
-    if (isRealAdmin && activeMode === 'direct' && !activeFriendId) {
+    if (activeMode === 'direct' && !activeFriendId) {
       setActiveFriendId('all_broadcast');
     }
   }, [isRealAdmin, activeMode, activeFriendId]);
@@ -2257,6 +2266,106 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
   // Input & Sending State
   const [inputMessage, setInputMessage] = useState<string>('');
   const [isAiReplying, setIsAiReplying] = useState<boolean>(false);
+  const [aiStatusLabel, setAiStatusLabel] = useState<string>('Max10 AI đang xử lý...');
+  const [pendingAttachment, setPendingAttachment] = useState<{
+    type: 'image';
+    url: string;
+    name: string;
+    mimeType: string;
+    base64Data: string;
+  } | null>(null);
+  const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
+  const [showGroupInfoDrawer, setShowGroupInfoDrawer] = useState<boolean>(false);
+  const composerFileInputRef = useRef<HTMLInputElement>(null);
+
+  const formatMessageTimeDivider = (createdAt?: number, fallback?: string): string => {
+    if (!createdAt || Number.isNaN(createdAt)) {
+      return fallback || 'Hôm nay';
+    }
+    const d = new Date(createdAt);
+    const now = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const isToday =
+      d.getDate() === now.getDate() &&
+      d.getMonth() === now.getMonth() &&
+      d.getFullYear() === now.getFullYear();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const isYesterday =
+      d.getDate() === yesterday.getDate() &&
+      d.getMonth() === yesterday.getMonth() &&
+      d.getFullYear() === yesterday.getFullYear();
+    if (isToday) return `Hôm nay · ${hh}:${mm}`;
+    if (isYesterday) return `Hôm qua · ${hh}:${mm}`;
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${dd}/${mo}/${yyyy} · ${hh}:${mm}`;
+  };
+
+  const handleAttachImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setToastMessage('Vui lòng chọn tệp hình ảnh (PNG, JPG, WEBP...).');
+      setTimeout(() => setToastMessage(''), 3000);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (!dataUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.85);
+          const base64Data = compressed.split(',')[1] || '';
+          setPendingAttachment({
+            type: 'image',
+            url: compressed,
+            name: file.name,
+            mimeType: 'image/jpeg',
+            base64Data,
+          });
+        } else {
+          const base64Data = dataUrl.split(',')[1] || '';
+          setPendingAttachment({
+            type: 'image',
+            url: dataUrl,
+            name: file.name,
+            mimeType: file.type,
+            base64Data,
+          });
+        }
+      };
+      img.onerror = () => {
+        const base64Data = dataUrl.split(',')[1] || '';
+        setPendingAttachment({
+          type: 'image',
+          url: dataUrl,
+          name: file.name,
+          mimeType: file.type,
+          base64Data,
+        });
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Search state for groups and friends
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -2268,8 +2377,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     const rulesText = `📜 NỘI QUY NHÓM CHAT HỌC SINH (THCS NGUYỄN DU)
 - Tự do trò chuyện, thoải mái kết bạn và học cùng nhau.
 - Xưng hô mày - tao thân mật thoải mái, không cấm đoán.
-- CHỈ CÓ NGƯỜI THẬT MỚI ĐƯỢC NHẮN TIN, TUYỆT ĐỐI KHÔNG CHO AI NHẮN!
-- Nếu cần giải bài cùng Max10 AI, hãy chuyển sang mục Trò chuyện riêng.`;
+- CHỈ CÓ NGƯỜI THẬT MỚI ĐƯỢC NHẮN TIN, TUYỆT ĐỐI KHÔNG TỰ Ý SPAM AI!
+- Gõ @Max10 AI khi muốn nhờ AI giải bài tập hoặc vẽ ảnh minh họa cho cả nhóm.`;
 
     if (navigator?.clipboard?.writeText) {
       navigator.clipboard.writeText(rulesText);
@@ -2752,11 +2861,206 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, currentDirectMsgs, isAiReplying, activeMode]);
 
+  // Helper to run @Max10 AI (homework solving OR illustration image generation) when explicitly tagged
+  const triggerMax10AiInConversation = async (params: {
+    mode: 'direct' | 'group';
+    rawText: string;
+    userMsgId: string;
+    targetId: string;
+    targetName: string;
+    subChannelId?: string;
+    attachmentSnapshot?: {
+      type: 'image';
+      url: string;
+      name: string;
+      mimeType: string;
+      base64Data: string;
+    } | null;
+  }) => {
+    const cleanQuery = params.rawText
+      .replace(/@max10\s*ai/gi, '')
+      .replace(/@max10/gi, '')
+      .replace(/(^|\s)@ai(?=\s|$|[.,!?])/gi, '$1')
+      .trim();
+
+    const effectiveQuery =
+      cleanQuery ||
+      (params.attachmentSnapshot
+        ? 'Hãy phân tích và giải chi tiết bài tập trong hình ảnh đính kèm này.'
+        : 'Xin chào! Hãy hướng dẫn ngắn gọn cách bạn có thể giải bài tập và vẽ ảnh minh họa cho nhóm.');
+
+    const wantsImage =
+      !params.attachmentSnapshot &&
+      /(^|\s)(vẽ|tạo ảnh|vẽ ảnh|minh họa|poster|tranh|hình ảnh|bức tranh|draw|illustrate|generate image)/i.test(
+        effectiveQuery
+      );
+
+    setIsAiReplying(true);
+    setAiStatusLabel(
+      wantsImage ? 'Max10 AI đang vẽ ảnh minh họa cho mọi người...' : 'Max10 AI đang giải bài tập...'
+    );
+
+    try {
+      let replyText = '';
+      let imageResult: { url: string; fallbackUrl?: string; name?: string } | null = null;
+
+      const max10Res = await fetch('/api/max10', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: wantsImage ? 'image' : 'chat',
+          forceImageMode: wantsImage,
+          prompt: effectiveQuery,
+          messages: [
+            {
+              role: 'user',
+              content: wantsImage
+                ? effectiveQuery
+                : `Bạn là Max10 AI - Gia sư Điểm 10 được @tag trong ${
+                    params.mode === 'group' ? `nhóm học tập "${params.targetName}"` : `cuộc trò chuyện cùng "${params.targetName}"`
+                  }. Thành viên "${activeUserName}" vừa hỏi: "${effectiveQuery}". Hãy giải bài chi tiết, trình bày rõ ràng từng bước để mọi người cùng xem.`,
+              ...(params.attachmentSnapshot
+                ? {
+                    attachment: {
+                      name: params.attachmentSnapshot.name,
+                      mimeType: params.attachmentSnapshot.mimeType,
+                      data: params.attachmentSnapshot.base64Data,
+                    },
+                  }
+                : {}),
+            },
+          ],
+        }),
+      });
+
+      if (max10Res.ok) {
+        const data = await max10Res.json();
+        if (data?.type === 'image' && data?.content) {
+          imageResult = {
+            url: data.content,
+            fallbackUrl: data.fallbackUrl,
+            name: effectiveQuery.slice(0, 70),
+          };
+          replyText = `🎨 **Max10 AI** đã vẽ xong ảnh minh họa theo yêu cầu của **${activeUserName}**:\n> ${effectiveQuery}`;
+        } else {
+          replyText = data?.content || data?.reply || data?.text || '';
+        }
+      }
+
+      if (!replyText && !imageResult) {
+        const fallbackRes = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: `Bạn là Max10 AI - Gia sư Điểm 10 được gọi trong "${params.targetName}". Nội dung hỏi: "${effectiveQuery}". Hãy giải bài chi tiết, dễ hiểu.`,
+            grade: currentGrade,
+            subject: 'Toán',
+            countryCode,
+            bilingualMode,
+            userName: activeUserName,
+          }),
+        });
+        if (fallbackRes.ok) {
+          const fallbackData = await fallbackRes.json();
+          replyText = fallbackData?.reply || fallbackData?.text || '';
+        }
+      }
+
+      if (!replyText && !imageResult) {
+        replyText = `Chào **${activeUserName}** và cả nhóm! Max10 AI đã nhận được câu hỏi *"${effectiveQuery}"*, bạn hãy thử gửi lại đề bài chi tiết hoặc mô tả rõ hơn nhé!`;
+      }
+
+      const aiNow = Date.now();
+      const aiTimeStr = formatAccurateTime(aiNow);
+
+      if (params.mode === 'group') {
+        const aiGroupMsg: GroupChatMessage = {
+          id: 'ai-mention-' + aiNow + '-' + Math.random().toString(36).substring(2, 6),
+          groupId: params.targetId,
+          subChannelId: params.subChannelId,
+          senderId: 'ai-max10-mention',
+          senderName: 'Max10 AI',
+          senderAvatar: '/max10-avatar.jpg',
+          senderRole: 'ai_tutor',
+          isAi: true,
+          triggeredByMention: true,
+          content: replyText,
+          timestamp: aiTimeStr,
+          createdAt: aiNow,
+          status: 'delivered',
+          replyTo: {
+            id: params.userMsgId,
+            senderName: activeUserName,
+            content: params.rawText || '[Hình ảnh đính kèm]',
+          },
+          ...(imageResult
+            ? {
+                attachment: {
+                  type: 'image',
+                  url: imageResult.url,
+                  fallbackUrl: imageResult.fallbackUrl,
+                  name: imageResult.name,
+                },
+              }
+            : {}),
+        };
+
+        setGroupMessages((prev) => ({
+          ...prev,
+          [params.targetId]: [...(prev[params.targetId] || []), aiGroupMsg],
+        }));
+
+        fetch(`/api/groups/${encodeURIComponent(params.targetId)}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(aiGroupMsg),
+        }).catch(() => {});
+      } else {
+        const aiDmReply: DirectChatMessage = {
+          id: 'ai-mention-dm-' + aiNow,
+          senderId: 'ai-max10-dm',
+          senderName: 'Max10 AI',
+          senderAvatar: '/max10-avatar.jpg',
+          recipientId: params.targetId,
+          content: replyText,
+          timestamp: aiTimeStr,
+          createdAt: aiNow,
+          replyTo: {
+            id: params.userMsgId,
+            senderName: activeUserName,
+            content: params.rawText || '[Hình ảnh đính kèm]',
+          },
+          ...(imageResult
+            ? {
+                attachment: {
+                  type: 'image',
+                  url: imageResult.url,
+                  fallbackUrl: imageResult.fallbackUrl,
+                  name: imageResult.name,
+                },
+              }
+            : {}),
+        };
+        setDirectMessages((prev) => ({
+          ...prev,
+          [params.targetId]: [...(prev[params.targetId] || []), aiDmReply],
+        }));
+      }
+    } catch {
+      setToastMessage('Max10 AI tạm thời bận, vui lòng thử lại sau giây lát!');
+      setTimeout(() => setToastMessage(''), 3000);
+    } finally {
+      setIsAiReplying(false);
+    }
+  };
+
   // Handle Send Message (Direct chat: allows profanity between friends; Group chat: strictly bans profanity)
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const text = inputMessage.trim();
-    if (!text) return;
+    const rawInput = inputMessage.trim();
+    const attachmentSnapshot = pendingAttachment;
+    if (!rawInput && !attachmentSnapshot) return;
+    const text = rawInput || (attachmentSnapshot ? `📷 Đã gửi ảnh: ${attachmentSnapshot.name}` : '');
 
     const nowMs = Date.now();
     const timeStr = formatAccurateTime(nowMs);
@@ -2781,6 +3085,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
       setIsSendingDm(true);
 
       setInputMessage('');
+      setPendingAttachment(null);
 
       // If sending in the official Admin Updates & Messages channel ('all_broadcast')
       if (activeFriend.id === 'all_broadcast') {
@@ -2848,19 +3153,30 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         createdAt: nowMs,
         status: 'delivered',
         replyTo: currentReply,
+        ...(attachmentSnapshot
+          ? {
+              attachment: {
+                type: 'image',
+                url: attachmentSnapshot.url,
+                name: attachmentSnapshot.name,
+              },
+            }
+          : {}),
       };
       setReplyingTo(null);
 
       setDirectMessages((prev) => {
         const currentList = prev[activeFriend.id] || [];
-        const isDuplicate = currentList.some(
-          (m) =>
-            m.id === dmMsgId ||
-            (m.senderId === activeUserId &&
-              m.recipientId === activeFriend.id &&
-              (m.content || '').trim() === text &&
-              Math.abs((m.createdAt || 0) - nowMs) < 5000)
-        );
+        const isDuplicate =
+          !attachmentSnapshot &&
+          currentList.some(
+            (m) =>
+              m.id === dmMsgId ||
+              (m.senderId === activeUserId &&
+                m.recipientId === activeFriend.id &&
+                (m.content || '').trim() === text &&
+                Math.abs((m.createdAt || 0) - nowMs) < 5000)
+          );
         if (isDuplicate) return prev;
         return {
           ...prev,
@@ -2891,7 +3207,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         }).catch(() => {});
       }
 
-      // Persist direct message to server (Exact ID + replyTo preserved)
+      // Persist direct message to server (Exact ID + replyTo + attachment preserved)
       fetch('/api/friends/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2905,6 +3221,15 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           timestamp: timeStr,
           createdAt: nowMs,
           replyTo: currentReply,
+          ...(attachmentSnapshot
+            ? {
+                attachment: {
+                  type: 'image',
+                  url: attachmentSnapshot.url,
+                  name: attachmentSnapshot.name,
+                },
+              }
+            : {}),
         }),
       })
         .catch(() => {})
@@ -2942,6 +3267,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
         if (shouldAutoReply) {
           setIsAiReplying(true);
+          setAiStatusLabel('Quản trị viên Max10 đang phản hồi...');
           try {
             const resAdmin = await fetch('/api/chat', {
               method: 'POST',
@@ -2996,51 +3322,21 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         }
       }
 
-      // Allow @Max10 AI inside 1-1 Direct Chat too!
+      // Allow @Max10 AI inside 1-1 Direct Chat too (supports solving homework & drawing illustrations)!
       const isTaggingAiDm =
         lowerDm.includes('@max10 ai') ||
         lowerDm.includes('@max10') ||
         /(^|\s)@ai(\s|$|[.,!?])/.test(lowerDm);
 
       if (isTaggingAiDm) {
-        setIsAiReplying(true);
-        try {
-          const resAi = await fetch('/api/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              message: `Bạn là Max10 AI - Gia sư Điểm 10 THCS được gọi vào cuộc trò chuyện 1-1 giữa "${activeUserName}" và "${activeFriend.name}". Nội dung hỏi: "${text}". Hãy giải bài chi tiết, ngắn gọn, dễ hiểu.`,
-              grade: currentGrade,
-              subject: 'Toán',
-              countryCode,
-              bilingualMode,
-              userName: activeUserName,
-            }),
-          });
-          const dataAi = await resAi.json();
-          const aiReplyText =
-            dataAi?.reply ||
-            dataAi?.text ||
-            `Chào **${activeUserName}** và **${activeFriend.name}**! Max10 AI đã có mặt để hỗ trợ hai bạn giải bài tập. Hãy gửi đề bài chi tiết nhé!`;
-
-          const aiDmReply: DirectChatMessage = {
-            id: 'ai-dm-' + Date.now(),
-            senderId: 'ai-max10-dm',
-            senderName: 'Max10 AI (Gia sư Điểm 10)',
-            senderAvatar: '/max10-avatar.jpg',
-            recipientId: activeFriend.id,
-            content: aiReplyText,
-            timestamp: formatAccurateTime(Date.now()),
-            createdAt: Date.now(),
-          };
-          setDirectMessages((prev) => ({
-            ...prev,
-            [activeFriend.id]: [...(prev[activeFriend.id] || []), aiDmReply],
-          }));
-        } catch {
-        } finally {
-          setIsAiReplying(false);
-        }
+        await triggerMax10AiInConversation({
+          mode: 'direct',
+          rawText: text,
+          userMsgId: dmMsgId,
+          targetId: activeFriend.id,
+          targetName: activeFriend.name,
+          attachmentSnapshot,
+        });
       }
       return;
     }
@@ -3123,12 +3419,14 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     }
 
     setInputMessage('');
+    setPendingAttachment(null);
     setMentionQuery(null);
 
     // Clean group message sent normally:
     const isSenderChannelAdmin = isAdminForGroup(activeGroup, activeUserId);
+    const userMsgId = 'msg-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
     const userMsg: GroupChatMessage = {
-      id: 'msg-' + Date.now(),
+      id: userMsgId,
       groupId: activeGroupId,
       subChannelId: discordChannel,
       senderId: activeUserId,
@@ -3140,6 +3438,15 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
       createdAt: nowMs,
       status: 'delivered',
       replyTo: replyingTo || undefined,
+      ...(attachmentSnapshot
+        ? {
+            attachment: {
+              type: 'image',
+              url: attachmentSnapshot.url,
+              name: attachmentSnapshot.name,
+            },
+          }
+        : {}),
     };
     setReplyingTo(null);
 
@@ -3165,8 +3472,6 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
     const lower = text.toLowerCase();
 
-    // Group Chat is 100% real-human communication: notify Admin manually on @Admin without AI auto-reply,
-    // and completely block AI bots/auto-replies from jumping into group discussions.
     const isTaggingAdmin =
       !isRealAdmin &&
       (discordChannel === 'admin_news' ||
@@ -3192,6 +3497,24 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     if (isTaggingAdmin) {
       setToastMessage('📩 Đã gửi @tag cho Quản trị viên — thành viên/Admin sẽ trả lời trực tiếp!');
       setTimeout(() => setToastMessage(''), 3500);
+    }
+
+    // Group Chat stays human-only for normal messages, and ONLY invokes @Max10 AI when explicitly mentioned!
+    const isTaggingMax10Ai =
+      lower.includes('@max10 ai') ||
+      lower.includes('@max10') ||
+      /(^|\s)@ai(\s|$|[.,!?])/.test(lower);
+
+    if (isTaggingMax10Ai) {
+      await triggerMax10AiInConversation({
+        mode: 'group',
+        rawText: text,
+        userMsgId,
+        targetId: activeGroupId,
+        targetName: activeGroup.name,
+        subChannelId: discordChannel,
+        attachmentSnapshot,
+      });
     }
   };
 
@@ -3889,17 +4212,21 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
   }, [currentDirectMsgs, chatSearchText, activeFriendId, hiddenOtherBroadcastAt, activeUserId]);
 
   const displayedGroupMsgs = useMemo(() => {
-    // Chỉ hiển thị tin nhắn giữa các thành viên thật với nhau, chặn hoàn toàn AI Bot / trợ lý AI trong chat nhóm
-    const cleanMsgs = messages.filter(
-      (m) =>
-        m &&
+    // Hiển thị tin nhắn giữa các thành viên thật với nhau, chỉ cho phép AI khi được người dùng gọi @Max10 AI
+    const cleanMsgs = messages.filter((m) => {
+      if (!m) return false;
+      const isAllowedMentionAi =
+        Boolean(m.triggeredByMention) && m.senderId === 'ai-max10-mention';
+      if (isAllowedMentionAi) return true;
+      return (
         !m.isAi &&
         m.senderRole !== 'ai_tutor' &&
         !isAiEntity({ id: m.senderId, name: m.senderName, isAi: m.isAi, role: m.senderRole }) &&
         m.senderId !== 'user-quynh' &&
         !(m.senderId || '').startsWith('teacher-') &&
         !(m.senderId || '').startsWith('std-')
-    );
+      );
+    });
 
     let scopedMsgs = cleanMsgs;
     if (discordChannel === 'admin_news') {
@@ -4029,11 +4356,18 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     return map;
   }, [activeMode, activeGroupId, groupReadReceipts, displayedGroupMsgs, activeUserId, discordChannel]);
 
-  // Compute live @mention candidates: in Group Chat ONLY real human members + real Admin (NO AI)
+  // Compute live @mention candidates: includes @Max10 AI (when explicitly tagged), Admin, and real members
   const mentionCandidates = useMemo(() => {
     if (mentionQuery === null) return [];
     const q = mentionQuery.toLowerCase().trim();
     const list: Array<{ id: string; name: string; roleLabel: string; avatar?: string; isAi?: boolean; isAdmin?: boolean }> = [
+      {
+        id: 'ai-max10-mention',
+        name: 'Max10 AI',
+        roleLabel: 'Gia sư AI · Giải bài tập hoặc vẽ ảnh minh họa cho cả nhóm',
+        avatar: '/max10-avatar.jpg',
+        isAi: true,
+      },
       {
         id: ADMIN_ID,
         name: `${ADMIN_NAME} (Admin)`,
@@ -4042,17 +4376,6 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         isAi: false,
         isAdmin: true,
       },
-      ...(activeMode === 'direct'
-        ? [
-            {
-              id: 'ai-max10-group',
-              name: 'Max10 AI',
-              roleLabel: 'Gia sư AI · Hỗ trợ giải bài khi được @tag',
-              avatar: '/max10-avatar.jpg',
-              isAi: true,
-            },
-          ]
-        : []),
     ];
 
     if (activeMode === 'group' && activeGroup) {
@@ -4661,60 +4984,51 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
       {/* ZALO WEB / MESSENGER MINIMALIST 2-COLUMN WORKSPACE: 1. Conversation List | 2. Main Chat Area */}
       <div className="flex flex-1 min-h-0 w-full overflow-hidden relative">
-        {/* 1. LEFT CONVERSATION LIST SIDEBAR */}
+        {/* 1. LEFT CONVERSATION LIST SIDEBAR (MESSENGER WEB MINIMALIST) */}
         <aside
           className={`${
             mobileShowChat || showCommunitiesView ? 'hidden md:flex' : 'flex'
-          } w-full md:w-[320px] lg:w-[340px] flex-col shrink-0 border-r select-none ${
+          } w-full md:w-[320px] lg:w-[350px] flex-col shrink-0 border-r select-none ${
             isDark
-              ? 'bg-slate-950/90 border-white/[0.08] text-slate-200'
-              : 'bg-white border-slate-200/90 text-slate-800'
+              ? 'bg-slate-950 border-white/[0.08] text-slate-200'
+              : 'bg-white border-slate-200/80 text-slate-800'
           }`}
         >
-          {/* Left Top Header: User Profile + Tìm bạn + Tạo nhóm */}
-          <div
-            className={`px-3.5 pt-3.5 pb-2.5 flex items-center justify-between gap-2 shrink-0 border-b ${
-              isDark ? 'border-white/[0.06]' : 'border-slate-100'
-            }`}
-          >
+          {/* Left Top Header: "Đoạn chat" + Circular Action Buttons */}
+          <div className="px-4 pt-4 pb-2 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <UserAvatarWithStatus
-                name={activeUserName}
-                src={activeUserAvatar}
-                presenceStatus={userPresence}
-                frameId={myDecoration.frameId}
-                size="sm"
-                isEditable={true}
-                onStatusChange={handleUpdatePresenceStatus}
-                onClick={() => {
-                  if (onOpenAvatarModal) onOpenAvatarModal();
-                  else setShowDecorationModal(true);
-                }}
-              />
-              <div className="min-w-0">
-                <h2 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
-                  Tin nhắn &amp; Nhóm
-                </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {activeUserName} · {PRESENCE_STATUS_CONFIG[userPresence]?.shortLabel || 'Trực tuyến'}
-                </p>
-              </div>
+              <h2 className="text-[22px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-none">
+                Đoạn chat
+              </h2>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowCreateGroupModal(true)}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  isDark
+                    ? 'bg-white/[0.08] hover:bg-white/[0.14] text-slate-100'
+                    : 'bg-[#f0f2f5] hover:bg-[#e4e6eb] text-slate-800'
+                }`}
+                title="Tạo nhóm học tập mới"
+              >
+                <SquarePen className="w-[18px] h-[18px]" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => handleOpenFriendsModal('find_friends')}
-                className={`relative p-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                   isDark
-                    ? 'bg-white/[0.05] hover:bg-white/[0.1] text-slate-200'
-                    : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700'
+                    ? 'bg-white/[0.08] hover:bg-white/[0.14] text-slate-100'
+                    : 'bg-[#f0f2f5] hover:bg-[#e4e6eb] text-slate-800'
                 }`}
                 title="Tìm bạn mới & Lời mời kết bạn"
               >
-                <UserPlus className="w-4 h-4 text-emerald-500" />
+                <UserPlus className="w-[18px] h-[18px]" />
                 {friendRequests.incoming.length > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-950">
                     {friendRequests.incoming.length}
                   </span>
                 )}
@@ -4722,38 +5036,44 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
               <button
                 type="button"
-                onClick={() => setShowCreateGroupModal(true)}
-                className={`p-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                  isDark
-                    ? 'bg-white/[0.05] hover:bg-white/[0.1] text-slate-200'
-                    : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700'
+                onClick={() => {
+                  setCommunityCategoryFilter('all');
+                  setShowCommunitiesView((prev) => !prev);
+                  setMobileShowChat(true);
+                }}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  showCommunitiesView
+                    ? 'bg-[#0084ff] text-white'
+                    : isDark
+                    ? 'bg-white/[0.08] hover:bg-white/[0.14] text-slate-100'
+                    : 'bg-[#f0f2f5] hover:bg-[#e4e6eb] text-slate-800'
                 }`}
-                title="Tạo nhóm học tập mới"
+                title="Khám phá cộng đồng học tập & trò chơi"
               >
-                <Users className="w-4 h-4 text-emerald-500" />
+                <Globe className="w-[18px] h-[18px]" />
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowDecorationModal(true)}
-                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                   isDark
-                    ? 'bg-white/[0.05] hover:bg-white/[0.1] text-amber-300'
-                    : 'bg-slate-100 hover:bg-slate-200/80 text-amber-600'
+                    ? 'bg-white/[0.08] hover:bg-white/[0.14] text-amber-300'
+                    : 'bg-[#f0f2f5] hover:bg-[#e4e6eb] text-amber-600'
                 }`}
                 title="Trang trí hồ sơ & Huy hiệu"
               >
-                <Palette className="w-4 h-4" />
+                <Palette className="w-[18px] h-[18px]" />
               </button>
 
               {onLogout && (
                 <button
                   type="button"
                   onClick={onLogout}
-                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                     isDark
-                      ? 'bg-white/[0.05] hover:bg-rose-500/20 text-slate-400 hover:text-rose-400'
-                      : 'bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600'
+                      ? 'bg-white/[0.08] hover:bg-rose-500/20 text-slate-300 hover:text-rose-400'
+                      : 'bg-[#f0f2f5] hover:bg-rose-50 text-slate-600 hover:text-rose-600'
                   }`}
                   title="Đăng xuất"
                 >
@@ -4763,115 +5083,96 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
           </div>
 
-          {/* Search Input + 3 Filter Tabs */}
-          <div className="px-3.5 pt-2.5 pb-2 space-y-2.5 shrink-0">
+          {/* Pill Search Bar + Filter Pills */}
+          <div className="px-4 pt-1 pb-2.5 space-y-2.5 shrink-0">
             <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm kiếm bạn bè, nhóm học tập..."
-                className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs outline-none transition-colors ${
+                placeholder="Tìm kiếm trên Max10 Chat"
+                className={`w-full pl-10 pr-8 py-2 rounded-full text-[13px] outline-none transition-colors ${
                   isDark
-                    ? 'bg-slate-900 border border-white/[0.08] text-slate-100 placeholder-slate-500 focus:border-emerald-500/60'
-                    : 'bg-slate-100 border border-transparent text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-500'
+                    ? 'bg-slate-900 border border-white/[0.08] text-slate-100 placeholder-slate-500 focus:border-sky-500/60'
+                    : 'bg-[#f0f2f5] border border-transparent text-slate-900 placeholder-slate-500 focus:bg-[#e8eaef]'
                 }`}
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
 
-            {/* 3 Clean Filter Tabs: Tất cả | Nhóm học tập | Bạn bè */}
-            <div
-              className={`grid grid-cols-3 gap-1 p-1 rounded-xl ${
-                isDark ? 'bg-slate-900/90 border border-white/[0.06]' : 'bg-slate-100'
-              }`}
-            >
+            {/* Clean Messenger Filter Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
               {[
                 { id: 'all' as const, label: 'Tất cả' },
                 { id: 'groups' as const, label: 'Nhóm học tập' },
                 { id: 'friends' as const, label: 'Bạn bè' },
               ].map((tab) => {
-                const isActive = filterTab === tab.id && categoryFilter === 'all';
+                const isActive = filterTab === tab.id && categoryFilter === 'all' && !showCommunitiesView;
                 return (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => {
+                      setShowCommunitiesView(false);
                       setCategoryFilter('all');
                       setFilterTab(tab.id);
                     }}
-                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer truncate ${
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       isActive
-                        ? 'bg-emerald-600 text-white shadow-xs'
+                        ? isDark
+                          ? 'bg-sky-500/20 text-sky-300'
+                          : 'bg-[#ebf5ff] text-[#0064d1]'
                         : isDark
-                        ? 'text-slate-400 hover:text-slate-200'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+                        : 'text-slate-600 hover:bg-[#f0f2f5] hover:text-slate-900'
                     }`}
                   >
                     {tab.label}
                   </button>
                 );
               })}
-            </div>
 
-            {/* Quick Community & Role Pills Strip */}
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
               <button
                 type="button"
                 onClick={() => handleOpenMax10Community()}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
                   !showCommunitiesView && activeMode === 'group' && activeGroupId === 'community-chat-max10'
-                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    ? isDark
+                      ? 'bg-sky-500/20 text-sky-300'
+                      : 'bg-[#ebf5ff] text-[#0064d1]'
                     : isDark
-                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
-                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    ? 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+                    : 'text-slate-600 hover:bg-[#f0f2f5] hover:text-slate-900'
                 }`}
               >
-                <Sparkles className="w-3 h-3 text-emerald-400" />
+                <Sparkles className="w-3 h-3 text-sky-500" />
                 <span>Cộng đồng Max10</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleOpenUnifiedGameCommunity()}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
                   !showCommunitiesView && activeMode === 'group' && activeGroupId === 'community-game-max10'
-                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    ? isDark
+                      ? 'bg-sky-500/20 text-sky-300'
+                      : 'bg-[#ebf5ff] text-[#0064d1]'
                     : isDark
-                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
-                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    ? 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+                    : 'text-slate-600 hover:bg-[#f0f2f5] hover:text-slate-900'
                 }`}
               >
-                <Gamepad2 className="w-3 h-3 text-emerald-500" />
+                <Gamepad2 className="w-3 h-3 text-teal-500" />
                 <span>Trò chơi</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setCommunityCategoryFilter('all');
-                  setShowCommunitiesView(true);
-                  setMobileShowChat(true);
-                }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
-                  showCommunitiesView
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : isDark
-                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
-                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <Globe className="w-3 h-3 text-sky-500" />
-                <span>Khám phá</span>
               </button>
 
               <button
@@ -4885,10 +5186,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     contextName: activeGroup?.name || 'Đấu trường Tri thức Max10',
                   });
                 }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
                   isDark
-                    ? 'bg-white/[0.04] border-white/[0.08] text-amber-300 hover:bg-white/[0.08]'
-                    : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                    ? 'text-amber-300 hover:bg-white/[0.06]'
+                    : 'text-amber-700 hover:bg-amber-50'
                 }`}
               >
                 <Swords className="w-3 h-3" />
@@ -4919,7 +5220,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   type="button"
                   disabled={!adminQuickBroadcastText.trim() || isSendingBroadcast}
                   onClick={() => handleAdminQuickBroadcast(false)}
-                  className="py-1 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[10px] cursor-pointer"
+                  className="py-1 px-2 rounded-lg bg-[#0084ff] hover:bg-[#0073e6] disabled:opacity-40 text-white font-bold text-[10px] cursor-pointer"
                 >
                   📢 Gửi Tin
                 </button>
@@ -4935,11 +5236,11 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
           )}
 
-          {/* Scrollable Unified Conversation List (Zalo / Messenger clean rows) */}
-          <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1">
+          {/* Scrollable Unified Conversation List (Messenger Web Clean Rows) */}
+          <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
             {unifiedConversations.length === 0 ? (
               <div className="px-4 py-10 text-center space-y-3">
-                <div className="w-12 h-12 mx-auto rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                <div className="w-12 h-12 mx-auto rounded-full bg-sky-500/10 text-[#0084ff] flex items-center justify-center">
                   <MessageCircle className="w-6 h-6" />
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -4949,14 +5250,14 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => handleOpenFriendsModal('find_friends')}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-full bg-[#0084ff] hover:bg-[#0073e6] text-white text-xs font-bold cursor-pointer"
                   >
                     + Tìm bạn mới
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowCreateGroupModal(true)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
                       isDark ? 'border-white/10 text-slate-200 hover:bg-white/5' : 'border-slate-200 text-slate-700 hover:bg-slate-50'
                     }`}
                   >
@@ -4982,24 +5283,24 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       }
                       handleSelectConversation(item);
                     }}
-                    className={`group flex items-center gap-3 px-3 py-2.5 rounded-2xl cursor-pointer transition-all ${
+                    className={`group flex items-center gap-3 px-2.5 py-2.5 rounded-xl cursor-pointer transition-colors ${
                       isSelected
                         ? isDark
-                          ? 'bg-emerald-500/15 border border-emerald-500/30 text-white'
-                          : 'bg-emerald-50 border border-emerald-200/80 text-slate-900'
+                          ? 'bg-sky-500/15 text-white'
+                          : 'bg-[#ebf3ff] text-slate-900'
                         : isDark
-                        ? 'border border-transparent hover:bg-white/[0.04] text-slate-200'
-                        : 'border border-transparent hover:bg-slate-100/80 text-slate-800'
+                        ? 'hover:bg-white/[0.06] text-slate-200'
+                        : 'hover:bg-[#f2f2f2] text-slate-900'
                     }`}
                   >
-                    {/* Circular Avatar + Online Indicator */}
+                    {/* Circular Avatar + Crisp Green Online Dot */}
                     <div className="relative shrink-0">
                       {item.type === 'direct' ? (
                         <UserAvatarWithStatus
                           name={item.name}
                           src={item.avatar}
                           presenceStatus={item.presenceStatus || 'online'}
-                          size="md"
+                          size="lg"
                           onClick={
                             item.id !== 'all_broadcast'
                               ? (e) => {
@@ -5020,39 +5321,43 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           }
                         />
                       ) : (
-                        <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 flex items-center justify-center text-lg">
+                        <div className="relative w-12 h-12 rounded-full bg-gradient-to-br from-sky-500/15 to-teal-500/20 border border-sky-500/25 flex items-center justify-center text-xl">
                           <span>{item.icon || '📚'}</span>
-                          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-950" />
+                          <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-[#31a24c] ring-2 ring-white dark:ring-slate-950" />
                         </div>
                       )}
                     </div>
 
-                    {/* Name + Preview + Time / Unread */}
+                    {/* Name + Muted Preview · Timestamp / Unread Dot */}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`text-[13.5px] font-bold truncate ${
-                            isSelected ? 'text-emerald-700 dark:text-emerald-300' : ''
-                          }`}
+                          className={`text-[14px] truncate ${
+                            unreadCount > 0 && !isSelected ? 'font-bold' : 'font-semibold'
+                          } ${isSelected && !isDark ? 'text-slate-950' : ''}`}
                         >
                           {item.name}
                         </span>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
-                          {item.lastTimestamp}
-                        </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p
-                          className={`text-xs truncate ${
-                            unreadCount > 0 && !isSelected
-                              ? 'font-semibold text-slate-900 dark:text-white'
-                              : 'text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          {item.lastMessage}
-                        </p>
+                        <div className="flex items-center gap-1 min-w-0 flex-1">
+                          <p
+                            className={`text-[12.5px] truncate ${
+                              unreadCount > 0 && !isSelected
+                                ? 'font-semibold text-slate-900 dark:text-white'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {item.lastMessage}
+                          </p>
+                          {item.lastTimestamp && (
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
+                              · {item.lastTimestamp}
+                            </span>
+                          )}
+                        </div>
                         {unreadCount > 0 && !isSelected && (
-                          <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-emerald-600 text-white text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums">
+                          <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#0084ff] text-white text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums">
                             {unreadCount > 99 ? '99+' : unreadCount}
                           </span>
                         )}
@@ -5069,7 +5374,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         <div
           className={`${
             mobileShowChat || showCommunitiesView ? 'flex' : 'hidden md:flex'
-          } flex-1 flex-col h-full min-w-0 ${isDark ? 'bg-slate-950' : 'bg-[#f4f6f9]'}`}
+          } flex-1 flex-col h-full min-w-0 ${isDark ? 'bg-slate-950' : 'bg-white'}`}
         >
         {showCommunitiesView ? (
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
@@ -5962,24 +6267,24 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           </div>
         ) : (
           <>
-            {/* ZALO / MESSENGER MINIMALIST CHAT HEADER */}
+            {/* MESSENGER WEB CLEAN CHAT HEADER */}
             <div
-              className={`h-14 px-3 sm:px-4 border-b flex items-center justify-between gap-2 shrink-0 ${
+              className={`h-16 px-3.5 sm:px-5 border-b flex items-center justify-between gap-3 shrink-0 shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${
                 isDark
-                  ? 'bg-slate-950/90 border-white/[0.08] text-white'
-                  : 'bg-white border-slate-200/90 text-slate-900'
+                  ? 'bg-slate-950 border-white/[0.08] text-white'
+                  : 'bg-white border-slate-200/80 text-slate-900'
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={() => setMobileShowChat(false)}
-                  className={`md:hidden p-1.5 rounded-xl shrink-0 cursor-pointer ${
-                    isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-600'
+                  className={`md:hidden w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
+                    isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-[#f0f2f5] text-slate-700'
                   }`}
-                  title="Quay lại danh sách trò chuyện"
+                  title="Quay lại danh sách đoạn chat"
                 >
-                  <ArrowLeft className="w-4 h-4" />
+                  <ArrowLeft className="w-5 h-5" />
                 </button>
 
                 {/* Active Conversation Avatar + Green Online Dot */}
@@ -5988,7 +6293,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     name={activeFriend.name}
                     src={activeFriend.avatar}
                     presenceStatus={activeFriend.presenceStatus || 'online'}
-                    size="sm"
+                    size="md"
                     onClick={
                       activeFriend.id !== 'all_broadcast'
                         ? () =>
@@ -6007,15 +6312,15 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     }
                   />
                 ) : (
-                  <div className="relative w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-base shrink-0">
+                  <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-sky-500/15 to-teal-500/20 border border-sky-500/25 flex items-center justify-center text-lg shrink-0">
                     <span>{activeGroup?.avatarIcon || '📚'}</span>
-                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-950" />
+                    <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31a24c] ring-2 ring-white dark:ring-slate-950" />
                   </div>
                 )}
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <h2 className="text-sm font-extrabold truncate">
+                    <h2 className="text-[15px] font-bold truncate text-slate-900 dark:text-white">
                       {activeConversationTitle}
                     </h2>
                     {(() => {
@@ -6026,42 +6331,34 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       return <ClassificationSquare category={cat} className="hidden sm:inline-flex shrink-0" />;
                     })()}
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
                     {activeMode === 'group'
-                      ? `#${getActiveChannelMeta(discordChannel, activeGroupId).label} · ${(activeGroup?.members || []).filter((m) => !isAiEntity(m)).length} thành viên`
+                      ? `Đang hoạt động · #${getActiveChannelMeta(discordChannel, activeGroupId).label} · ${(activeGroup?.members || []).filter((m) => !isAiEntity(m)).length} thành viên`
                       : activeConversationStatus}
                   </p>
                 </div>
               </div>
 
-              {/* Minimalist Header Actions: Tìm bạn mới | Tạo nhóm | Thi đấu | Gọi | Thành viên | Nội quy | Tìm kiếm */}
+              {/* Right Quick Actions: Mời bạn học, Gọi, Video, Thi đấu, Tìm kiếm, Thông tin nhóm */}
               <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => handleOpenFriendsModal('find_friends')}
-                  className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                  onClick={() => {
+                    if (activeMode === 'group' && activeGroup) {
+                      setShowAddMemberModal(true);
+                    } else {
+                      handleOpenFriendsModal('find_friends');
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                     isDark
-                      ? 'border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200'
-                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                      ? 'bg-white/[0.08] hover:bg-white/[0.14] text-sky-300'
+                      : 'bg-[#ebf5ff] hover:bg-[#dceeff] text-[#0064d1]'
                   }`}
-                  title="Tìm bạn mới & Kết bạn"
+                  title={activeMode === 'group' ? 'Mời bạn học vào nhóm' : 'Mời thêm bạn học mới'}
                 >
-                  <UserPlus className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Tìm bạn mới</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowCreateGroupModal(true)}
-                  className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                    isDark
-                      ? 'border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200'
-                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
-                  }`}
-                  title="Tạo nhóm học tập"
-                >
-                  <Plus className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Tạo nhóm học tập</span>
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Mời bạn học</span>
                 </button>
 
                 {!(activeMode === 'direct' && activeFriendId === 'all_broadcast') && (
@@ -6082,24 +6379,14 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           : null
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    title="Tạo trận thi đấu kiến thức"
-                  >
-                    <Swords className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Thi đấu</span>
-                  </button>
-                )}
-
-                {activeMode === 'group' && (
-                  <button
-                    type="button"
-                    onClick={() => setShowRulesModal(true)}
-                    className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                      isDark ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'
+                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      isDark
+                        ? 'text-teal-300 hover:bg-white/[0.08]'
+                        : 'text-teal-600 hover:bg-[#f0f2f5]'
                     }`}
-                    title="Nội quy & Tin ghim"
+                    title="Thi đấu kiến thức"
                   >
-                    <Pin className="w-4 h-4" />
+                    <Swords className="w-[18px] h-[18px]" />
                   </button>
                 )}
 
@@ -6125,12 +6412,12 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           : undefined,
                     })
                   }
-                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                    isDark ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    isDark ? 'text-[#0084ff] hover:bg-white/[0.08]' : 'text-[#0084ff] hover:bg-[#f0f2f5]'
                   }`}
                   title="Gọi Thoại"
                 >
-                  <Phone className="w-4 h-4" />
+                  <Phone className="w-[18px] h-[18px]" />
                 </button>
 
                 <button
@@ -6155,44 +6442,42 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           : undefined,
                     })
                   }
-                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                    isDark ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    isDark ? 'text-[#0084ff] hover:bg-white/[0.08]' : 'text-[#0084ff] hover:bg-[#f0f2f5]'
                   }`}
                   title="Gọi Video HD"
                 >
-                  <Video className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activeMode === 'group' && activeGroup) {
-                      setShowMembersModal(true);
-                    } else {
-                      handleOpenFriendsModal('my_friends');
-                    }
-                  }}
-                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                    isDark ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                  title={activeMode === 'group' ? 'Danh sách thành viên nhóm' : 'Danh sách bạn bè'}
-                >
-                  <Users className="w-4 h-4" />
+                  <Video className="w-[18px] h-[18px]" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowSearchInChat(!showSearchInChat)}
-                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                     showSearchInChat
-                      ? 'bg-emerald-600 text-white'
+                      ? 'bg-[#0084ff] text-white'
                       : isDark
-                      ? 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                      : 'text-slate-600 hover:bg-slate-100'
+                      ? 'text-slate-300 hover:bg-white/[0.08]'
+                      : 'text-slate-600 hover:bg-[#f0f2f5]'
                   }`}
                   title="Tìm kiếm tin nhắn"
                 >
-                  <Search className="w-4 h-4" />
+                  <Search className="w-[18px] h-[18px]" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowGroupInfoDrawer((prev) => !prev)}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    showGroupInfoDrawer
+                      ? 'bg-[#ebf5ff] text-[#0084ff] dark:bg-sky-500/20 dark:text-sky-300'
+                      : isDark
+                      ? 'text-[#0084ff] hover:bg-white/[0.08]'
+                      : 'text-[#0084ff] hover:bg-[#f0f2f5]'
+                  }`}
+                  title={activeMode === 'group' ? 'Thông tin nhóm' : 'Thông tin đoạn chat'}
+                >
+                  <Info className="w-[18px] h-[18px]" />
                 </button>
               </div>
             </div>
@@ -6826,17 +7111,30 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
           )}
 
-          {/* CHAT-BUBBLE MESSAGE FEED (ZALO / MESSENGER MINIMALIST) */}
-          <div className="space-y-3 py-1">
+          {/* CHAT-BUBBLE MESSAGE FEED (MESSENGER WEB CLEAN WHITE) */}
+          <div className="space-y-3 py-2">
           {activeMode === 'direct' ? (
-            displayedDirectMsgs.map((msg) => {
-              const isAiDm = msg.senderId === 'ai-max10-dm' || (msg.senderName || '').includes('Max10 AI');
+            displayedDirectMsgs.map((msg, idx) => {
+              const isAiDm =
+                msg.senderId === 'ai-max10-dm' ||
+                msg.senderId === 'ai-max10-mention' ||
+                (msg.senderName || '').includes('Max10 AI');
               const isAdminSender =
                 msg.senderId === ADMIN_ID ||
                 msg.senderId === 'all_broadcast' ||
                 Boolean((msg as any).isAdminUpdate) ||
                 (msg.senderName || '').includes('Quản trị');
               const isMe = msg.senderId === activeUserId;
+
+              const prevMsg = idx > 0 ? displayedDirectMsgs[idx - 1] : null;
+              const currTime = msg.createdAt || 0;
+              const prevTime = prevMsg?.createdAt || 0;
+              const showTimeDivider =
+                idx === 0 ||
+                (currTime > 0 && prevTime > 0 && currTime - prevTime >= 15 * 60 * 1000) ||
+                (currTime > 0 &&
+                  prevTime > 0 &&
+                  new Date(currTime).toDateString() !== new Date(prevTime).toDateString());
 
               const msgDeco = resolveMemberDecoration(
                 msg.senderId,
@@ -6846,41 +7144,24 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               );
 
               return (
-                <div
-                  key={msg.id}
-                  className={`group flex w-full px-3 sm:px-5 ${isMe ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[72%] ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
-                    {!isMe && (
-                      <div className="shrink-0 mb-1">
-                        <UserAvatarWithStatus
-                          name={msg.senderName}
-                          src={msg.senderAvatar}
-                          presenceStatus={isAiDm || isAdminSender ? 'online' : activeFriend?.presenceStatus || 'online'}
-                          frameId={msgDeco.frameId}
-                          size="sm"
-                          onClick={
-                            !isAiDm && msg.senderId !== 'all_broadcast'
-                              ? () =>
-                                  handleOpenSafeMemberProfile(
-                                    {
-                                      id: msg.senderId,
-                                      name: msg.senderName,
-                                      avatar: msg.senderAvatar,
-                                      presenceStatus: activeFriend?.presenceStatus,
-                                    },
-                                    'Bạn bè 1-1'
-                                  )
-                              : undefined
-                          }
-                        />
-                      </div>
-                    )}
-
-                    <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} min-w-0`}>
+                <React.Fragment key={msg.id}>
+                  {showTimeDivider && (
+                    <div className="flex justify-center my-3 px-4">
+                      <span className="px-3 py-1 rounded-full text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100/90 dark:bg-slate-900/80">
+                        {formatMessageTimeDivider(msg.createdAt, msg.timestamp)}
+                      </span>
+                    </div>
+                  )}
+                  <div className={`group flex w-full px-3 sm:px-5 ${isMe ? 'justify-end' : 'justify-start'}`}>
+                    <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[72%] ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
                       {!isMe && (
-                        <div className="flex items-center gap-1.5 px-1 mb-1 flex-wrap">
-                          <span
+                        <div className="shrink-0 mb-1">
+                          <UserAvatarWithStatus
+                            name={msg.senderName}
+                            src={msg.senderAvatar}
+                            presenceStatus={isAiDm || isAdminSender ? 'online' : activeFriend?.presenceStatus || 'online'}
+                            frameId={msgDeco.frameId}
+                            size="sm"
                             onClick={
                               !isAiDm && msg.senderId !== 'all_broadcast'
                                 ? () =>
@@ -6895,104 +7176,271 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                                     )
                                 : undefined
                             }
-                            className={`text-xs font-bold text-slate-700 dark:text-slate-200 ${
-                              !isAiDm && msg.senderId !== 'all_broadcast' ? 'hover:underline cursor-pointer' : ''
-                            }`}
-                          >
-                            {msg.senderName}
-                          </span>
-                          <UserBadgesStrip
-                            role={isAdminSender ? 'admin' : isAiDm ? 'ai_tutor' : 'student'}
-                            isAi={isAiDm}
-                            level={isAdminSender ? 99 : undefined}
-                            badges={msgDeco.badges}
-                            maxCustomBadges={2}
-                            size="xs"
                           />
                         </div>
                       )}
 
-                      <div className="relative flex items-center gap-1.5">
-                        {isMe && (
-                          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleReaction(msg.id, '👍')}
-                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
-                              title="Thả 👍"
-                            >
-                              👍
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReplyingTo({
-                                  id: msg.id,
-                                  senderName: msg.senderName,
-                                  content: msg.content,
-                                })
+                      <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} min-w-0`}>
+                        {!isMe && (
+                          <div className="flex items-center gap-1.5 px-1 mb-1 flex-wrap">
+                            <span
+                              onClick={
+                                !isAiDm && msg.senderId !== 'all_broadcast'
+                                  ? () =>
+                                      handleOpenSafeMemberProfile(
+                                        {
+                                          id: msg.senderId,
+                                          name: msg.senderName,
+                                          avatar: msg.senderAvatar,
+                                          presenceStatus: activeFriend?.presenceStatus,
+                                        },
+                                        'Bạn bè 1-1'
+                                      )
+                                  : undefined
                               }
-                              className="p-1 rounded-full text-slate-400 hover:text-emerald-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                              title="Trả lời"
+                              className={`text-[11.5px] font-semibold text-slate-600 dark:text-slate-300 ${
+                                !isAiDm && msg.senderId !== 'all_broadcast' ? 'hover:underline cursor-pointer' : ''
+                              }`}
                             >
-                              <Reply className="w-3.5 h-3.5" />
-                            </button>
+                              {msg.senderName}
+                            </span>
+                            <UserBadgesStrip
+                              role={isAdminSender ? 'admin' : isAiDm ? 'ai_tutor' : 'student'}
+                              isAi={isAiDm}
+                              level={isAdminSender ? 99 : undefined}
+                              badges={msgDeco.badges}
+                              maxCustomBadges={2}
+                              size="xs"
+                            />
                           </div>
                         )}
 
-                        <div
-                          className={`px-3.5 py-2.5 rounded-2xl shadow-2xs break-words ${
-                            isMe
-                              ? 'bg-emerald-600 text-white rounded-br-sm'
-                              : isDark
-                              ? 'bg-slate-800/90 text-slate-100 border border-white/[0.08] rounded-bl-sm'
-                              : 'bg-white text-slate-900 border border-slate-200/80 rounded-bl-sm'
-                          }`}
-                        >
-                          {msg.replyTo && (
+                        <div className="relative flex items-center gap-1.5">
+                          {isMe && (
+                            <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
+                                }
+                                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Thả cảm xúc"
+                              >
+                                <Smile className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReplyingTo({
+                                    id: msg.id,
+                                    senderName: msg.senderName,
+                                    content: msg.content,
+                                  })
+                                }
+                                className="p-1.5 rounded-full text-slate-400 hover:text-[#0084ff] hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Trả lời"
+                              >
+                                <Reply className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          {reactionPickerMsgId === msg.id && (
                             <div
-                              className={`mb-2 px-2.5 py-1 rounded-lg border-l-2 text-[11px] ${
-                                isMe
-                                  ? 'bg-black/15 border-white/70 text-emerald-50'
-                                  : isDark
-                                  ? 'bg-slate-900/70 border-emerald-500 text-slate-300'
-                                  : 'bg-slate-100 border-emerald-500 text-slate-600'
+                              className={`absolute -top-10 ${
+                                isMe ? 'right-0' : 'left-0'
+                              } z-30 flex items-center gap-1 px-2 py-1 rounded-full border shadow-lg ${
+                                isDark ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'
                               }`}
                             >
-                              <div className="font-bold">@{msg.replyTo.senderName}</div>
-                              <div className="truncate opacity-85">{msg.replyTo.content}</div>
+                              {['👍', '❤️', '😂', '😮', '😢', '🎉'].map((emo) => (
+                                <button
+                                  key={emo}
+                                  type="button"
+                                  onClick={() => {
+                                    handleToggleReaction(msg.id, emo);
+                                    setReactionPickerMsgId(null);
+                                  }}
+                                  className="text-base hover:scale-125 transition-transform px-0.5 cursor-pointer"
+                                >
+                                  {emo}
+                                </button>
+                              ))}
                             </div>
                           )}
 
                           <div
-                            className={`prose max-w-none text-[13.5px] leading-relaxed break-words ${
-                              isMe ? 'prose-invert text-white' : isDark ? 'prose-invert text-slate-100' : 'text-slate-900'
+                            className={`px-3.5 py-2.5 break-words ${
+                              isMe
+                                ? 'bg-gradient-to-br from-teal-500 via-sky-500 to-blue-600 text-white rounded-[20px] rounded-br-[6px] shadow-xs'
+                                : isAiDm
+                                ? isDark
+                                  ? 'bg-sky-950/40 text-slate-100 border border-sky-500/25 rounded-[20px] rounded-bl-[6px]'
+                                  : 'bg-[#eef7ff] text-slate-900 border border-sky-200/80 rounded-[20px] rounded-bl-[6px]'
+                                : isDark
+                                ? 'bg-slate-800 text-slate-100 rounded-[20px] rounded-bl-[6px]'
+                                : 'bg-[#f0f2f5] text-slate-900 rounded-[20px] rounded-bl-[6px]'
                             }`}
                           >
-                            <Markdown>{formatDolaMath(msg.content)}</Markdown>
+                            {msg.replyTo && (
+                              <div
+                                className={`mb-2 px-2.5 py-1.5 rounded-xl border-l-2 text-[11px] ${
+                                  isMe
+                                    ? 'bg-black/15 border-white/80 text-white/95'
+                                    : isDark
+                                    ? 'bg-slate-900/70 border-sky-400 text-slate-300'
+                                    : 'bg-white/80 border-[#0084ff] text-slate-600'
+                                }`}
+                              >
+                                <div className="font-bold">@{msg.replyTo.senderName}</div>
+                                <div className="truncate opacity-85">{msg.replyTo.content}</div>
+                              </div>
+                            )}
+
+                            <div
+                              className={`prose max-w-none text-[14px] leading-relaxed break-words ${
+                                isMe ? 'prose-invert text-white' : isDark ? 'prose-invert text-slate-100' : 'text-slate-900'
+                              }`}
+                            >
+                              <Markdown>{formatDolaMath(msg.content)}</Markdown>
+                            </div>
+
+                            {msg.attachment && msg.attachment.type === 'image' && msg.attachment.url && (
+                              <div
+                                className={`mt-2.5 rounded-2xl overflow-hidden border shadow-xs max-w-sm ${
+                                  isDark ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'
+                                }`}
+                              >
+                                {brokenAttachmentIds[msg.id] ? (
+                                  <div className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[120px]">
+                                    <ImageIcon className="w-6 h-6 text-[#0084ff] opacity-80" />
+                                    <p className="text-xs text-slate-400">
+                                      Không tải được ảnh trực tiếp. Bấm thử lại để tải lại ảnh.
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: false }));
+                                        const fb = msg.attachment?.fallbackUrl || msg.attachment?.url || '';
+                                        if (fb) {
+                                          setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
+                                        }
+                                      }}
+                                      className="px-3 py-1 rounded-full bg-[#0084ff] hover:bg-[#0073e6] text-white text-xs font-bold cursor-pointer"
+                                    >
+                                      Thử tải lại
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="relative group/img">
+                                    <img
+                                      src={attachmentOverrides[msg.id] || msg.attachment.url}
+                                      alt={msg.attachment.name || 'Hình ảnh đính kèm'}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full max-h-[320px] object-contain cursor-pointer transition-transform duration-200 group-hover/img:scale-[1.01]"
+                                      onClick={() =>
+                                        setZoomedAttachmentUrl(attachmentOverrides[msg.id] || msg.attachment!.url)
+                                      }
+                                      onError={() => {
+                                        const currUrl = attachmentOverrides[msg.id] || msg.attachment?.url;
+                                        const fb = msg.attachment?.fallbackUrl;
+                                        if (fb && currUrl !== fb) {
+                                          setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
+                                        } else {
+                                          setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: true }));
+                                        }
+                                      }}
+                                    />
+                                    <div className="absolute top-2 right-2 flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setZoomedAttachmentUrl(attachmentOverrides[msg.id] || msg.attachment!.url)
+                                        }
+                                        className="p-1.5 rounded-full bg-black/65 hover:bg-black text-white cursor-pointer"
+                                        title="Phóng to ảnh"
+                                      >
+                                        <Maximize2 className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleDownloadAttachment(
+                                            attachmentOverrides[msg.id] || msg.attachment!.url,
+                                            msg.attachment!.name || 'max10-image'
+                                          )
+                                        }
+                                        className="p-1.5 rounded-full bg-[#0084ff] hover:bg-[#0073e6] text-white cursor-pointer"
+                                        title="Tải ảnh về máy"
+                                      >
+                                        <Download className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {renderChallengeCard(msg.challengeId, false)}
                           </div>
 
-                          {renderChallengeCard(msg.challengeId, false)}
+                          {!isMe && (
+                            <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
+                                }
+                                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Thả cảm xúc"
+                              >
+                                <Smile className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReplyingTo({
+                                    id: msg.id,
+                                    senderName: msg.senderName,
+                                    content: msg.content,
+                                  })
+                                }
+                                className="p-1.5 rounded-full text-slate-400 hover:text-[#0084ff] hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Trả lời"
+                              >
+                                <Reply className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator?.clipboard?.writeText(msg.content);
+                                  setToastMessage('Đã sao chép nội dung tin nhắn!');
+                                  setTimeout(() => setToastMessage(''), 2000);
+                                }}
+                                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Sao chép"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
                         </div>
 
-                        {!isMe && (
-                          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                        <div className={`flex items-center gap-2 mt-1 px-1 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`}>
+                          {msg.reaction && (
                             <button
                               type="button"
-                              onClick={() => handleToggleReaction(msg.id, '👍')}
-                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
-                              title="Thả 👍"
+                              onClick={() => handleToggleReaction(msg.id, msg.reaction!)}
+                              className="relative -mt-2.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 shadow-xs text-[11px] cursor-pointer"
+                              title="Bấm để gỡ cảm xúc"
                             >
-                              👍
+                              <span>{msg.reaction}</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleReaction(msg.id, '❤️')}
-                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
-                              title="Thả ❤️"
-                            >
-                              ❤️
-                            </button>
+                          )}
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                            {formatAccurateTime(msg.createdAt, msg.timestamp)}
+                          </span>
+                          {activeFriendId === 'all_broadcast' && (
                             <button
                               type="button"
                               onClick={() =>
@@ -7002,112 +7450,91 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                                   content: msg.content,
                                 })
                               }
-                              className="p-1 rounded-full text-slate-400 hover:text-emerald-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                              title="Trả lời"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0084ff] hover:underline cursor-pointer"
                             >
-                              <Reply className="w-3.5 h-3.5" />
+                              <Reply className="w-3 h-3" />
+                              <span>Trả lời</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator?.clipboard?.writeText(msg.content);
-                                setToastMessage('Đã sao chép nội dung tin nhắn!');
-                                setTimeout(() => setToastMessage(''), 2000);
-                              }}
-                              className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                              title="Sao chép"
-                            >
-                              <Copy className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className={`flex items-center gap-2 mt-1 px-1 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`}>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
-                          {formatAccurateTime(msg.createdAt, msg.timestamp)}
-                        </span>
-                        {msg.reaction && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleReaction(msg.id, msg.reaction!)}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-[11px] cursor-pointer"
-                            title="Bấm để gỡ cảm xúc"
-                          >
-                            <span>{msg.reaction}</span>
-                            <span className="font-bold text-emerald-600 dark:text-emerald-400">1</span>
-                          </button>
-                        )}
-                        {activeFriendId === 'all_broadcast' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setReplyingTo({
-                                id: msg.id,
-                                senderName: msg.senderName,
-                                content: msg.content,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                          >
-                            <Reply className="w-3 h-3" />
-                            <span>Trả lời</span>
-                          </button>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
+                </React.Fragment>
               );
             })
           ) : (
-            displayedGroupMsgs.map((msg) => {
+            displayedGroupMsgs.map((msg, idx) => {
               const isMe = msg.senderId === activeUserId;
-              const isAi = msg.isAi || msg.senderRole === 'ai_tutor';
+              const isAi = msg.isAi || msg.senderRole === 'ai_tutor' || msg.senderId === 'ai-max10-mention';
+
+              const prevMsg = idx > 0 ? displayedGroupMsgs[idx - 1] : null;
+              const currTime = msg.createdAt || 0;
+              const prevTime = prevMsg?.createdAt || 0;
+              const showTimeDivider =
+                idx === 0 ||
+                (currTime > 0 && prevTime > 0 && currTime - prevTime >= 15 * 60 * 1000) ||
+                (currTime > 0 &&
+                  prevTime > 0 &&
+                  new Date(currTime).toDateString() !== new Date(prevTime).toDateString());
 
               if (msg.isAnnouncement) {
                 return (
-                  <div
-                    key={msg.id}
-                    className={`mx-4 my-2 p-4 rounded-2xl border shadow-2xs ${
-                      isDark
-                        ? 'bg-slate-900 border-emerald-500/40 text-slate-100'
-                        : 'bg-emerald-50 border-emerald-200 text-slate-900'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-600 dark:text-emerald-400">
-                        <Sparkles className="w-4 h-4" />
-                        <span>{msg.senderName || 'Hệ thống Chào mừng'}</span>
-                      </span>
-                      <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
-                        {formatAccurateTime(msg.createdAt, msg.timestamp)}
-                      </span>
+                  <React.Fragment key={msg.id}>
+                    {showTimeDivider && (
+                      <div className="flex justify-center my-3 px-4">
+                        <span className="px-3 py-1 rounded-full text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100/90 dark:bg-slate-900/80">
+                          {formatMessageTimeDivider(msg.createdAt, msg.timestamp)}
+                        </span>
+                      </div>
+                    )}
+                    <div
+                      className={`mx-4 my-2 p-4 rounded-2xl border shadow-2xs ${
+                        isDark
+                          ? 'bg-slate-900 border-sky-500/35 text-slate-100'
+                          : 'bg-[#eef7ff] border-sky-200 text-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#0084ff]">
+                          <Sparkles className="w-4 h-4" />
+                          <span>{msg.senderName || 'Hệ thống Chào mừng'}</span>
+                        </span>
+                        <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
+                          {formatAccurateTime(msg.createdAt, msg.timestamp)}
+                        </span>
+                      </div>
+                      <div className="prose dark:prose-invert max-w-none text-xs sm:text-[13.5px] leading-relaxed">
+                        <Markdown>{formatDolaMath(msg.content)}</Markdown>
+                      </div>
                     </div>
-                    <div className="prose dark:prose-invert max-w-none text-xs sm:text-[13.5px] leading-relaxed">
-                      <Markdown>{formatDolaMath(msg.content)}</Markdown>
-                    </div>
-                  </div>
+                  </React.Fragment>
                 );
               }
 
               if (msg.isSystemNotice) {
                 return (
-                  <div
-                    key={msg.id}
-                    className="mx-4 my-1.5 flex justify-center"
-                  >
-                    <div
-                      className={`px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-2 ${
-                        isDark ? 'bg-slate-900/80 text-slate-400 border border-white/[0.06]' : 'bg-slate-200/70 text-slate-600'
-                      }`}
-                    >
-                      <span>{msg.content}</span>
-                      <span className="text-[10px] opacity-70 tabular-nums">
-                        {formatAccurateTime(msg.createdAt, msg.timestamp)}
-                      </span>
+                  <React.Fragment key={msg.id}>
+                    {showTimeDivider && (
+                      <div className="flex justify-center my-3 px-4">
+                        <span className="px-3 py-1 rounded-full text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100/90 dark:bg-slate-900/80">
+                          {formatMessageTimeDivider(msg.createdAt, msg.timestamp)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="mx-4 my-1.5 flex justify-center">
+                      <div
+                        className={`px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-2 ${
+                          isDark ? 'bg-slate-900/80 text-slate-400 border border-white/[0.06]' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        <span>{msg.content}</span>
+                        <span className="text-[10px] opacity-70 tabular-nums">
+                          {formatAccurateTime(msg.createdAt, msg.timestamp)}
+                        </span>
+                      </div>
                     </div>
-                  </div>
+                  </React.Fragment>
                 );
               }
 
@@ -7126,38 +7553,24 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               );
 
               return (
-                <div
-                  key={msg.id}
-                  className={`group flex w-full px-3 sm:px-5 ${isMe ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[74%] ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
-                    {!isMe && (
-                      <div className="shrink-0 mb-1">
-                        <UserAvatarWithStatus
-                          name={msg.senderName}
-                          src={msg.senderAvatar}
-                          presenceStatus="online"
-                          frameId={grpMsgDeco.frameId}
-                          size="sm"
-                          onClick={
-                            !isAi
-                              ? () =>
-                                  handleOpenSafeMemberProfile({
-                                    id: msg.senderId,
-                                    name: msg.senderName,
-                                    avatar: msg.senderAvatar,
-                                    role: msg.senderRole,
-                                  })
-                              : undefined
-                          }
-                        />
-                      </div>
-                    )}
-
-                    <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} min-w-0`}>
+                <React.Fragment key={msg.id}>
+                  {showTimeDivider && (
+                    <div className="flex justify-center my-3 px-4">
+                      <span className="px-3 py-1 rounded-full text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100/90 dark:bg-slate-900/80">
+                        {formatMessageTimeDivider(msg.createdAt, msg.timestamp)}
+                      </span>
+                    </div>
+                  )}
+                  <div className={`group flex flex-col w-full px-3 sm:px-5 ${isMe ? 'items-end' : 'items-start'}`}>
+                    <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[74%] ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
                       {!isMe && (
-                        <div className="flex items-center gap-1.5 px-1 mb-1 flex-wrap">
-                          <span
+                        <div className="shrink-0 mb-1">
+                          <UserAvatarWithStatus
+                            name={msg.senderName}
+                            src={msg.senderAvatar}
+                            presenceStatus="online"
+                            frameId={grpMsgDeco.frameId}
+                            size="sm"
                             onClick={
                               !isAi
                                 ? () =>
@@ -7169,296 +7582,361 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                                     })
                                 : undefined
                             }
-                            className={`text-xs font-bold text-slate-700 dark:text-slate-200 ${
-                              !isAi ? 'hover:underline cursor-pointer' : ''
-                            }`}
-                          >
-                            {msg.senderName}
-                          </span>
-                          <UserBadgesStrip
-                            role={isAi ? 'ai_tutor' : isGrpAdmin ? 'admin' : cat === 'teacher' ? 'teacher' : 'student'}
-                            isAi={isAi}
-                            level={isGrpAdmin ? 99 : undefined}
-                            badges={grpMsgDeco.badges}
-                            maxCustomBadges={2}
-                            size="xs"
                           />
                         </div>
                       )}
 
-                      <div className="relative flex items-center gap-1.5">
-                        {isMe && (
-                          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleReaction(msg.id, '👍')}
-                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
-                              title="Thả 👍"
-                            >
-                              👍
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReplyingTo({
-                                  id: msg.id,
-                                  senderName: msg.senderName,
-                                  content: msg.content,
-                                })
+                      <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} min-w-0`}>
+                        {!isMe && (
+                          <div className="flex items-center gap-1.5 px-1 mb-1 flex-wrap">
+                            <span
+                              onClick={
+                                !isAi
+                                  ? () =>
+                                      handleOpenSafeMemberProfile({
+                                        id: msg.senderId,
+                                        name: msg.senderName,
+                                        avatar: msg.senderAvatar,
+                                        role: msg.senderRole,
+                                      })
+                                  : undefined
                               }
-                              className="p-1 rounded-full text-slate-400 hover:text-emerald-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                              title="Trả lời"
+                              className={`text-[11.5px] font-semibold text-slate-600 dark:text-slate-300 ${
+                                !isAi ? 'hover:underline cursor-pointer' : ''
+                              }`}
                             >
-                              <Reply className="w-3.5 h-3.5" />
-                            </button>
+                              {msg.senderName}
+                            </span>
+                            <UserBadgesStrip
+                              role={isAi ? 'ai_tutor' : isGrpAdmin ? 'admin' : cat === 'teacher' ? 'teacher' : 'student'}
+                              isAi={isAi}
+                              level={isGrpAdmin ? 99 : undefined}
+                              badges={grpMsgDeco.badges}
+                              maxCustomBadges={2}
+                              size="xs"
+                            />
                           </div>
                         )}
 
-                        <div
-                          className={`px-3.5 py-2.5 rounded-2xl shadow-2xs break-words ${
-                            isMe
-                              ? 'bg-emerald-600 text-white rounded-br-sm'
-                              : isDark
-                              ? 'bg-slate-800/90 text-slate-100 border border-white/[0.08] rounded-bl-sm'
-                              : 'bg-white text-slate-900 border border-slate-200/80 rounded-bl-sm'
-                          }`}
-                        >
-                          {msg.replyTo && (
+                        <div className="relative flex items-center gap-1.5">
+                          {isMe && (
+                            <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
+                                }
+                                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Thả cảm xúc"
+                              >
+                                <Smile className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReplyingTo({
+                                    id: msg.id,
+                                    senderName: msg.senderName,
+                                    content: msg.content,
+                                  })
+                                }
+                                className="p-1.5 rounded-full text-slate-400 hover:text-[#0084ff] hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Trả lời"
+                              >
+                                <Reply className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          {reactionPickerMsgId === msg.id && (
                             <div
-                              className={`mb-2 px-2.5 py-1 rounded-lg border-l-2 text-[11px] ${
-                                isMe
-                                  ? 'bg-black/15 border-white/70 text-emerald-50'
-                                  : isDark
-                                  ? 'bg-slate-900/70 border-emerald-500 text-slate-300'
-                                  : 'bg-slate-100 border-emerald-500 text-slate-600'
+                              className={`absolute -top-10 ${
+                                isMe ? 'right-0' : 'left-0'
+                              } z-30 flex items-center gap-1 px-2 py-1 rounded-full border shadow-lg ${
+                                isDark ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'
                               }`}
                             >
-                              <div className="font-bold">@{msg.replyTo.senderName}</div>
-                              <div className="truncate opacity-85">{msg.replyTo.content}</div>
+                              {['👍', '❤️', '😂', '😮', '😢', '🎉'].map((emo) => (
+                                <button
+                                  key={emo}
+                                  type="button"
+                                  onClick={() => {
+                                    handleToggleReaction(msg.id, emo);
+                                    setReactionPickerMsgId(null);
+                                  }}
+                                  className="text-base hover:scale-125 transition-transform px-0.5 cursor-pointer"
+                                >
+                                  {emo}
+                                </button>
+                              ))}
                             </div>
                           )}
 
                           <div
-                            className={`prose max-w-none text-[13.5px] leading-relaxed break-words ${
-                              isMe ? 'prose-invert text-white' : isDark ? 'prose-invert text-slate-100' : 'text-slate-900'
+                            className={`px-3.5 py-2.5 break-words ${
+                              isMe
+                                ? 'bg-gradient-to-br from-teal-500 via-sky-500 to-blue-600 text-white rounded-[20px] rounded-br-[6px] shadow-xs'
+                                : isAi
+                                ? isDark
+                                  ? 'bg-sky-950/40 text-slate-100 border border-sky-500/25 rounded-[20px] rounded-bl-[6px]'
+                                  : 'bg-[#eef7ff] text-slate-900 border border-sky-200/80 rounded-[20px] rounded-bl-[6px]'
+                                : isDark
+                                ? 'bg-slate-800 text-slate-100 rounded-[20px] rounded-bl-[6px]'
+                                : 'bg-[#f0f2f5] text-slate-900 rounded-[20px] rounded-bl-[6px]'
                             }`}
                           >
-                            <Markdown>{formatDolaMath(msg.content)}</Markdown>
-                          </div>
+                            {msg.replyTo && (
+                              <div
+                                className={`mb-2 px-2.5 py-1.5 rounded-xl border-l-2 text-[11px] ${
+                                  isMe
+                                    ? 'bg-black/15 border-white/80 text-white/95'
+                                    : isDark
+                                    ? 'bg-slate-900/70 border-sky-400 text-slate-300'
+                                    : 'bg-white/80 border-[#0084ff] text-slate-600'
+                                }`}
+                              >
+                                <div className="font-bold">@{msg.replyTo.senderName}</div>
+                                <div className="truncate opacity-85">{msg.replyTo.content}</div>
+                              </div>
+                            )}
 
-                          {msg.attachment && msg.attachment.type === 'image' && msg.attachment.url && (
                             <div
-                              className={`mt-2.5 rounded-xl overflow-hidden border shadow-xs max-w-sm ${
-                                isDark ? 'bg-slate-900 border-white/10' : 'bg-slate-50 border-slate-200'
+                              className={`prose max-w-none text-[14px] leading-relaxed break-words ${
+                                isMe ? 'prose-invert text-white' : isDark ? 'prose-invert text-slate-100' : 'text-slate-900'
                               }`}
                             >
-                              {brokenAttachmentIds[msg.id] ? (
-                                <div className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[120px]">
-                                  <ImageIcon className="w-6 h-6 text-emerald-500 opacity-80" />
-                                  <p className="text-xs text-slate-400">
-                                    Không tải được ảnh trực tiếp. Bấm thử lại để tải lại ảnh.
-                                  </p>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: false }));
-                                      const fb = msg.attachment?.fallbackUrl || msg.attachment?.url || '';
-                                      if (fb) {
-                                        setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
-                                      }
-                                    }}
-                                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
-                                  >
-                                    Thử tải lại
-                                  </button>
-                                </div>
-                              ) : (
-                                <div className="relative group/img">
-                                  <img
-                                    src={attachmentOverrides[msg.id] || msg.attachment.url}
-                                    alt={msg.attachment.name || 'AI Bot Attachment'}
-                                    referrerPolicy="no-referrer"
-                                    className="w-full max-h-[320px] object-contain cursor-pointer transition-transform duration-200 group-hover/img:scale-[1.01]"
-                                    onClick={() =>
-                                      setZoomedAttachmentUrl(attachmentOverrides[msg.id] || msg.attachment!.url)
-                                    }
-                                    onError={() => {
-                                      const currUrl = attachmentOverrides[msg.id] || msg.attachment?.url;
-                                      const fb = msg.attachment?.fallbackUrl;
-                                      if (fb && currUrl !== fb) {
-                                        setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
-                                      } else {
-                                        setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: true }));
-                                      }
-                                    }}
-                                  />
-                                  <div className="absolute top-2 right-2 flex items-center gap-1">
+                              <Markdown>{formatDolaMath(msg.content)}</Markdown>
+                            </div>
+
+                            {msg.attachment && msg.attachment.type === 'image' && msg.attachment.url && (
+                              <div
+                                className={`mt-2.5 rounded-2xl overflow-hidden border shadow-xs max-w-sm ${
+                                  isDark ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'
+                                }`}
+                              >
+                                {brokenAttachmentIds[msg.id] ? (
+                                  <div className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[120px]">
+                                    <ImageIcon className="w-6 h-6 text-[#0084ff] opacity-80" />
+                                    <p className="text-xs text-slate-400">
+                                      Không tải được ảnh trực tiếp. Bấm thử lại để tải lại ảnh.
+                                    </p>
                                     <button
                                       type="button"
+                                      onClick={() => {
+                                        setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: false }));
+                                        const fb = msg.attachment?.fallbackUrl || msg.attachment?.url || '';
+                                        if (fb) {
+                                          setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
+                                        }
+                                      }}
+                                      className="px-3 py-1 rounded-full bg-[#0084ff] hover:bg-[#0073e6] text-white text-xs font-bold cursor-pointer"
+                                    >
+                                      Thử tải lại
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="relative group/img">
+                                    <img
+                                      src={attachmentOverrides[msg.id] || msg.attachment.url}
+                                      alt={msg.attachment.name || 'Hình ảnh đính kèm'}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full max-h-[320px] object-contain cursor-pointer transition-transform duration-200 group-hover/img:scale-[1.01]"
                                       onClick={() =>
                                         setZoomedAttachmentUrl(attachmentOverrides[msg.id] || msg.attachment!.url)
                                       }
-                                      className="p-1.5 rounded-lg bg-black/65 hover:bg-black text-white cursor-pointer"
-                                      title="Phóng to ảnh"
-                                    >
-                                      <Maximize2 className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleDownloadAttachment(
-                                          attachmentOverrides[msg.id] || msg.attachment!.url,
-                                          msg.attachment!.name || 'ai-bot-image'
-                                        )
-                                      }
-                                      className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
-                                      title="Tải ảnh về máy"
-                                    >
-                                      <Download className="w-3.5 h-3.5" />
-                                    </button>
+                                      onError={() => {
+                                        const currUrl = attachmentOverrides[msg.id] || msg.attachment?.url;
+                                        const fb = msg.attachment?.fallbackUrl;
+                                        if (fb && currUrl !== fb) {
+                                          setAttachmentOverrides((prev) => ({ ...prev, [msg.id]: fb }));
+                                        } else {
+                                          setBrokenAttachmentIds((prev) => ({ ...prev, [msg.id]: true }));
+                                        }
+                                      }}
+                                    />
+                                    <div className="absolute top-2 right-2 flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setZoomedAttachmentUrl(attachmentOverrides[msg.id] || msg.attachment!.url)
+                                        }
+                                        className="p-1.5 rounded-full bg-black/65 hover:bg-black text-white cursor-pointer"
+                                        title="Phóng to ảnh"
+                                      >
+                                        <Maximize2 className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleDownloadAttachment(
+                                            attachmentOverrides[msg.id] || msg.attachment!.url,
+                                            msg.attachment!.name || 'max10-image'
+                                          )
+                                        }
+                                        className="p-1.5 rounded-full bg-[#0084ff] hover:bg-[#0073e6] text-white cursor-pointer"
+                                        title="Tải ảnh về máy"
+                                      >
+                                        <Download className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
                                   </div>
-                                </div>
-                              )}
-                              {msg.attachment.name && (
-                                <div
-                                  className={`px-3 py-1.5 text-[11px] border-t truncate ${
-                                    isDark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'
-                                  }`}
-                                >
-                                  {msg.attachment.name}
-                                </div>
-                              )}
+                                )}
+                              </div>
+                            )}
+
+                            {msg.video && (
+                              <div className="mt-2.5 max-w-md">
+                                <ChatGPTVideoPlayer
+                                  video={msg.video}
+                                  isDark={isDark}
+                                  onOpenVideoStudio={onOpenVideoStudio}
+                                />
+                              </div>
+                            )}
+
+                            {renderChallengeCard(msg.challengeId, false)}
+                          </div>
+
+                          {!isMe && (
+                            <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
+                                }
+                                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Thả cảm xúc"
+                              >
+                                <Smile className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReplyingTo({
+                                    id: msg.id,
+                                    senderName: msg.senderName,
+                                    content: msg.content,
+                                  })
+                                }
+                                className="p-1.5 rounded-full text-slate-400 hover:text-[#0084ff] hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Trả lời"
+                              >
+                                <Reply className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator?.clipboard?.writeText(msg.content);
+                                  setToastMessage('Đã sao chép tin nhắn!');
+                                  setTimeout(() => setToastMessage(''), 2000);
+                                }}
+                                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                                title="Sao chép"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           )}
-
-                          {msg.video && (
-                            <div className="mt-2.5 max-w-md">
-                              <ChatGPTVideoPlayer
-                                video={msg.video}
-                                isDark={isDark}
-                                onOpenVideoStudio={onOpenVideoStudio}
-                              />
-                            </div>
-                          )}
-
-                          {renderChallengeCard(msg.challengeId, false)}
                         </div>
 
-                        {!isMe && (
-                          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                        <div className={`flex items-center gap-2 mt-1 px-1 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`}>
+                          {msg.reaction && (
                             <button
                               type="button"
-                              onClick={() => handleToggleReaction(msg.id, '👍')}
-                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
-                              title="Thả 👍"
+                              onClick={() => handleToggleReaction(msg.id, msg.reaction!)}
+                              className="relative -mt-2.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 shadow-xs text-[11px] cursor-pointer"
+                              title="Bấm để gỡ cảm xúc"
                             >
-                              👍
+                              <span>{msg.reaction}</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleReaction(msg.id, '❤️')}
-                              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-xs cursor-pointer"
-                              title="Thả ❤️"
-                            >
-                              ❤️
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReplyingTo({
-                                  id: msg.id,
-                                  senderName: msg.senderName,
-                                  content: msg.content,
-                                })
-                              }
-                              className="p-1 rounded-full text-slate-400 hover:text-emerald-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                              title="Trả lời"
-                            >
-                              <Reply className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator?.clipboard?.writeText(msg.content);
-                                setToastMessage('Đã sao chép tin nhắn!');
-                                setTimeout(() => setToastMessage(''), 2000);
-                              }}
-                              className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                              title="Sao chép"
-                            >
-                              <Copy className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
+                          )}
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                            {formatAccurateTime(msg.createdAt, msg.timestamp)}
+                          </span>
+                        </div>
                       </div>
+                    </div>
 
-                      <div className={`flex items-center gap-2 mt-1 px-1 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`}>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
-                          {formatAccurateTime(msg.createdAt, msg.timestamp)}
-                        </span>
-                        {msg.reaction && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleReaction(msg.id, msg.reaction!)}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-[11px] cursor-pointer"
-                            title="Bấm để gỡ cảm xúc"
+                    {(seenByMessageId[msg.id] || []).length > 0 && (
+                      <div className="w-full flex items-center justify-end gap-1 mt-1 pr-1">
+                        <div className="flex items-center -space-x-1">
+                          {seenByMessageId[msg.id].slice(0, 5).map((reader) =>
+                            reader.userAvatar ? (
+                              <img
+                                key={reader.userId}
+                                src={reader.userAvatar}
+                                alt={reader.userName}
+                                title={`Đã xem bởi ${reader.userName}`}
+                                referrerPolicy="no-referrer"
+                                className="w-4 h-4 rounded-full object-cover ring-1 ring-white dark:ring-slate-900 shadow-2xs"
+                              />
+                            ) : (
+                              <span
+                                key={reader.userId}
+                                title={`Đã xem bởi ${reader.userName}`}
+                                className="w-4 h-4 rounded-full bg-[#0084ff] text-white text-[8px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-slate-900 shadow-2xs"
+                              >
+                                {reader.userName.trim().slice(0, 1).toUpperCase()}
+                              </span>
+                            )
+                          )}
+                        </div>
+                        {seenByMessageId[msg.id].length > 5 && (
+                          <span
+                            className="text-[9px] font-bold text-slate-400 dark:text-slate-500"
+                            title={`Đã xem bởi ${seenByMessageId[msg.id].map((r) => r.userName).join(', ')}`}
                           >
-                            <span>{msg.reaction}</span>
-                            <span className="font-bold text-emerald-600 dark:text-emerald-400">1</span>
-                          </button>
+                            +{seenByMessageId[msg.id].length - 5}
+                          </span>
                         )}
                       </div>
-                    </div>
+                    )}
                   </div>
-                  {(seenByMessageId[msg.id] || []).length > 0 && (
-                    <div className="w-full flex items-center justify-end gap-1 mt-1 pr-1">
-                      <div className="flex items-center -space-x-1">
-                        {seenByMessageId[msg.id].slice(0, 5).map((reader) =>
-                          reader.userAvatar ? (
-                            <img
-                              key={reader.userId}
-                              src={reader.userAvatar}
-                              alt={reader.userName}
-                              title={`Đã xem bởi ${reader.userName}`}
-                              referrerPolicy="no-referrer"
-                              className="w-4 h-4 rounded-full object-cover ring-1 ring-white dark:ring-slate-900 shadow-2xs"
-                            />
-                          ) : (
-                            <span
-                              key={reader.userId}
-                              title={`Đã xem bởi ${reader.userName}`}
-                              className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[8px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-slate-900 shadow-2xs"
-                            >
-                              {reader.userName.trim().slice(0, 1).toUpperCase()}
-                            </span>
-                          )
-                        )}
-                      </div>
-                      {seenByMessageId[msg.id].length > 5 && (
-                        <span
-                          className="text-[9px] font-bold text-slate-400 dark:text-slate-500"
-                          title={`Đã xem bởi ${seenByMessageId[msg.id].map((r) => r.userName).join(', ')}`}
-                        >
-                          +{seenByMessageId[msg.id].length - 5}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
+                </React.Fragment>
               );
             })
+          )}
+
+          {isAiReplying && (
+            <div className="flex items-end gap-2 px-3 sm:px-5">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-sky-500 to-teal-500 text-white flex items-center justify-center text-xs font-black shrink-0 shadow-xs">
+                AI
+              </div>
+              <div
+                className={`px-4 py-2.5 rounded-[20px] rounded-bl-[6px] border text-xs flex items-center gap-2 ${
+                  isDark
+                    ? 'bg-sky-950/40 border-sky-500/25 text-sky-200'
+                    : 'bg-[#eef7ff] border-sky-200/80 text-slate-700'
+                }`}
+              >
+                <span className="font-medium">{aiStatusLabel}</span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0084ff] animate-bounce" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0084ff] animate-bounce [animation-delay:120ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0084ff] animate-bounce [animation-delay:240ms]" />
+                </span>
+              </div>
+            </div>
           )}
           </div>
 
           <div ref={messagesEndRef} />
         </div>
 
-        {/* MINIMALIST MESSAGE COMPOSER REGION */}
+        {/* MESSENGER WEB MESSAGE COMPOSER REGION */}
         <div
-          className={`px-3 sm:px-4 pb-3 pt-2 border-t relative shrink-0 ${
-            isDark ? 'bg-slate-950/95 border-white/[0.06]' : 'bg-white border-slate-200/80'
+          className={`px-3 sm:px-4 pb-3 pt-2.5 border-t relative shrink-0 ${
+            isDark ? 'bg-slate-950 border-white/[0.08]' : 'bg-white border-slate-200/80'
           }`}
         >
+          <input
+            ref={composerFileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleAttachImageFile}
+            className="hidden"
+          />
+
           {/* LIVE @MENTION POPOVER */}
           {mentionQuery !== null && mentionCandidates.length > 0 && (
             <div
@@ -7469,8 +7947,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               }`}
             >
               <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-black/10 dark:border-white/10 mb-1">
-                <span>Tag Admin, Thành viên hoặc AI (@)</span>
-                <span className="text-emerald-500">↑↓ Enter để chọn</span>
+                <span>Tag Admin, Thành viên hoặc @Max10 AI</span>
+                <span className="text-[#0084ff]">↑↓ Enter để chọn</span>
               </div>
               {mentionCandidates.map((cand, idx) => {
                 const isSelected = idx === mentionActiveIdx;
@@ -7481,16 +7959,16 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     onClick={() => handleInsertMention(cand.name)}
                     className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-[#0084ff] text-white'
                         : isDark
                         ? 'hover:bg-white/[0.06] text-slate-200'
-                        : 'hover:bg-slate-100 text-slate-800'
+                        : 'hover:bg-[#f0f2f5] text-slate-800'
                     }`}
                   >
                     {cand.avatar ? (
                       <img src={cand.avatar} alt={cand.name} className="w-6 h-6 rounded-full object-cover shrink-0" />
                     ) : (
-                      <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center text-[10px] font-bold shrink-0">
+                      <div className="w-6 h-6 rounded-full bg-sky-500/20 text-[#0084ff] flex items-center justify-center text-[10px] font-bold shrink-0">
                         {cand.name.slice(0, 2).toUpperCase()}
                       </div>
                     )}
@@ -7503,12 +7981,12 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           </span>
                         )}
                         {cand.isAi && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-600 text-white font-black">
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-[#0084ff] text-white font-black">
                             AI
                           </span>
                         )}
                       </div>
-                      <p className={`text-[10px] truncate ${isSelected ? 'text-emerald-100' : 'text-slate-400'}`}>
+                      <p className={`text-[10px] truncate ${isSelected ? 'text-sky-100' : 'text-slate-400'}`}>
                         {cand.roleLabel}
                       </p>
                     </div>
@@ -7521,27 +7999,25 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           {/* Quick + Actions Menu */}
           {showComposerPlusMenu && (
             <div
-              className={`absolute bottom-full left-4 mb-2 w-60 rounded-2xl border shadow-xl z-40 p-1.5 space-y-0.5 text-xs ${
+              className={`absolute bottom-full left-4 mb-2 w-64 rounded-2xl border shadow-xl z-40 p-1.5 space-y-0.5 text-xs ${
                 isDark
                   ? 'bg-slate-900 border-white/10 text-slate-200'
                   : 'bg-white border-slate-200 text-slate-800'
               }`}
             >
-              {activeMode === 'direct' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowComposerPlusMenu(false);
-                    const trimmed = inputMessage.trim();
-                    if (!trimmed) setInputMessage('@Max10 AI ');
-                    else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Gọi @Max10 AI giải bài</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowComposerPlusMenu(false);
+                  const trimmed = inputMessage.trim();
+                  if (!trimmed) setInputMessage('@Max10 AI ');
+                  else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#0084ff] hover:text-white cursor-pointer transition-colors"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Gọi @Max10 AI giải bài / vẽ ảnh</span>
+              </button>
               {!isRealAdmin && (
                 <button
                   type="button"
@@ -7551,7 +8027,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     if (!trimmed) setInputMessage('@Admin ');
                     else if (!trimmed.toLowerCase().includes('@admin')) setInputMessage(`@Admin ${trimmed}`);
                   }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#0084ff] hover:text-white cursor-pointer transition-colors"
                 >
                   <Crown className="w-4 h-4 text-amber-400" />
                   <span>Hỏi @Admin trực tiếp</span>
@@ -7564,9 +8040,9 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     setShowComposerPlusMenu(false);
                     handleStartDuelWithMember(null);
                   }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#0084ff] hover:text-white cursor-pointer transition-colors"
                 >
-                  <Swords className="w-4 h-4 text-emerald-500" />
+                  <Swords className="w-4 h-4 text-teal-500" />
                   <span>Mở trận Thi đấu kiến thức</span>
                 </button>
               )}
@@ -7578,7 +8054,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       setShowComposerPlusMenu(false);
                       setInputMessage('/ve ');
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#0084ff] hover:text-white cursor-pointer transition-colors"
                   >
                     <ImageIcon className="w-4 h-4 text-sky-400" />
                     <span>Lệnh /ve (Vẽ ảnh AI)</span>
@@ -7589,7 +8065,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       setShowComposerPlusMenu(false);
                       setInputMessage('/video ');
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#0084ff] hover:text-white cursor-pointer transition-colors"
                   >
                     <Video className="w-4 h-4 text-violet-400" />
                     <span>Lệnh /video (Tạo video AI)</span>
@@ -7600,21 +8076,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       setShowComposerPlusMenu(false);
                       setInputMessage('/sodo ');
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#0084ff] hover:text-white cursor-pointer transition-colors"
                   >
                     <Rocket className="w-4 h-4 text-emerald-400" />
                     <span>Lệnh /sodo (Vẽ sơ đồ tư duy)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowComposerPlusMenu(false);
-                      setInputMessage('/ai ');
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
-                  >
-                    <Bot className="w-4 h-4 text-indigo-400" />
-                    <span>Lệnh /ai (Hỏi AI Bot)</span>
                   </button>
                 </>
               )}
@@ -7624,7 +8089,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   setShowComposerPlusMenu(false);
                   handleSendQuickLike();
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#0084ff] hover:text-white cursor-pointer transition-colors"
               >
                 <ThumbsUp className="w-4 h-4" />
                 <span>Gửi Like 👍 nhanh</span>
@@ -7636,10 +8101,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           {showEmojiPicker && (
             <div
               className={`mb-2 px-3 py-2 rounded-2xl border flex items-center gap-2 overflow-x-auto ${
-                isDark ? 'bg-slate-900 border-white/10' : 'bg-slate-50 border-slate-200'
+                isDark ? 'bg-slate-900 border-white/10' : 'bg-[#f0f2f5] border-slate-200'
               }`}
             >
-              {['👍', '❤️', '😊', '🎉', '🔥', '📚', '📐', '🎯', '💯', '✨', '✍️', '🙏'].map((emoji) => (
+              {['👍', '❤️', '😂', '😮', '😊', '🎉', '🔥', '📚', '📐', '🎯', '💯', '✨'].map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
@@ -7655,17 +8120,48 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
           )}
 
+          {/* Pending Image Attachment Preview */}
+          {pendingAttachment && (
+            <div
+              className={`mb-2 p-2 rounded-2xl border flex items-center justify-between gap-3 ${
+                isDark ? 'bg-slate-900 border-white/10 text-slate-200' : 'bg-[#f0f2f5] border-slate-200 text-slate-800'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={pendingAttachment.url}
+                  alt={pendingAttachment.name}
+                  className="w-12 h-12 rounded-xl object-cover shrink-0 border border-black/10 dark:border-white/10"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate">{pendingAttachment.name}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    Sẵn sàng gửi ảnh — có thể gắn thẻ @Max10 AI để giải bài tập từ ảnh
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingAttachment(null)}
+                className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                title="Gỡ ảnh đính kèm"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* Quoted Replying Bar docked above composer */}
           {replyingTo && (
             <div
-              className={`px-3 py-1.5 rounded-t-2xl flex items-center justify-between text-xs border-x border-t ${
+              className={`mb-2 px-3.5 py-2 rounded-2xl flex items-center justify-between text-xs border ${
                 isDark
                   ? 'bg-slate-900 border-white/10 text-slate-300'
-                  : 'bg-slate-100 border-slate-200 text-slate-700'
+                  : 'bg-[#f0f2f5] border-slate-200 text-slate-700'
               }`}
             >
               <div className="flex items-center gap-2 truncate">
-                <Reply className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <Reply className="w-3.5 h-3.5 text-[#0084ff] shrink-0" />
                 <span className="truncate">
                   Đang trả lời <strong className="text-slate-900 dark:text-white">@{replyingTo.senderName}</strong>:{' '}
                   <span className="opacity-80">"{replyingTo.content}"</span>
@@ -7682,138 +8178,130 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
           )}
 
-          {/* MINIMALIST ROUNDED COMPOSER BAR */}
-          <form
-            onSubmit={handleSendMessage}
-            className={`flex items-center gap-2 px-3 py-2 border ${
-              replyingTo ? 'rounded-b-2xl' : 'rounded-2xl'
-            } ${
-              isDark
-                ? 'bg-slate-900 border-white/[0.08]'
-                : 'bg-slate-100 border-transparent focus-within:bg-white focus-within:border-emerald-500/60'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setShowComposerPlusMenu((prev) => !prev)}
-              className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                isDark
-                  ? 'bg-white/10 text-slate-200 hover:bg-emerald-600 hover:text-white'
-                  : 'bg-slate-200 text-slate-700 hover:bg-emerald-600 hover:text-white'
-              }`}
-              title="Thêm tiện ích (@Max10 AI, @Admin, /ve, /video, Thi đấu)"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-            </button>
+          {/* PILL COMPOSER BAR: [Attach / Emoji / +] [Pill Input] [Blue Send Button] */}
+          <form onSubmit={handleSendMessage} className="flex items-center gap-1.5 sm:gap-2">
+            {/* Left media & emoji controls */}
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                disabled={activeMode === 'direct' && isFriendBlocked}
+                onClick={() => composerFileInputRef.current?.click()}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 ${
+                  isDark
+                    ? 'text-[#0084ff] hover:bg-white/[0.08]'
+                    : 'text-[#0084ff] hover:bg-[#f0f2f5]'
+                }`}
+                title="Đính kèm ảnh"
+              >
+                <ImageIcon className="w-5 h-5" />
+              </button>
 
-            <input
-              type="text"
-              disabled={activeMode === 'direct' && isFriendBlocked}
-              value={inputMessage}
-              onChange={(e) => {
-                const val = e.target.value;
-                setInputMessage(val);
-                const m = val.match(/(?:^|\s)@([^\s@]*)$/);
-                if (m) {
-                  setMentionQuery(m[1] || '');
-                  setMentionActiveIdx(0);
-                } else {
-                  setMentionQuery(null);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (mentionQuery !== null && mentionCandidates.length > 0) {
-                  if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    setMentionActiveIdx((prev) => (prev + 1) % mentionCandidates.length);
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    setMentionActiveIdx((prev) => (prev - 1 + mentionCandidates.length) % mentionCandidates.length);
-                  } else if (e.key === 'Enter' || e.key === 'Tab') {
-                    e.preventDefault();
-                    const chosen = mentionCandidates[mentionActiveIdx] || mentionCandidates[0];
-                    if (chosen) handleInsertMention(chosen.name);
-                  } else if (e.key === 'Escape') {
+              <button
+                type="button"
+                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  showEmojiPicker
+                    ? 'bg-[#ebf5ff] text-[#0084ff] dark:bg-sky-500/20'
+                    : isDark
+                    ? 'text-[#0084ff] hover:bg-white/[0.08]'
+                    : 'text-[#0084ff] hover:bg-[#f0f2f5]'
+                }`}
+                title="Chọn biểu tượng cảm xúc"
+              >
+                <Smile className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowComposerPlusMenu((prev) => !prev)}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  showComposerPlusMenu
+                    ? 'bg-[#ebf5ff] text-[#0084ff] dark:bg-sky-500/20'
+                    : isDark
+                    ? 'text-slate-300 hover:bg-white/[0.08]'
+                    : 'text-slate-600 hover:bg-[#f0f2f5]'
+                }`}
+                title="Thêm tiện ích (@Max10 AI, @Admin, Thi đấu)"
+              >
+                <Plus className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Center Pill Input */}
+            <div
+              className={`flex-1 flex items-center gap-2 min-w-0 rounded-full px-4 py-2 border transition-colors ${
+                isDark
+                  ? 'bg-slate-900 border-white/[0.08] focus-within:border-sky-500/50'
+                  : 'bg-[#f0f2f5] border-transparent focus-within:bg-[#e9ecf0]'
+              }`}
+            >
+              <input
+                type="text"
+                disabled={activeMode === 'direct' && isFriendBlocked}
+                value={inputMessage}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setInputMessage(val);
+                  const m = val.match(/(?:^|\s)@([^\s@]*)$/);
+                  if (m) {
+                    setMentionQuery(m[1] || '');
+                    setMentionActiveIdx(0);
+                  } else {
                     setMentionQuery(null);
                   }
+                }}
+                onKeyDown={(e) => {
+                  if (mentionQuery !== null && mentionCandidates.length > 0) {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setMentionActiveIdx((prev) => (prev + 1) % mentionCandidates.length);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setMentionActiveIdx((prev) => (prev - 1 + mentionCandidates.length) % mentionCandidates.length);
+                    } else if (e.key === 'Enter' || e.key === 'Tab') {
+                      e.preventDefault();
+                      const chosen = mentionCandidates[mentionActiveIdx] || mentionCandidates[0];
+                      if (chosen) handleInsertMention(chosen.name);
+                    } else if (e.key === 'Escape') {
+                      setMentionQuery(null);
+                    }
+                  }
+                }}
+                placeholder={
+                  isAiReplying
+                    ? aiStatusLabel
+                    : activeMode === 'group'
+                    ? `Aa · Nhắn tin nhóm hoặc gõ @Max10 AI...`
+                    : `Aa · Nhắn tin tới ${activeConversationTitle}...`
                 }
-              }}
-              placeholder={
-                isAiReplying
-                  ? 'Đang phản hồi...'
-                  : activeMode === 'group'
-                  ? `Nhắn tin trò chuyện cùng các thành viên trong #${getActiveChannelMeta(discordChannel, activeGroupId).label}...`
-                  : `Nhắn tin tới @${activeConversationTitle}`
-              }
-              className="flex-1 min-w-0 bg-transparent border-none text-xs sm:text-sm outline-none text-slate-900 dark:text-[#dbdee1] placeholder-[#6d6f78] dark:placeholder-[#87898c]"
-            />
+                className="flex-1 min-w-0 bg-transparent border-none text-[13.5px] outline-none text-slate-900 dark:text-slate-100 placeholder-slate-500 dark:placeholder-slate-400"
+              />
 
-            {/* Quick @Admin & @Max10 AI chips (AI chip hidden in Group Chat) */}
-            {!isRealAdmin && (
               <button
                 type="button"
                 disabled={isAiReplying || (activeMode === 'direct' && isFriendBlocked)}
                 onClick={() => {
                   const trimmed = inputMessage.trim();
-                  if (!trimmed) setInputMessage('@Admin ');
-                  else if (!trimmed.toLowerCase().includes('@admin') && !trimmed.toLowerCase().includes('@quản trị viên')) {
-                    setInputMessage(`@Admin ${trimmed}`);
-                  }
-                }}
-                className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
-                title="Nhắn @Admin để hỏi Quản trị viên Max10"
-              >
-                <Crown className="w-3 h-3 text-amber-500" />
-                <span>@Admin</span>
-              </button>
-            )}
-
-            {activeMode === 'direct' && (
-              <button
-                type="button"
-                disabled={isAiReplying || isFriendBlocked}
-                onClick={() => {
-                  const trimmed = inputMessage.trim();
                   if (!trimmed) setInputMessage('@Max10 AI ');
                   else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
                 }}
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
-                title="Gọi Gia sư @Max10 AI giải bài trực tiếp"
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/15 hover:bg-sky-500/25 text-[#0084ff] dark:text-sky-300 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
+                title="Gọi @Max10 AI giải bài hoặc vẽ ảnh minh họa"
               >
                 <Sparkles className="w-3 h-3" />
                 <span>@Max10 AI</span>
               </button>
-            )}
+            </div>
 
+            {/* Prominent Blue Send Button */}
             <button
-              type="button"
-              onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-              className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
-              title="Chọn biểu tượng cảm xúc"
+              type="submit"
+              disabled={isSendingDm || isAiReplying || (!inputMessage.trim() && !pendingAttachment)}
+              className="w-9 h-9 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 disabled:opacity-45 text-white shadow-sm flex items-center justify-center transition-all cursor-pointer shrink-0"
+              title="Gửi tin nhắn"
             >
-              <Smile className="w-5 h-5" />
+              <Send className="w-4 h-4" />
             </button>
-
-            {inputMessage.trim() ? (
-              <button
-                type="submit"
-                disabled={isSendingDm || isAiReplying}
-                className="p-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
-                title="Gửi tin nhắn"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Gửi</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSendQuickLike}
-                className="p-1 text-slate-500 dark:text-slate-400 hover:text-emerald-500 cursor-pointer shrink-0"
-                title="Gửi Like 👍 nhanh"
-              >
-                <ThumbsUp className="w-5 h-5" />
-              </button>
-            )}
           </form>
         </div>
         </>
@@ -7821,6 +8309,152 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           </>
         )}
       </div>
+
+      {/* 3. COLLAPSIBLE MESSENGER CONVERSATION / GROUP INFO DRAWER */}
+      {showGroupInfoDrawer && !showCommunitiesView && (
+        <aside
+          className={`w-full sm:w-[290px] xl:w-[310px] shrink-0 border-l flex flex-col overflow-y-auto absolute inset-y-0 right-0 z-30 lg:static ${
+            isDark
+              ? 'bg-slate-950 border-white/[0.08] text-slate-200'
+              : 'bg-white border-slate-200/80 text-slate-800'
+          }`}
+        >
+          <div className="px-4 py-3 flex items-center justify-between border-b border-slate-200/70 dark:border-white/[0.08] lg:hidden">
+            <span className="text-sm font-bold">Thông tin đoạn chat</span>
+            <button
+              type="button"
+              onClick={() => setShowGroupInfoDrawer(false)}
+              className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-5 flex flex-col items-center text-center gap-2 border-b border-slate-200/70 dark:border-white/[0.08]">
+            {activeMode === 'direct' && activeFriend ? (
+              <UserAvatarWithStatus
+                name={activeFriend.name}
+                src={activeFriend.avatar}
+                presenceStatus={activeFriend.presenceStatus || 'online'}
+                size="xl"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-sky-500/15 to-teal-500/20 border border-sky-500/30 flex items-center justify-center text-3xl">
+                <span>{activeGroup?.avatarIcon || '📚'}</span>
+              </div>
+            )}
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
+              {activeConversationTitle}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {activeMode === 'group'
+                ? `${(activeGroup?.members || []).filter((m) => !isAiEntity(m)).length} thành viên học tập`
+                : activeConversationStatus}
+            </p>
+
+            {/* Quick Action Circles */}
+            <div className="flex items-center justify-center gap-4 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeMode === 'group' && activeGroup) setShowAddMemberModal(true);
+                  else handleOpenFriendsModal('find_friends');
+                }}
+                className="flex flex-col items-center gap-1 cursor-pointer group"
+              >
+                <span className="w-9 h-9 rounded-full bg-[#f0f2f5] dark:bg-white/[0.08] group-hover:bg-[#e4e6eb] dark:group-hover:bg-white/[0.14] flex items-center justify-center">
+                  <UserPlus className="w-4 h-4 text-[#0084ff]" />
+                </span>
+                <span className="text-[11px] text-slate-600 dark:text-slate-400">Mời bạn</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSearchInChat(true);
+                  setShowGroupInfoDrawer(false);
+                }}
+                className="flex flex-col items-center gap-1 cursor-pointer group"
+              >
+                <span className="w-9 h-9 rounded-full bg-[#f0f2f5] dark:bg-white/[0.08] group-hover:bg-[#e4e6eb] dark:group-hover:bg-white/[0.14] flex items-center justify-center">
+                  <Search className="w-4 h-4 text-slate-700 dark:text-slate-200" />
+                </span>
+                <span className="text-[11px] text-slate-600 dark:text-slate-400">Tìm kiếm</span>
+              </button>
+
+              {activeMode === 'group' && activeGroup && (
+                <button
+                  type="button"
+                  onClick={() => setShowMembersModal(true)}
+                  className="flex flex-col items-center gap-1 cursor-pointer group"
+                >
+                  <span className="w-9 h-9 rounded-full bg-[#f0f2f5] dark:bg-white/[0.08] group-hover:bg-[#e4e6eb] dark:group-hover:bg-white/[0.14] flex items-center justify-center">
+                    <Users className="w-4 h-4 text-slate-700 dark:text-slate-200" />
+                  </span>
+                  <span className="text-[11px] text-slate-600 dark:text-slate-400">Thành viên</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="p-3 space-y-2 text-xs">
+            {activeMode === 'group' && activeGroup && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowMembersModal(true)}
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-[#f2f2f2] dark:hover:bg-white/[0.06] font-semibold cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Users className="w-4 h-4 text-[#0084ff]" />
+                    <span>Thành viên trong đoạn chat</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowRulesModal(true)}
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-[#f2f2f2] dark:hover:bg-white/[0.06] font-semibold cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Pin className="w-4 h-4 text-amber-500" />
+                    <span>Nội quy &amp; Tin ghim nhóm</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
+              </>
+            )}
+
+            <div className="p-3 rounded-2xl bg-[#eef7ff] dark:bg-sky-950/30 border border-sky-200/70 dark:border-sky-500/20 space-y-2 mt-2">
+              <div className="flex items-center gap-1.5 font-bold text-[#0084ff]">
+                <Sparkles className="w-4 h-4" />
+                <span>Mẹo dùng @Max10 AI trong chat</span>
+              </div>
+              <p className="text-[11.5px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                Gắn thẻ <strong>@Max10 AI</strong> kèm bài tập để giải chi tiết từng bước, hoặc nhắn{' '}
+                <strong>@Max10 AI vẽ ...</strong> để tạo tranh minh họa ngay trong cuộc trò chuyện.
+              </p>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setInputMessage('@Max10 AI Giải thích bài toán này từng bước: ')}
+                  className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-500/30 text-[11px] font-semibold text-[#0084ff] cursor-pointer"
+                >
+                  + Hỏi giải bài
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputMessage('@Max10 AI vẽ minh họa ')}
+                  className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-500/30 text-[11px] font-semibold text-teal-600 dark:text-teal-300 cursor-pointer"
+                >
+                  + Vẽ minh họa
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      )}
       </div>
 
 

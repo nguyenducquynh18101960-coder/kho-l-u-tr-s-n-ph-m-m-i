@@ -114,7 +114,7 @@ export const AIVoiceModal: React.FC<AIVoiceModalProps> = ({
               <div className="flex items-center gap-1.5">
                 <h2 className="text-sm sm:text-base font-bold">Giọng Nói Max10</h2>
                 <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                  Gemini TTS
+                  Max10 Voice HD
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-zinc-400">
@@ -214,8 +214,8 @@ export const AIVoiceModal: React.FC<AIVoiceModalProps> = ({
 
                     <div className="mt-2.5 pt-2 border-t border-black/5 dark:border-white/5 flex items-center justify-between text-[10px] sm:text-[11px]">
                       <span className="text-slate-400">{persona.accent}</span>
-                      <span className="font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded">
-                        Model: {persona.geminiVoice}
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded">
+                        Max10 Studio HD
                       </span>
                     </div>
                   </div>
@@ -348,14 +348,14 @@ export const AIVoiceModal: React.FC<AIVoiceModalProps> = ({
                 <div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs sm:text-sm font-semibold block">
-                      Ưu tiên Giọng AI Gemini 3.1 Flash TTS
+                      Ưu tiên Giọng Đọc Max10 AI HD
                     </span>
                     <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/15 text-amber-600 border border-amber-500/30">
                       Chuẩn
                     </span>
                   </div>
                   <span className="text-[11px] text-slate-400 block">
-                    Sử dụng mô hình AI giọng nói thông minh mới nhất của Google DeepMind
+                    Sử dụng công nghệ tổng hợp giọng nói truyền cảm độc quyền của Max10 AI
                   </span>
                 </div>
               </div>

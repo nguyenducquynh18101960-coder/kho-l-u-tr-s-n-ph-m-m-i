@@ -654,7 +654,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }`}
                 >
                   <Volume2 className="w-4 h-4 text-teal-500 shrink-0" />
-                  <span className="font-semibold">Giọng nói AI Gemini</span>
+                  <span className="font-semibold">Giọng nói Max10 AI</span>
                 </button>
               )}
 

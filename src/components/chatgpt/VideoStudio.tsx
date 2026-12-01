@@ -163,11 +163,11 @@ const PRESENTER_SCRIPTS = [
 ];
 
 const AI_VOICES = [
-  { id: 'Kore', name: 'Nữ Dịu Dàng (Kore)', desc: 'Truyền cảm, giọng đọc chuẩn văn học' },
-  { id: 'Charon', name: 'Nam Trầm Ấm (Charon)', desc: 'Đĩnh đạc, rõ ràng, phong thái thầy giáo' },
-  { id: 'Puck', name: 'Nam Trẻ Năng Động (Puck)', desc: 'Tươi vui, gần gũi học sinh thủ khoa' },
-  { id: 'Fenrir', name: 'Thầy Giáo Đĩnh Đạc (Fenrir)', desc: 'Nghiêm túc, chuẩn mực giảng dạy' },
-  { id: 'Zephyr', name: 'Nữ Truyền Cảm (Zephyr)', desc: 'Tự tin, phong cách phát thanh viên' },
+  { id: 'Kore', name: 'Nữ Dịu Dàng', desc: 'Truyền cảm, giọng đọc chuẩn văn học' },
+  { id: 'Charon', name: 'Nam Trầm Ấm', desc: 'Đĩnh đạc, rõ ràng, phong thái thầy giáo' },
+  { id: 'Puck', name: 'Nam Trẻ Năng Động', desc: 'Tươi vui, gần gũi học sinh thủ khoa' },
+  { id: 'Fenrir', name: 'Thầy Giáo Đĩnh Đạc', desc: 'Nghiêm túc, chuẩn mực giảng dạy' },
+  { id: 'Zephyr', name: 'Nữ Truyền Cảm', desc: 'Tự tin, phong cách phát thanh viên' },
 ];
 
 const POSTER_PRESETS = [
@@ -339,7 +339,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
       const data = await res.json();
       if (data.success && data.imageUrl) {
         setCustomAvatarUrl(data.imageUrl);
-        setCustomAvatarName('Nhân vật tạo theo lệnh DALL·E 3');
+        setCustomAvatarName('Nhân vật tạo theo lệnh Max10 AI');
       }
     } catch (e) {
       console.error('Lỗi tạo ảnh nhân vật theo lệnh:', e);
@@ -1000,11 +1000,11 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                       <span>Nhân vật Người AI (Tạo theo lệnh & Tải ảnh):</span>
                     </label>
                     <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
-                      Chuẩn ChatGPT DALL·E 3
+                      Chuẩn Max10 Studio HD
                     </span>
                   </div>
 
-                  {/* Prompt to generate avatar accurately like ChatGPT */}
+                  {/* Prompt to generate avatar accurately */}
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
                       <input
@@ -1023,7 +1023,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                         onClick={handleGenerateAvatarByCommand}
                         disabled={generatingAvatar || !avatarPrompt.trim()}
                         className="px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white shadow-xs cursor-pointer disabled:opacity-50 shrink-0 flex items-center gap-1.5"
-                        title="Tạo ảnh chân dung Người AI chuẩn xác như ChatGPT DALL-E 3 theo lệnh"
+                        title="Tạo ảnh chân dung Người AI chuẩn xác theo lệnh cùng Max10 AI"
                       >
                         <Sparkles className={`w-3.5 h-3.5 ${generatingAvatar ? 'animate-spin' : ''}`} />
                         <span>{generatingAvatar ? 'Đang tạo...' : 'Lệnh Tạo Ảnh'}</span>
@@ -1136,7 +1136,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1.5 flex items-center gap-1.5">
                     <Volume2 className="w-3.5 h-3.5 text-teal-500" />
-                    <span>Chọn Giọng Đọc AI (Gemini TTS Studio):</span>
+                    <span>Chọn Giọng Đọc AI (Max10 Voice Studio):</span>
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {AI_VOICES.map((v) => (

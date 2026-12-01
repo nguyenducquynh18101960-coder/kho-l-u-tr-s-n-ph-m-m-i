@@ -1367,7 +1367,7 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
                       }
                     />
                     <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-xs text-[10px] font-extrabold text-sky-300 border border-sky-400/30">
-                      ✨ Minh Họa AI Gemini
+                      ✨ Minh Họa Max10 AI
                     </div>
                   </>
                 ) : !puzzleImgFallback[currentPuzzleKey] ? (
