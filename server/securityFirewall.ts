@@ -81,36 +81,14 @@ export function getDeviceId(req: Request): string {
   return String((Array.isArray(hdr) ? hdr[0] : hdr) || q || b || "").trim();
 }
 
-export function findMatchingBan(params: {
+export function findMatchingBan(_params: {
   ip?: string;
   deviceId?: string;
   userId?: string;
   email?: string;
 }): BannedAccountRecord | undefined {
-  const list = loadBannedAccounts();
-  return list.find((b) => {
-    if (params.userId && params.userId !== "guest" && params.userId !== "unauthenticated" && b.userId === params.userId) {
-      return true;
-    }
-    if (params.email && b.email && b.email.toLowerCase() === params.email.toLowerCase()) {
-      return true;
-    }
-    if (params.deviceId && b.deviceId && b.deviceId === params.deviceId) {
-      return true;
-    }
-    if (
-      params.ip &&
-      params.ip !== "unknown" &&
-      params.ip !== "::1" &&
-      params.ip !== "127.0.0.1" &&
-      params.ip !== "::ffff:127.0.0.1" &&
-      b.ip &&
-      b.ip === params.ip
-    ) {
-      return true;
-    }
-    return false;
-  });
+  // Account locking and permanent banning are disabled
+  return undefined;
 }
 
 // Intrusion Signature Patterns (XSS, SQLi, Prototype Pollution, Path Traversal)
@@ -177,8 +155,11 @@ const RATE_LIMIT_MAX_REQUESTS = 180;
 // Active human verification nonces
 const pendingChallenges = new Map<string, { issuedAt: number; ip: string; deviceId: string }>();
 
-export function registerSecurityRoutesAndMiddleware(app: Express, deps: SecurityDeps) {
-  function autoBanAndPermanentlyDeleteAccount(params: {
+export function registerSecurityRoutesAndMiddleware(app: Express, _deps: SecurityDeps) {
+  // Clear any legacy ban records on startup so no account/device stays locked
+  saveBannedAccounts([]);
+
+  function recordSecurityEventOnly(params: {
     userId?: string;
     email?: string;
     name?: string;
@@ -186,41 +167,22 @@ export function registerSecurityRoutesAndMiddleware(app: Express, deps: Security
     deviceId?: string;
     reason: string;
   }): BannedAccountRecord {
-    const list = loadBannedAccounts();
     const now = Date.now();
     const record: BannedAccountRecord = {
-      id: "ban-" + now + "-" + Math.random().toString(36).substring(2, 6),
+      id: "sec-" + now + "-" + Math.random().toString(36).substring(2, 6),
       userId: params.userId,
       email: params.email,
-      name: params.name || "Đối tượng xâm nhập trái phép",
+      name: params.name || "Cảnh báo bảo mật",
       ip: params.ip,
       deviceId: params.deviceId,
       reason: params.reason,
       bannedAt: now,
       bannedAtFormatted:
         new Date(now).toLocaleTimeString("vi-VN") + " " + new Date(now).toLocaleDateString("vi-VN"),
-      permanentlyDeleted: true,
+      permanentlyDeleted: false,
     };
 
-    const filtered = list.filter(
-      (b) =>
-        !(
-          (params.userId && b.userId === params.userId) ||
-          (params.email && b.email && b.email.toLowerCase() === params.email.toLowerCase()) ||
-          (params.deviceId && b.deviceId === params.deviceId)
-        )
-    );
-    filtered.unshift(record);
-    saveBannedAccounts(filtered);
-
-    deps.purgeAccountData({
-      userId: params.userId,
-      email: params.email,
-      name: params.name,
-    });
-
-    appendSecurityLog("REAL_FIREWALL_BAN_AND_DELETE", record);
-    console.warn("[REAL FIREWALL] BANNED & PERMANENTLY DELETED:", record);
+    appendSecurityLog("SECURITY_WARNING_ONLY_NO_BAN", record);
     return record;
   }
 
@@ -261,49 +223,28 @@ export function registerSecurityRoutesAndMiddleware(app: Express, deps: Security
       return next();
     }
 
-    // 2. Real Ban Enforcement Check (blocks banned IP / Device / User across ALL APIs)
-    if (masterHeader !== MASTER_SECURITY_CODE) {
-      const banMatch = findMatchingBan({ ip: clientIp, deviceId, userId, email });
-      if (banMatch) {
-        appendSecurityLog("BLOCKED_BANNED_CLIENT_REQUEST", {
-          ip: clientIp,
-          deviceId,
-          userId,
-          path: reqPath,
-          banId: banMatch.id,
-        });
-        return res.status(403).json({
-          success: false,
-          banned: true,
-          reason: banMatch.reason,
-          error: "Truy cập bị chặn vĩnh viễn bởi tường lửa bảo mật Max10 AI.",
-        });
-      }
-    }
-
-    // 3. Real Payload Threat & Privilege Escalation Scanner
+    // 2. Payload Threat & Privilege Escalation Guard (rejects unsafe request only, without banning/deleting accounts)
     if (req.method !== "GET" && req.method !== "HEAD" && reqPath !== "/security/report-hack") {
-      // Check for admin privilege escalation tampering on public registration/group routes
       if (
         (reqPath === "/social/register" || reqPath === "/classes/register" || reqPath === "/groups") &&
         masterHeader !== MASTER_SECURITY_CODE
       ) {
         const bodyAny = req.body as any;
         if (bodyAny?.isSuperAdmin === true || bodyAny?.role === "admin") {
-          const rec = autoBanAndPermanentlyDeleteAccount({
+          const rec = recordSecurityEventOnly({
             userId: userId || bodyAny?.id,
             email,
             name: bodyAny?.name,
             ip: clientIp,
             deviceId,
-            reason: `Giả mạo đặc quyền Quản trị viên (Privilege Escalation) tại ${reqPath}`,
+            reason: `Từ chối nâng quyền Quản trị viên tại ${reqPath}`,
           });
           return res.status(403).json({
             success: false,
-            banned: true,
-            deleted: true,
+            banned: false,
+            deleted: false,
             reason: rec.reason,
-            error: "Phát hiện giả mạo quyền Quản trị viên! Tài khoản và thiết bị đã bị chặn vĩnh viễn.",
+            error: "Không có quyền Quản trị viên cho thao tác này.",
           });
         }
       }
@@ -312,21 +253,21 @@ export function registerSecurityRoutesAndMiddleware(app: Express, deps: Security
       const queryThreat = scanObjectForThreats(req.query);
       const threat = bodyThreat.matched ? bodyThreat : queryThreat;
       if (threat.matched) {
-        const rec = autoBanAndPermanentlyDeleteAccount({
+        const rec = recordSecurityEventOnly({
           userId: userId || undefined,
           email: email || undefined,
           name: (req.body as any)?.name || (req.body as any)?.senderName,
           ip: clientIp,
           deviceId: deviceId || undefined,
-          reason: `Tường lửa chặn tấn công thực tế (${threat.threatName}) tại ${reqPath}: ${threat.snippet}`,
+          reason: `Từ chối dữ liệu không an toàn (${threat.threatName}) tại ${reqPath}: ${threat.snippet}`,
         });
         return res.status(403).json({
           success: false,
-          banned: true,
-          deleted: true,
+          banned: false,
+          deleted: false,
           threatType: threat.threatName,
           reason: rec.reason,
-          error: `Tường lửa phát hiện mã tấn công (${threat.threatName}) và đã khóa vĩnh viễn truy cập!`,
+          error: `Dữ liệu chứa ký tự không an toàn (${threat.threatName}), vui lòng kiểm tra lại!`,
         });
       }
     }
@@ -430,35 +371,28 @@ export function registerSecurityRoutesAndMiddleware(app: Express, deps: Security
   });
 
   // 3. Real Security Status Endpoint
-  app.get("/api/security/status", (req, res) => {
-    const list = loadBannedAccounts();
+  app.get("/api/security/status", (_req, res) => {
     const logs = loadSecurityLogs();
-    const clientIp = getClientIp(req);
-    const deviceId = getDeviceId(req);
-    const userId = String(req.query.userId || "").trim();
-    const email = String(req.query.email || "").trim();
-
-    const banMatch = findMatchingBan({ ip: clientIp, deviceId, userId, email });
     res.json({
       success: true,
       antiHackActive: true,
-      totalBannedAccounts: list.length,
+      totalBannedAccounts: 0,
       totalBlockedEvents: logs.length,
-      isClientBanned: Boolean(banMatch),
-      banReason: banMatch?.reason || null,
+      isClientBanned: false,
+      banReason: null,
     });
   });
 
-  // 4. Report Real Hack Attempt (from auth/client tripwires)
+  // 4. Report Security Event (logs only, never bans or deletes accounts)
   app.post("/api/security/report-hack", (req, res) => {
     try {
       const { action, payload, targetUser, targetEmail, targetName } = req.body || {};
       const clientIp = getClientIp(req);
       const deviceId = getDeviceId(req);
-      const reason = `Phát hiện hành vi xâm nhập thực tế (${action || "Can thiệp trái phép"}). Dữ liệu: ${String(
+      const reason = `Ghi nhận cảnh báo (${action || "Kiểm tra bảo mật"}). Dữ liệu: ${String(
         payload || ""
       ).slice(0, 100)}`;
-      const banRecord = autoBanAndPermanentlyDeleteAccount({
+      const rec = recordSecurityEventOnly({
         userId: targetUser,
         email: targetEmail,
         name: targetName,
@@ -466,34 +400,19 @@ export function registerSecurityRoutesAndMiddleware(app: Express, deps: Security
         deviceId: deviceId || undefined,
         reason,
       });
-      res.json({ success: true, banned: true, deleted: true, record: banRecord });
+      res.json({ success: true, banned: false, deleted: false, record: rec });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e.message });
     }
   });
 
-  // 5. Real Admin Ban Target Endpoint (Admin can ban a real offending user/IP/device)
-  app.post("/api/security/ban-target", (req, res) => {
-    try {
-      const { securityCode, userId, email, name, ip, deviceId, reason } = req.body || {};
-      if (securityCode !== MASTER_SECURITY_CODE) {
-        return res.status(403).json({
-          success: false,
-          error: "Chỉ Quản trị viên có mã bảo mật hợp lệ mới được thực hiện lệnh chặn.",
-        });
-      }
-      const banRecord = autoBanAndPermanentlyDeleteAccount({
-        userId,
-        email,
-        name,
-        ip,
-        deviceId,
-        reason: reason || "Chặn trực tiếp bởi Quản trị viên Max10 AI",
-      });
-      res.json({ success: true, record: banRecord });
-    } catch (e: any) {
-      res.status(500).json({ success: false, error: e.message });
-    }
+  // 5. Account Ban Endpoint (Disabled - accounts cannot be locked or banned)
+  app.post("/api/security/ban-target", (_req, res) => {
+    res.json({
+      success: false,
+      banned: false,
+      error: "Chức năng khóa / ban tài khoản đã được tắt trên toàn hệ thống.",
+    });
   });
 
   // 6. Master Unban Endpoint (Requires MASTER_SECURITY_CODE: duykobell123)

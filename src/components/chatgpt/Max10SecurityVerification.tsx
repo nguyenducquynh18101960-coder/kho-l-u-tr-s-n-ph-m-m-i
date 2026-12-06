@@ -84,13 +84,8 @@ export const Max10SecurityVerification: React.FC<Max10SecurityVerificationProps>
 
     try {
       try {
-        if (localStorage.getItem('max10_permanently_banned') === 'true') {
-          const reason =
-            localStorage.getItem('max10_ban_reason') ||
-            'Thiết bị hoặc tài khoản đã bị tường lửa Max10 AI chặn vĩnh viễn.';
-          if (onBanned) onBanned(reason);
-          return;
-        }
+        localStorage.removeItem('max10_permanently_banned');
+        localStorage.removeItem('max10_ban_reason');
       } catch {}
 
       // Pure client-side Web Crypto SHA-256 challenge (zero dependency on server API routes,

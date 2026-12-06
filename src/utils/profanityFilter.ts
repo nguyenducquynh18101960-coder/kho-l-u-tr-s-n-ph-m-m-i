@@ -204,17 +204,9 @@ export function checkProfanity(text: string): ProfanityCheckResult {
 }
 
 /**
- * Calculate penalty duration in minutes based on previous violation count
- * - Strike 1: Warning only (0 minutes)
- * - Strike 2: 5 minutes
- * - Strike 3: 15 minutes
- * - Strike 4: 30 minutes
- * - Strike 5+: 60 minutes (1 hour max)
+ * Calculate penalty duration in minutes based on previous violation count.
+ * Automatic bans/mutes for swearing are disabled (always returns 0).
  */
-export function calculateMuteDurationMinutes(violationCount: number): number {
-  if (violationCount <= 1) return 0; // Strike 1 is reminder/warning
-  if (violationCount === 2) return 5; // 5 minutes
-  if (violationCount === 3) return 15; // 15 minutes
-  if (violationCount === 4) return 30; // 30 minutes
-  return 60; // Max 1 hour
+export function calculateMuteDurationMinutes(_violationCount: number): number {
+  return 0;
 }

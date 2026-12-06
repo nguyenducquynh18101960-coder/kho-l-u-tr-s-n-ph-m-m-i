@@ -1,5 +1,20 @@
 [
   {
+    "event": "SECURITY_WARNING_ONLY_NO_BAN",
+    "timestamp": 1796454067663,
+    "dateFormatted": "07:01:07 5/12/2026",
+    "details": {
+      "id": "sec-1796454067662-ppei",
+      "userId": "test-user",
+      "name": "Cảnh báo bảo mật",
+      "ip": "127.0.0.1",
+      "reason": "Ghi nhận cảnh báo (test). Dữ liệu: test",
+      "bannedAt": 1796454067662,
+      "bannedAtFormatted": "07:01:07 5/12/2026",
+      "permanentlyDeleted": false
+    }
+  },
+  {
     "event": "ADMIN_UNBAN_EXECUTED",
     "timestamp": 1794833152099,
     "dateFormatted": "12:45:52 16/11/2026",

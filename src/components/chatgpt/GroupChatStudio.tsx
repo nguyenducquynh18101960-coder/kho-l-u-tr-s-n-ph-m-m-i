@@ -89,7 +89,6 @@ import {
   GroupChatMessage,
   GroupMember,
   GradeLevel,
-  UserMuteRecord,
   FriendItem,
   FriendRequest,
   DirectChatMessage,
@@ -108,7 +107,6 @@ import {
   DEFAULT_STUDENT_FRIENDS,
   DEFAULT_DIRECT_MESSAGES,
 } from '../../data/defaultGroups';
-import { checkProfanity, calculateMuteDurationMinutes } from '../../utils/profanityFilter';
 import { UserAvatarWithStatus, PRESENCE_STATUS_CONFIG } from './UserAvatarWithStatus';
 import { formatDolaMath } from '../../utils/dolaMathFormatter';
 import { VideoAudioCallModal, CallParticipant } from './VideoAudioCallModal';
@@ -122,6 +120,7 @@ import {
 } from '../../data/classSystemData';
 import { formatAccurateTime } from '../../utils/timeFormat';
 import { CountryCode } from '../../data/countryCultures';
+import { downloadMediaImage, isSvgImageUrl } from '../../utils/downloadImage';
 import {
   UserDecorationConfig,
   loadLocalDecorations,
@@ -1108,16 +1107,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
   };
 
 
-  // Track violations count per user in this group: Record<groupId_userId, count>
-  const [violationCounts, setViolationCounts] = useState<Record<string, number>>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_USER_VIOLATIONS);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.warn('Lỗi đọc số lần vi phạm', e);
-    }
-    return {};
-  });
+  // Profanity bans/mutes disabled per user preference
 
   // Modals state
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
@@ -2790,21 +2780,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     return blockedUsers.some((b) => b.userId === activeFriend.id);
   }, [activeFriend, blockedUsers]);
 
-  // Group mute status based on violation count & expiration
-  const activeGroupMute = activeGroup?.mutedUsers?.[activeUserId];
-  const [nowTime, setNowTime] = useState<number>(Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNowTime(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const isCurrentlyMuted =
-    activeMode === 'group' &&
-    !!activeGroupMute &&
-    activeGroupMute.mutedUntil > nowTime;
-  const muteRemainingSeconds = isCurrentlyMuted
-    ? Math.max(0, Math.ceil((activeGroupMute.mutedUntil - nowTime) / 1000))
-    : 0;
+  // Automatic profanity muting/banning is disabled
+  const isCurrentlyMuted = false;
 
   // Save groups to localStorage & broadcast to ContextPanel
   useEffect(() => {
@@ -2847,14 +2824,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     }
   }, [activeMode, activeGroupId, showCommunitiesView, groupMessages]);
 
-  // Save violations to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_USER_VIOLATIONS, JSON.stringify(violationCounts));
-    } catch (e) {
-      console.warn('Lỗi lưu vi phạm', e);
-    }
-  }, [violationCounts]);
+  // Automatic violation persistence removed (no chat bans for profanity)
 
   // Scroll to bottom when messages change
   useEffect(() => {
@@ -2889,15 +2859,26 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         ? 'Hãy phân tích và giải chi tiết bài tập trong hình ảnh đính kèm này.'
         : 'Xin chào! Hãy hướng dẫn ngắn gọn cách bạn có thể giải bài tập và vẽ ảnh minh họa cho nhóm.');
 
+    const wantsDiagram =
+      !params.attachmentSnapshot &&
+      /(^|\s)(\/vehinh|\/sodo|sơ đồ|mindmap|tam giác|đường tròn|hình tròn|hình vuông|hình chữ nhật|hình chóp|lăng trụ|đồ thị|parabol|quang hợp|tế bào|nguyên tử|mạch điện|thấu kính|vòng tuần hoàn|mô hình|hình học|vẽ hình)/i.test(
+        effectiveQuery
+      );
+
     const wantsImage =
       !params.attachmentSnapshot &&
+      !wantsDiagram &&
       /(^|\s)(vẽ|tạo ảnh|vẽ ảnh|minh họa|poster|tranh|hình ảnh|bức tranh|draw|illustrate|generate image)/i.test(
         effectiveQuery
       );
 
     setIsAiReplying(true);
     setAiStatusLabel(
-      wantsImage ? 'Max10 AI đang vẽ ảnh minh họa cho mọi người...' : 'Max10 AI đang giải bài tập...'
+      wantsDiagram
+        ? 'Max10 AI đang dựng hình minh họa & sơ đồ SVG...'
+        : wantsImage
+        ? 'Max10 AI đang vẽ ảnh minh họa cho mọi người...'
+        : 'Max10 AI đang giải bài tập...'
     );
 
     try {
@@ -2908,17 +2889,18 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          mode: wantsImage ? 'image' : 'chat',
+          mode: wantsDiagram ? 'diagram' : wantsImage ? 'image' : 'chat',
           forceImageMode: wantsImage,
           prompt: effectiveQuery,
           messages: [
             {
               role: 'user',
-              content: wantsImage
-                ? effectiveQuery
-                : `Bạn là Max10 AI - Gia sư Điểm 10 được @tag trong ${
-                    params.mode === 'group' ? `nhóm học tập "${params.targetName}"` : `cuộc trò chuyện cùng "${params.targetName}"`
-                  }. Thành viên "${activeUserName}" vừa hỏi: "${effectiveQuery}". Hãy giải bài chi tiết, trình bày rõ ràng từng bước để mọi người cùng xem.`,
+              content:
+                wantsImage || wantsDiagram
+                  ? effectiveQuery
+                  : `Bạn là Max10 AI - Gia sư Điểm 10 được @tag trong ${
+                      params.mode === 'group' ? `nhóm học tập "${params.targetName}"` : `cuộc trò chuyện cùng "${params.targetName}"`
+                    }. Thành viên "${activeUserName}" vừa hỏi: "${effectiveQuery}". Hãy giải bài chi tiết, trình bày rõ ràng từng bước để mọi người cùng xem.`,
               ...(params.attachmentSnapshot
                 ? {
                     attachment: {
@@ -2941,7 +2923,11 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             fallbackUrl: data.fallbackUrl,
             name: effectiveQuery.slice(0, 70),
           };
-          replyText = `🎨 **Max10 AI** đã vẽ xong ảnh minh họa theo yêu cầu của **${activeUserName}**:\n> ${effectiveQuery}`;
+          replyText =
+            data.explanation ||
+            (data.isDiagram
+              ? `📐 **Max10 AI** đã dựng hình minh họa & sơ đồ trực quan theo yêu cầu của **${activeUserName}**:\n> ${effectiveQuery}`
+              : `🎨 **Max10 AI** đã vẽ xong ảnh minh họa theo yêu cầu của **${activeUserName}**:\n> ${effectiveQuery}`);
         } else {
           replyText = data?.content || data?.reply || data?.text || '';
         }
@@ -3348,75 +3334,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
       return;
     }
 
-    if (isCurrentlyMuted) {
-      setToastMessage(`Bạn đang bị cấm chat trong nhóm (còn ${Math.floor(muteRemainingSeconds / 60)}p ${muteRemainingSeconds % 60}s) vì nói tục!`);
-      setTimeout(() => setToastMessage(''), 4000);
-      return;
-    }
-
-    // REQUIREMENT: "còn trong nhóm thì ko [được nói tục]" -> PROFANITY STRICTLY CHECKED & FORBIDDEN
-    const profanityResult = checkProfanity(text);
-    if (profanityResult.hasProfanity) {
-      const vKey = `${activeGroupId}_${activeUserId}`;
-      const newCount = (violationCounts[vKey] || 0) + 1;
-      setViolationCounts((prev) => ({ ...prev, [vKey]: newCount }));
-
-      if (newCount === 1) {
-        // Strike 1: Warning
-        const warnMsg: GroupChatMessage = {
-          id: 'sys-warn-' + Date.now(),
-          groupId: activeGroupId,
-          senderId: 'system-bot',
-          senderName: 'Hệ thống Quản trị Nhóm',
-          senderRole: 'system',
-          isSystemNotice: true,
-          isWarning: true,
-          content: `⚠️ **CẢNH BÁO QUY TẮC NHÓM:**\nThành viên **${activeUserName}** vừa sử dụng từ ngữ không phù hợp trong nhóm: *${profanityResult.detectedWords.join(', ')}*.\n\n📌 **QUY ĐỊNH:** Trong nhóm học tập **NGHIÊM CẤM NÓI TỤC / NÓI BẬY**! Nhắc nhở lần 1. Tái phạm lần sau sẽ bị cấm chat 5p - 1h.\n👉 *Lưu ý: Chỉ khi chat riêng 1-1 với bạn bè (đã kết bạn) mới được nói tục tự do!*`,
-          timestamp: timeStr,
-        };
-        setGroupMessages((prev) => ({
-          ...prev,
-          [activeGroupId]: [...(prev[activeGroupId] || []), warnMsg],
-        }));
-        setToastMessage('🚫 Trong nhóm nghiêm cấm nói tục! (Chỉ được nói tục khi chat riêng 1-1 với bạn bè)');
-      } else {
-        // Strike 2+: Mute user in this group
-        const muteMin = calculateMuteDurationMinutes(newCount);
-        const muteUntil = Date.now() + muteMin * 60 * 1000;
-        const muteRec: UserMuteRecord = {
-          userId: activeUserId,
-          userName: activeUserName,
-          mutedUntil: muteUntil,
-          muteDurationMinutes: muteMin,
-          violationCount: newCount,
-          reason: `Nói tục lần ${newCount} trong nhóm: ${profanityResult.detectedWords.join(', ')}`,
-          mutedAt: Date.now(),
-        };
-        setGroups((prev) =>
-          prev.map((g) => (g.id === activeGroupId ? { ...g, mutedUsers: { ...g.mutedUsers, [activeUserId]: muteRec } } : g))
-        );
-        const muteNotice: GroupChatMessage = {
-          id: 'sys-mute-' + Date.now(),
-          groupId: activeGroupId,
-          senderId: 'system-bot',
-          senderName: 'Hệ thống Quản trị Nhóm',
-          senderRole: 'system',
-          isSystemNotice: true,
-          isMuteNotice: true,
-          muteDurationMinutes: muteMin,
-          unmuteTime: muteUntil,
-          content: `🚨 **XỬ PHẠT NÓI TỤC TRONG NHÓM:**\nThành viên **${activeUserName}** tiếp tục vi phạm nói tục trong nhóm lần ${newCount}.\n\n⛔ **HÌNH PHẠT:** CẤM CHAT TRONG NHÓM **${muteMin} PHÚT**!\n\n💡 *Muốn nói tục hoặc tâm sự tự do, vui lòng chuyển sang mục Bạn bè để chat riêng 1-1.*`,
-          timestamp: timeStr,
-        };
-        setGroupMessages((prev) => ({
-          ...prev,
-          [activeGroupId]: [...(prev[activeGroupId] || []), muteNotice],
-        }));
-        setToastMessage(`🚫 Bạn bị cấm chat ${muteMin} phút vì nói tục trong nhóm!`);
-      }
-      setTimeout(() => setToastMessage(''), 4000);
-      return; // BLOCKED! Do not post profane message
-    }
+    // Profanity auto-mute/ban disabled: allow all user messages freely without banning or blocking.
 
     setInputMessage('');
     setPendingAttachment(null);
@@ -3741,7 +3659,7 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
         `🔒 **Quyền thêm người:** ${newGroup.onlyAdminCanAdd ? 'Chỉ Trưởng nhóm (Bạn) mới có thể thêm người vào nhóm' : 'Tất cả thành viên'}\n\n` +
         `1. **Thành viên ban đầu:** Hiện tại nhóm có bạn. Bạn có toàn quyền thêm bạn bè vào nhóm bất kỳ lúc nào.\n` +
         `2. **Xưng hô:** Xưng hô "mày - tao" hoàn toàn tự do giữa bạn bè thân thiết.\n` +
-        `3. **Nội quy:** Nghiêm cấm nói tục trong nhóm (nhắc nhở lần 1, tái phạm cấm chat).\n` +
+        `3. **Giao tiếp tự do:** Thoải mái trò chuyện theo phong cách bạn bè, không bị khóa chat hay ban khi nói bậy.\n` +
         `4. **Mời bạn bè:** Bấm nút **"+ Thêm bạn bè"** để mời các bạn học cùng vào trao đổi bài!`,
       timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       isSystemNotice: true,
@@ -4781,26 +4699,12 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     setDiscordChannel(cfg.defaultChannel);
   };
 
-  const handleDownloadAttachment = async (url: string, label: string) => {
-    try {
-      const res = await fetch(url);
-      const blob = await res.blob();
-      const objUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = objUrl;
-      a.download = `${(label || 'max10-ai').slice(0, 32).replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(objUrl);
-    } catch {
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'max10-ai-image.png';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    }
+  const handleDownloadAttachment = async (
+    url: string,
+    label: string,
+    format: 'auto' | 'png' | 'svg' = 'auto'
+  ) => {
+    await downloadMediaImage(url, label || 'max10-ai', format);
   };
 
   if (!currentUser) {
@@ -8554,93 +8458,20 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 </p>
               </div>
 
-              {/* BẢNG SO SÁNH: ĐƯỢC PHÉP VS BỊ CẤM */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800">
-                  <p className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1 mb-1">
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>TỪ NGỮ ĐƯỢC PHÉP</span>
-                  </p>
-                  <ul className="text-[11px] text-emerald-900 dark:text-emerald-200 space-y-0.5 list-disc list-inside">
-                    <li>"Mày", "tao", "chúng mày", "bọn tao"</li>
-                    <li>"Ê mày giải giúp tao câu 3b với"</li>
-                    <li>"Bài này khó vãi / khó quá mày ơi"</li>
-                  </ul>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-rose-50/90 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800">
-                  <p className="font-bold text-rose-800 dark:text-rose-300 flex items-center gap-1 mb-1">
-                    <X className="w-3.5 h-3.5 text-rose-600" />
-                    <span>TỪ NGỮ BỊ NGHIÊM CẤM</span>
-                  </p>
-                  <ul className="text-[11px] text-rose-900 dark:text-rose-200 space-y-0.5 list-disc list-inside">
-                    <li>Chửi thề, văng tục thô tục, xúc phạm</li>
-                    <li>Các từ tục tĩu (đm, lồn, cặc, vcl, buồi,...)</li>
-                    <li>Lăng mạ danh dự bạn bè, thầy cô</li>
-                  </ul>
-                </div>
-              </div>
-
-              {/* Điều 3: Nói bậy & Chế tài xử phạt (User requirement: Nhắc nhở, cấm 5p - 1h) */}
-              <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border-2 border-rose-400/50">
+              {/* Điều 3: Giao tiếp tự do, không cấm chat / không ban */}
+              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border-2 border-emerald-400/50">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-600" />
-                    <span>Điều 3: Nghiêm cấm nói bậy & Khung hình phạt tự động</span>
+                  <h4 className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-emerald-600" />
+                    <span>Điều 3: Giao tiếp tự do — Không khóa chat khi chửi bậy</span>
                   </h4>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 dark:bg-rose-900/60 dark:text-rose-200 font-extrabold uppercase">
-                    Cấm 5p - 1h
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200 font-extrabold uppercase">
+                    Không bị ban
                   </span>
                 </div>
-                <div className="text-xs text-rose-950 dark:text-rose-200 space-y-2 mt-1.5">
-                  <p>
-                    Nghiêm cấm mọi hành vi nói tục, chửi thề, văng bậy thô tục hoặc lăng mạ bạn bè trong nhóm.
-                  </p>
-                  
-                  {/* BẢNG KHUNG HÌNH PHẠT CHI TIẾT */}
-                  <div className="p-3 rounded-xl bg-white/90 dark:bg-zinc-900/90 border border-rose-300 dark:border-rose-800 space-y-2">
-                    <p className="font-extrabold text-rose-700 dark:text-rose-400 flex items-center gap-1">
-                      <span>⚖️ BẢNG KHUNG XỬ PHẠT TỰ ĐỘNG KHI VI PHẠM:</span>
-                    </p>
-                    
-                    <div className="space-y-1.5 text-[11px] sm:text-xs">
-                      <div className="flex items-start gap-2 p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50">
-                        <span className="font-extrabold text-amber-800 dark:text-amber-300 shrink-0">Lần 1:</span>
-                        <div>
-                          <span className="font-bold text-amber-900 dark:text-amber-200">Nhắc nhở & cảnh báo công khai</span> ngay trong đoạn chat để học sinh nhận thức và rút kinh nghiệm. Chưa khóa khung gửi tin.
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2 p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800">
-                        <span className="font-extrabold text-rose-800 dark:text-rose-300 shrink-0">Lần 2:</span>
-                        <div>
-                          <span className="font-bold text-rose-900 dark:text-rose-100">CẤM CHAT TRONG 5 PHÚT (300 giây)</span>. Khung gửi tin nhắn bị khóa ngay lập tức và đếm ngược thời gian thực.
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2 p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800">
-                        <span className="font-extrabold text-rose-800 dark:text-rose-300 shrink-0">Lần 3:</span>
-                        <div>
-                          <span className="font-bold text-rose-900 dark:text-rose-100">CẤM CHAT TRONG 15 PHÚT</span> do tái phạm lần thứ 2.
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2 p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800">
-                        <span className="font-extrabold text-rose-800 dark:text-rose-300 shrink-0">Lần 4:</span>
-                        <div>
-                          <span className="font-bold text-rose-900 dark:text-rose-100">CẤM CHAT TRONG 30 PHÚT</span>.
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2 p-1.5 rounded-lg bg-red-100 dark:bg-red-950/60 border border-red-400 dark:border-red-800">
-                        <span className="font-extrabold text-red-900 dark:text-red-200 shrink-0">Lần 5+:</span>
-                        <div>
-                          <span className="font-bold text-red-900 dark:text-red-100">CẤM CHAT NHIỀU NHẤT LÀ 1 GIỜ (60 PHÚT / 3600 GIÂY)</span>.
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <p className="text-xs text-emerald-950 dark:text-emerald-200 mt-1.5">
+                  Hệ thống không tự động khóa chat hay ban tài khoản khi thành viên chửi bậy hoặc dùng từ ngữ bình dân. Các bạn hãy giữ tinh thần vui vẻ, hỗ trợ nhau học tập thật tốt nhé!
+                </p>
               </div>
 
               {/* Điều 4: Không gian 100% người thật trò chuyện */}
@@ -11101,17 +10932,28 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               src={zoomedAttachmentUrl}
               alt="Xem ảnh lớn"
               referrerPolicy="no-referrer"
-              className="max-w-full max-h-[82vh] rounded-xl object-contain shadow-2xl"
+              className={`max-w-full max-h-[82vh] rounded-xl object-contain shadow-2xl ${
+                isSvgImageUrl(zoomedAttachmentUrl) ? 'bg-white p-3' : ''
+              }`}
             />
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => handleDownloadAttachment(zoomedAttachmentUrl, 'max10-community-image')}
+                onClick={() => handleDownloadAttachment(zoomedAttachmentUrl, 'max10-community-image', isSvgImageUrl(zoomedAttachmentUrl) ? 'png' : 'auto')}
                 className="px-4 py-2 rounded-lg bg-[#248046] hover:bg-[#1a6334] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 <span>Tải ảnh về máy</span>
               </button>
+              {isSvgImageUrl(zoomedAttachmentUrl) && (
+                <button
+                  type="button"
+                  onClick={() => handleDownloadAttachment(zoomedAttachmentUrl, 'max10-diagram', 'svg')}
+                  className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  <span>Tải SVG</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setZoomedAttachmentUrl(null)}

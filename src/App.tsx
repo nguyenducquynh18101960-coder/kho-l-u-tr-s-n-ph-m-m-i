@@ -5,6 +5,8 @@ import { UserAccount, STORAGE_KEY_AUTH_USER, isUserAdmin, STORAGE_KEY_USER_GENDE
 import { GenderType, STORAGE_KEY_USER_AVATAR } from './data/presetAvatars';
 import { SUBJECTS } from './data/subjects';
 import { useAutoUpdate } from './hooks/useAutoUpdate';
+import { applyPhotoEditToDataUrl } from './utils/photoEditor';
+import { extractCleanMaxScript, isMaxScriptCode } from './utils/maxScriptParser';
 import { CountryCode, QuizRole, QuizTopicId, getCountryCulture } from './data/countryCultures';
 import {
   GlobalStudyProfile,
@@ -37,7 +39,6 @@ import { MediaStudio } from './components/chatgpt/MediaStudio';
 import { Max10ControlCenter } from './components/chatgpt/Max10ControlCenter';
 import { AdminUpdateBar } from './components/chatgpt/AdminUpdateBar';
 import { UpdatingScreen } from './components/chatgpt/UpdatingScreen';
-import { PermanentlyBannedScreen } from './components/chatgpt/PermanentlyBannedScreen';
 import { OfflineIndicator } from './components/chatgpt/OfflineIndicator';
 import { AIVoicePlayerBar } from './components/chatgpt/AIVoicePlayerBar';
 import { MessageNotificationBanner } from './components/chatgpt/MessageNotificationBanner';
@@ -345,10 +346,14 @@ export function App() {
   const [activeTab, setActiveTabState] = useState<MainTabId>('chat');
   const [activeSpace, setActiveSpace] = useState<HubSpaceId>('ai');
   const [contextPanelOpen, setContextPanelOpen] = useState<boolean>(true);
+  const [mediaStudioSubTab, setMediaStudioSubTab] = useState<'image' | 'procreate' | '3d' | 'video'>('image');
+  const [pendingMaxScript, setPendingMaxScript] = useState<string | null>(null);
 
   const setActiveTab = (tab: MainTabId) => {
     setActiveTabState(tab);
     setActiveSpace(getSpaceFromTab(tab));
+    if (tab === 'video') setMediaStudioSubTab('video');
+    else if (tab === 'image' && mediaStudioSubTab === 'video') setMediaStudioSubTab('image');
   };
 
   const handleSelectSpace = (space: HubSpaceId) => {
@@ -541,7 +546,28 @@ export function App() {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY_SESSIONS, JSON.stringify(sessions));
-    } catch (e) {}
+    } catch {
+      try {
+        const compacted = sessions.slice(0, 12).map((s) => ({
+          ...s,
+          messages: s.messages.slice(-24).map((m) => ({
+            ...m,
+            generatedImage: m.generatedImage
+              ? {
+                  ...m.generatedImage,
+                  url: m.generatedImage.url?.length > 120000 ? '' : m.generatedImage.url,
+                  fallbackUrl:
+                    m.generatedImage.fallbackUrl && m.generatedImage.fallbackUrl.length > 120000
+                      ? ''
+                      : m.generatedImage.fallbackUrl,
+                }
+              : undefined,
+            generatedImages: undefined,
+          })),
+        }));
+        localStorage.setItem(STORAGE_KEY_SESSIONS, JSON.stringify(compacted));
+      } catch {}
+    }
   }, [sessions]);
 
   // Active chat session
@@ -639,6 +665,7 @@ export function App() {
           quizRole?: QuizRole;
           isImageMode?: boolean;
           isVideoMode?: boolean;
+          isDiagramMode?: boolean;
         }
       | undefined,
     overrideBuddy?: VirtualStudyBuddy | null,
@@ -683,6 +710,30 @@ export function App() {
     const buddyInUse = overrideBuddy !== undefined ? overrideBuddy : activeStudyBuddy;
     const std = CURRICULUM_STANDARDS[effectiveCountry];
 
+    let effectiveImage = image;
+    if (!effectiveImage) {
+      const prevPhotoEditMsg = [...currentMsgs]
+        .reverse()
+        .find((m) => m.role === 'assistant' && m.generatedImage?.style === 'photo_edit' && m.generatedImage?.url);
+      const looksLikeFollowupPhotoEdit =
+        Boolean(prevPhotoEditMsg) &&
+        /^(thêm|đổi|bỏ|xóa|sửa|chỉnh|làm|biến|chuyển|tô|xoay|lật|cắt|viết)/i.test(text.trim());
+      const prevUrl = prevPhotoEditMsg?.generatedImage?.url || '';
+      if (looksLikeFollowupPhotoEdit && prevUrl.startsWith('data:image/') && !prevUrl.startsWith('data:image/svg+xml')) {
+        const commaIdx = prevUrl.indexOf(',');
+        if (commaIdx > 0) {
+          const header = prevUrl.slice(5, commaIdx);
+          effectiveImage = {
+            name: 'edited-photo.png',
+            mimeType: header.split(';')[0] || 'image/png',
+            data: prevUrl.slice(commaIdx + 1),
+            previewUrl: prevUrl,
+            isImage: true,
+          };
+        }
+      }
+    }
+
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
@@ -691,8 +742,9 @@ export function App() {
           grade: effectiveGradeLabel,
           subject: effectiveQuizMode ? effectiveQuizSubject : currentSubject.name,
           mode: mode || (isThinking ? 'grade_10_secret' : 'tutor'),
-          isImageMode: image?.data ? false : Boolean(quizOverrides?.isImageMode),
-          isVideoMode: image?.data ? false : Boolean(quizOverrides?.isVideoMode),
+          isImageMode: Boolean(quizOverrides?.isImageMode),
+          isVideoMode: effectiveImage?.data ? false : Boolean(quizOverrides?.isVideoMode),
+          isDiagramMode: effectiveImage?.data ? false : Boolean(quizOverrides?.isDiagramMode),
           messages: currentMsgs.map((m) => ({
             role: m.role,
             content: m.content,
@@ -706,6 +758,7 @@ export function App() {
               m.generatedImage?.prompt ||
               m.generatedImages?.[0]?.enhancedPrompt ||
               m.generatedImages?.[0]?.prompt,
+            svgMarkup: m.generatedImage?.svgMarkup || m.generatedImages?.[0]?.svgMarkup,
             videoMeta: m.generatedVideo
               ? {
                   title: m.generatedVideo.title,
@@ -719,8 +772,8 @@ export function App() {
               : undefined,
           })),
           message: text,
-          image: image ? { mimeType: image.mimeType, data: image.data, name: image.name } : null,
-          attachment: image ? { mimeType: image.mimeType, data: image.data, name: image.name } : null,
+          image: effectiveImage ? { mimeType: effectiveImage.mimeType, data: effectiveImage.data, name: effectiveImage.name } : null,
+          attachment: effectiveImage ? { mimeType: effectiveImage.mimeType, data: effectiveImage.data, name: effectiveImage.name } : null,
           userName,
           isThinking,
           countryCode: effectiveCountry,
@@ -760,15 +813,39 @@ export function App() {
       }
       const data = await res.json();
       if (data.reply || data.success) {
+        let resolvedGeneratedImage = data.generatedImage;
+        if (resolvedGeneratedImage?.photoEditRecipe) {
+          const sourceDataUrl =
+            effectiveImage?.previewUrl ||
+            (effectiveImage?.data && effectiveImage?.mimeType
+              ? `data:${effectiveImage.mimeType};base64,${effectiveImage.data}`
+              : '');
+          if (sourceDataUrl) {
+            try {
+              const renderedUrl = await applyPhotoEditToDataUrl(
+                sourceDataUrl,
+                resolvedGeneratedImage.photoEditRecipe
+              );
+              resolvedGeneratedImage = {
+                ...resolvedGeneratedImage,
+                url: renderedUrl,
+                fallbackUrl: renderedUrl,
+              };
+            } catch (canvasErr) {
+              console.warn('Client canvas photo edit fallback:', canvasErr);
+            }
+          }
+        }
         const aiMsg: ChatMessage = {
           id: 'msg-ai-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
           role: 'assistant',
           content: data.reply || data.message || 'Max10 AI đã hoàn tất bài giảng cho bạn!',
           timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-          generatedImage: data.generatedImage,
+          generatedImage: resolvedGeneratedImage,
           generatedImages: Array.isArray(data.generatedImages) ? data.generatedImages : undefined,
           generatedVideo: data.generatedVideo,
           deepThinkingContent: data.thinking || data.deepThinkingContent,
+          groundingSources: Array.isArray(data.groundingSources) ? data.groundingSources : undefined,
           buddyMeta: buddyInUse
             ? {
                 id: buddyInUse.id,
@@ -1357,6 +1434,7 @@ export function App() {
       quizRole?: QuizRole;
       isImageMode?: boolean;
       isVideoMode?: boolean;
+      isDiagramMode?: boolean;
     }
   ) => {
     if ((!text || !text.trim()) && !image) return;
@@ -1364,6 +1442,15 @@ export function App() {
     if (text && text.trim().startsWith('/') && !image) {
       const handled = await executeSlashCommand(text.trim());
       if (handled) return;
+    }
+
+    if (text && !image && isMaxScriptCode(text)) {
+      const cleanMs = extractCleanMaxScript(text);
+      setPendingMaxScript(cleanMs);
+      setMediaStudioSubTab('3d');
+      setActiveTabState('image');
+      setActiveSpace('ai');
+      return;
     }
 
     await sendToAiBackend(text, image, isThinking, mode, quizOverrides);
@@ -1631,12 +1718,8 @@ export function App() {
         }
 
         const isCurrentAdmin = isUserAdmin(currentUser);
-        if ((data.forceLogout || data.locked) && uid && !isCurrentAdmin) {
-          setGodModeNotice(
-            data.locked
-              ? '🔒 Tài khoản của bạn đã bị Quản trị viên tạm khóa.'
-              : '🚪 Quản trị viên đã yêu cầu đăng xuất phiên làm việc này.'
-          );
+        if (data.forceLogout && uid && !isCurrentAdmin) {
+          setGodModeNotice('🚪 Quản trị viên đã yêu cầu đăng xuất phiên làm việc này.');
           setTimeout(() => setGodModeNotice(null), 5000);
           handleLogout();
           return;
@@ -1704,57 +1787,15 @@ export function App() {
     setShowPricingModal(true);
   };
 
-  const [isPermanentlyBanned, setIsPermanentlyBanned] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('max10_permanently_banned') === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [banReason, setBanReason] = useState<string>(() => {
-    try {
-      return localStorage.getItem('max10_ban_reason') || 'Phát hiện hành vi hack / can thiệp hệ thống trái phép!';
-    } catch {
-      return 'Phát hiện hành vi hack / can thiệp hệ thống trái phép!';
-    }
-  });
-
-  // Real Server-Side Security Firewall Enforcement & Fetch Interceptor
+  // Clear any legacy local ban flags and attach device/user headers to /api requests
   useEffect(() => {
-    const deviceId = getOrCreateDeviceId();
+    try {
+      localStorage.removeItem('max10_permanently_banned');
+      localStorage.removeItem('max10_ban_reason');
+    } catch {}
 
-    const triggerRealBan = (reasonText: string) => {
-      try {
-        localStorage.setItem('max10_permanently_banned', 'true');
-        localStorage.setItem('max10_ban_reason', reasonText);
-        localStorage.removeItem(STORAGE_KEY_AUTH_USER);
-      } catch {}
-      setBanReason(reasonText);
-      setIsPermanentlyBanned(true);
-    };
+    getOrCreateDeviceId();
 
-    // Check real server ban list on boot (skip for search crawlers)
-    if (!isBotCrawler) {
-      const q = new URLSearchParams({
-        deviceId,
-        userId: currentUser?.id || '',
-        email: currentUser?.email || '',
-      });
-      fetch(`/api/security/status?${q.toString()}`, {
-        headers: { 'x-max10-device-id': deviceId },
-      })
-        .then((r) =>
-          r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null
-        )
-        .then((data) => {
-          if (data?.isClientBanned) {
-            triggerRealBan(data.banReason || 'Thiết bị hoặc tài khoản đã bị tường lửa Max10 AI chặn vĩnh viễn.');
-          }
-        })
-        .catch(() => {});
-    }
-
-    // Attach device/user headers and intercept real 403 firewall bans across all /api/* requests
     const w = window as any;
     if (!w.__max10SecurityFetchPatched && typeof window.fetch === 'function') {
       const origFetch = window.fetch.bind(window);
@@ -1776,24 +1817,7 @@ export function App() {
           } catch {}
           nextInit = { ...init, headers };
         }
-        const response = await origFetch(input, nextInit);
-        if (typeof urlStr === 'string' && urlStr.startsWith('/api') && response.status === 403) {
-          try {
-            const ct = (response.headers.get('content-type') || '').toLowerCase();
-            if (ct.includes('application/json')) {
-              const cloned = response.clone();
-              const body = await cloned.json();
-              if (body?.banned) {
-                window.dispatchEvent(
-                  new CustomEvent('max10_server_banned', {
-                    detail: { reason: body.reason || body.error || 'Tường lửa phát hiện hành vi tấn công và đã chặn vĩnh viễn.' },
-                  })
-                );
-              }
-            }
-          } catch {}
-        }
-        return response;
+        return origFetch(input, nextInit);
       };
 
       try {
@@ -1814,25 +1838,7 @@ export function App() {
         // Ignore if environment enforces a non-configurable getter-only window.fetch
       }
     }
-
-    const onServerBanned = (ev: Event) => {
-      const detail = (ev as CustomEvent).detail;
-      triggerRealBan(detail?.reason || 'Tường lửa Max10 AI đã chặn vĩnh viễn!');
-    };
-    window.addEventListener('max10_server_banned', onServerBanned);
-    return () => window.removeEventListener('max10_server_banned', onServerBanned);
   }, [currentUser?.id, currentUser?.email]);
-
-  // Check anti-hack permanent ban
-  if (isPermanentlyBanned) {
-    return (
-      <PermanentlyBannedScreen
-        reason={banReason}
-        onUnbanSuccess={() => setIsPermanentlyBanned(false)}
-        isDark={isDark}
-      />
-    );
-  }
 
   // Check admin rights & master security bypass
   const isAdmin = isUserAdmin(currentUser);
@@ -2291,7 +2297,9 @@ export function App() {
           {(activeTab === 'image' || activeTab === 'video') && (
             <div className="h-full w-full overflow-hidden">
               <MediaStudio
-                initialTab={activeTab === 'video' ? 'video' : 'image'}
+                initialTab={activeTab === 'video' ? 'video' : mediaStudioSubTab}
+                initialMaxScript={pendingMaxScript}
+                onConsumeInitialMaxScript={() => setPendingMaxScript(null)}
                 currentGrade={grade}
                 currentSubject={currentSubject}
                 isDark={isDark}
@@ -2299,8 +2307,24 @@ export function App() {
                 subscriptionPlan={subscriptionPlan}
                 onUpdateAvatar={handleSaveAvatar}
                 onOpenPricing={() => setShowPricingModal(true)}
-                onSendToChat={(text) => {
+                onSendToChat={(text, imageUrl) => {
                   setActiveTab('chat');
+                  if (imageUrl && imageUrl.startsWith('data:image/')) {
+                    const commaIdx = imageUrl.indexOf(',');
+                    const header = commaIdx >= 0 ? imageUrl.slice(5, commaIdx) : 'image/png';
+                    const mimeType = header.split(';')[0] || 'image/png';
+                    const data = commaIdx >= 0 ? imageUrl.slice(commaIdx + 1) : '';
+                    if (data) {
+                      handleSendMessage(text, {
+                        data,
+                        mimeType,
+                        previewUrl: imageUrl,
+                        name: 'max10-procreate-art.png',
+                        isImage: true,
+                      });
+                      return;
+                    }
+                  }
                   handleSendMessage(text);
                 }}
               />

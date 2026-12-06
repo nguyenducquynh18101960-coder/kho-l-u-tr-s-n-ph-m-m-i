@@ -5,9 +5,30 @@ import fs from "fs";
 import { WebSocketServer, WebSocket } from "ws";
 import { GoogleGenAI, Type, Modality, ThinkingLevel, FunctionDeclaration } from "@google/genai";
 import dotenv from "dotenv";
-import { registerVisualStudioRoutes } from "./server/visualStudio";
+import {
+  registerVisualStudioRoutes,
+  expandImagePromptWithGeminiFree,
+  generateHuggingFaceFluxImage,
+} from "./server/visualStudio";
 import { registerSecurityRoutesAndMiddleware, MASTER_SECURITY_CODE } from "./server/securityFirewall";
 import { getCountryCulture } from "./src/data/countryCultures";
+import {
+  detectDiagramCategory,
+  generateGeminiEducationalSvg,
+  isEducationalSvgDiagramRequest,
+  type DiagramCategory,
+} from "./server/svgDiagramGenerator";
+import {
+  createFreeVectorArt,
+  editFreeVectorArt,
+  editUploadedPhotoFree,
+} from "./server/freeImageStudio";
+import { isPersonOrPlayerPrompt } from "./server/procreateCharacterArt";
+import {
+  detectRealWebSearchOrPhotoIntent,
+  extractGroundingSources,
+  searchGroundedInfoAndRealPhotos,
+} from "./server/googleSearchGrounding";
 
 dotenv.config();
 
@@ -50,58 +71,157 @@ function getGenAIClient() {
 }
 
 // Free Tier Gemini models in priority order (GEMINI_API_KEY Free Tier - Zero Paid Billing)
+// gemini-3.1-flash-lite has generous free-tier daily quota and low latency; gemini-4-hydrogen acts as backup (20 RPD free limit)
 const FALLBACK_MODELS = [
+  "gemini-3.1-flash-lite",
   "gemini-4-hydrogen",
-  "gemini-2.5-flash",
-  "gemini-flash-latest",
-  "gemini-flash-lite-latest",
 ];
-const MODEL_NAME = "gemini-4-hydrogen";
+const MODEL_NAME = "gemini-3.1-flash-lite";
+const modelCooldownUntil: Record<string, number> = {};
+let googleSearchCooldownUntil = 0;
+
+function stripGoogleSearchFromConfig(rawConfig?: any) {
+  if (!rawConfig) return rawConfig;
+  const nextConfig: any = { ...rawConfig };
+  if (Array.isArray(nextConfig.tools)) {
+    const filteredTools = nextConfig.tools.filter(
+      (t: any) => !(t && Object.prototype.hasOwnProperty.call(t, "googleSearch"))
+    );
+    if (filteredTools.length > 0) {
+      nextConfig.tools = filteredTools;
+    } else {
+      delete nextConfig.tools;
+    }
+  }
+  if (nextConfig.toolConfig?.includeServerSideToolInvocations) {
+    const nextToolCfg = { ...nextConfig.toolConfig };
+    delete nextToolCfg.includeServerSideToolInvocations;
+    if (Object.keys(nextToolCfg).length > 0) {
+      nextConfig.toolConfig = nextToolCfg;
+    } else {
+      delete nextConfig.toolConfig;
+    }
+  }
+  return nextConfig;
+}
 
 function buildModelSafeConfig(model: string, rawConfig?: any) {
   if (!rawConfig) return undefined;
   const nextConfig = { ...rawConfig };
-  // Gemini 4 models do NOT accept legacy sampling parameters (temperature, topP, topK, candidateCount)
+  // Gemini 4 models do NOT accept legacy sampling parameters (temperature, topP, topK, candidateCount) or thinkingBudget
   if (model.startsWith("gemini-4-")) {
     delete nextConfig.temperature;
     delete nextConfig.topP;
     delete nextConfig.topK;
     delete nextConfig.candidateCount;
-  } else if (nextConfig.thinkingConfig && !model.includes("2.5") && !model.startsWith("gemini-3")) {
+    if (nextConfig.thinkingConfig) {
+      const nextThinking = { ...nextConfig.thinkingConfig };
+      delete nextThinking.thinkingBudget;
+      if (nextThinking.thinkingLevel === ThinkingLevel.MINIMAL) {
+        nextThinking.thinkingLevel = ThinkingLevel.LOW;
+      }
+      nextConfig.thinkingConfig = nextThinking;
+    }
+  } else if (model.startsWith("gemini-3")) {
+    if (nextConfig.thinkingConfig) {
+      const nextThinking = { ...nextConfig.thinkingConfig };
+      delete nextThinking.thinkingBudget;
+      if (nextThinking.thinkingLevel === ThinkingLevel.XHIGH) {
+        nextThinking.thinkingLevel = ThinkingLevel.HIGH;
+      }
+      nextConfig.thinkingConfig = nextThinking;
+    }
+  } else if (nextConfig.thinkingConfig && !model.includes("2.5")) {
     delete nextConfig.thinkingConfig;
   }
   return nextConfig;
 }
 
 async function generateContentWithRetry(params: {
+  model?: string;
   systemInstruction?: string;
   contents: any;
   config?: any;
 }): Promise<any> {
   const ai = getGenAIClient();
   let lastError: any = null;
+  const now = Date.now();
 
-  for (const model of FALLBACK_MODELS) {
-    const safeConfig = buildModelSafeConfig(model, {
-      ...(params.config || {}),
-      ...(params.systemInstruction && !(params.config && params.config.systemInstruction)
-        ? { systemInstruction: params.systemInstruction }
-        : {}),
-    });
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: params.contents,
-        config: safeConfig,
+  const baseOrder =
+    params.model && FALLBACK_MODELS.includes(params.model)
+      ? [params.model, ...FALLBACK_MODELS.filter((m) => m !== params.model)]
+      : FALLBACK_MODELS;
+
+  const readyModels = baseOrder.filter((m) => (modelCooldownUntil[m] || 0) <= now);
+  const modelOrder =
+    readyModels.length > 0
+      ? readyModels
+      : [...baseOrder].sort((a, b) => (modelCooldownUntil[a] || 0) - (modelCooldownUntil[b] || 0));
+
+  const runAttempt = async (configOverride?: any) => {
+    for (const model of modelOrder) {
+      const safeConfig = buildModelSafeConfig(model, {
+        ...(configOverride || {}),
+        ...(params.systemInstruction && !(configOverride && configOverride.systemInstruction)
+          ? { systemInstruction: params.systemInstruction }
+          : {}),
       });
-      if (response && (response.text || response.candidates?.length)) {
-        return response;
+      try {
+        const response: any = await Promise.race([
+          ai.models.generateContent({
+            model,
+            contents: params.contents,
+            config: safeConfig,
+          }),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error(`Model ${model} timed out after 25s`)), 25000)
+          ),
+        ]);
+        if (response && (response.text || response.candidates?.length)) {
+          delete modelCooldownUntil[model];
+          return response;
+        }
+      } catch (err: any) {
+        lastError = err;
+        const errMsg = String(err?.message || "");
+        const isQuota =
+          err?.status === 429 ||
+          errMsg.includes("429") ||
+          errMsg.includes("RESOURCE_EXHAUSTED");
+        const isTimeout = errMsg.toLowerCase().includes("timed out");
+        const hasSearch =
+          Array.isArray(configOverride?.tools) &&
+          configOverride.tools.some((t: any) => t && Object.prototype.hasOwnProperty.call(t, "googleSearch"));
+
+        // Avoid putting a healthy model in cooldown if failure was specifically due to googleSearch quota
+        if (isQuota && !hasSearch) {
+          modelCooldownUntil[model] = Date.now() + 15 * 60 * 1000;
+        } else if (isTimeout) {
+          modelCooldownUntil[model] = Date.now() + 2 * 60 * 1000;
+        }
+        await new Promise((res) => setTimeout(res, 150));
       }
-    } catch (err: any) {
-      lastError = err;
-      console.warn(`Model ${model} failed, trying next fallback:`, err?.message || err);
-      await new Promise((res) => setTimeout(res, 250));
     }
+    return null;
+  };
+
+  const hasGoogleSearchTool =
+    Array.isArray(params.config?.tools) &&
+    params.config.tools.some((t: any) => t && Object.prototype.hasOwnProperty.call(t, "googleSearch"));
+
+  const initialConfig =
+    hasGoogleSearchTool && googleSearchCooldownUntil > now
+      ? stripGoogleSearchFromConfig(params.config)
+      : params.config;
+
+  const primaryResponse = await runAttempt(initialConfig);
+  if (primaryResponse) return primaryResponse;
+
+  // If Google Search Grounding hit free-tier quota (429) or tool incompatibility, cool down search & retry cleanly without googleSearch
+  if (hasGoogleSearchTool && googleSearchCooldownUntil <= now) {
+    googleSearchCooldownUntil = Date.now() + 10 * 60 * 1000;
+    const fallbackResponse = await runAttempt(stripGoogleSearchFromConfig(params.config));
+    if (fallbackResponse) return fallbackResponse;
   }
 
   throw lastError;
@@ -792,17 +912,40 @@ async function startServer() {
   const hamTaoSoDoTuDuyDeclaration: FunctionDeclaration = {
     name: "ham_tao_so_do_tu_duy",
     description:
-      "Tạo sơ đồ tư duy (mindmap) xuất ra file ảnh PNG sắc nét khi người dùng muốn tóm tắt kiến thức, lập kế hoạch, hệ thống hóa bài học hoặc vẽ sơ đồ cây.",
+      "Tạo sơ đồ tư duy (mindmap) xuất ra file ảnh vector SVG sắc nét khi người dùng muốn tóm tắt kiến thức, lập kế hoạch, hệ thống hóa bài học hoặc vẽ sơ đồ cây.",
     parameters: {
       type: Type.OBJECT,
       properties: {
         ma_mermaid: {
           type: Type.STRING,
           description:
-            "Mã Mermaid chuẩn cho sơ đồ tư duy. Bắt buộc bắt đầu bằng từ khóa 'mindmap', dùng thụt lề 2 dấu cách cho mỗi cấp nhánh. Không dùng ký tự đặc biệt như ngoặc đơn (), ngoặc vuông [], dấu hai chấm : bên trong tên các nhánh con để tránh lỗi render. Ví dụ chuẩn:\nmindmap\n  root((Chủ đề chính))\n    Nhánh 1\n      Ý nhỏ 1A\n      Ý nhỏ 1B\n    Nhánh 2\n      Ý nhỏ 2A",
+            "Mã Mermaid chuẩn cho sơ đồ tư duy. Bắt buộc bắt đầu bằng từ khóa 'mindmap', dùng thụt lề 2 dấu cách cho mỗi cấp nhánh. Không dùng ký tự đặc biệt như ngoặc đơn (), ngoặc vuông [], dấu hai chấm : bên trong tên các nhánh con để tránh lỗi render.",
         },
       },
       required: ["ma_mermaid"],
+    },
+  };
+
+  const hamVeHinhMinhHoaSvgDeclaration: FunctionDeclaration = {
+    name: "ham_ve_hinh_minh_hoa_svg",
+    description:
+      "Vẽ hình minh họa học tập, hình học (tam giác, đường tròn, tứ giác, hình chóp, lăng trụ, hệ trục tọa độ, đồ thị hàm số), mô hình khoa học (nguyên tử, tế bào, quang hợp, mạch điện, thấu kính, vòng tuần hoàn) hoặc sơ đồ quy trình trực quan dạng mã SVG sắc nét.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        yeu_cau_hinh_ve: {
+          type: Type.STRING,
+          description:
+            "Mô tả chi tiết hình vẽ hoặc sơ đồ cần dựng bằng SVG (ghi rõ tên đỉnh, góc, ký hiệu, số liệu hoặc các thành phần khoa học).",
+        },
+        phan_loai: {
+          type: Type.STRING,
+          enum: ["geometry", "mindmap", "science", "diagram"],
+          description:
+            "Chọn 'geometry' cho hình học/đồ thị, 'mindmap' cho sơ đồ tư duy, 'science' cho mô hình khoa học Lý-Hóa-Sinh-Địa, 'diagram' cho sơ đồ minh họa khác.",
+        },
+      },
+      required: ["yeu_cau_hinh_ve", "phan_loai"],
     },
   };
 
@@ -857,54 +1000,21 @@ async function startServer() {
       anime: "vibrant anime art direction, luminous sky and expressive details",
       literature_art: "warm expressive cultural illustration, poetic atmosphere",
       academic_poster: "balanced Vietnamese educational poster framing, central focal subject",
+      procreate: "Procreate digital painting with luminous rim lighting and layered brush strokes",
+      watercolor: "soft Procreate watercolor washes with warm luminous atmosphere",
+      poster: "balanced Vietnamese educational poster design with crisp central focal subject",
     };
     const nuance = styleHints[style] || styleHints.chatgpt;
-
-    let translatedSubject = "";
-    try {
-      const ai = getGenAIClient();
-      const analyzerInstruction = `You are Max10 AI's visual prompt translator for Google image generation.
-Convert this Vietnamese user request into a vivid, 100% accurate English visual scene description (20-38 words).
-User request: "${cleanedRaw}"
-Extra visual direction: ${nuance}.
-
-MANDATORY RULES:
-1. Translate and depict the EXACT topic, characters, setting, objects, and mood the user asked for. Never invent unrelated themes or omit key details.
-2. If the user requests text, numbers, or dates on the image (for example "20-11", "20/10", "Tết", "An toàn giao thông"), ONLY allow ultra-short 1-3 word uppercase keywords or crisp digits (e.g. "20-11", "TET", "ECO"). NEVER cram long Vietnamese sentences inside the image prompt so text never looks distorted. Prefer strong symbolic illustration over long text.
-3. Return ONLY the English scene description (no quotes, no markdown, no explanation).`;
-
-      let res: any = null;
-      try {
-        res = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
-          contents: analyzerInstruction,
-        });
-      } catch (primaryErr) {
-        console.warn("gemini-2.5-flash prompt translation fallback:", primaryErr);
-        res = await generateContentWithRetry({
-          contents: analyzerInstruction,
-          config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
-        });
-      }
-      if (res?.text && res.text.trim()) {
-        translatedSubject = res.text.trim().replace(/^["']|["']$/g, "");
-      }
-    } catch (e) {
-      console.warn("Step 1 prompt translation fallback:", e);
-    }
-
-    const baseSubject = translatedSubject || cleanedRaw;
-    return baseSubject.includes(MAX10_IMAGE_STYLE_FORMULA)
-      ? baseSubject
-      : `${baseSubject}, ${MAX10_IMAGE_STYLE_FORMULA}`;
+    return expandImagePromptWithGeminiFree(cleanedRaw, nuance);
   }
 
-  async function generateGoogleOfficialImage(
+  async function generateFreeFluxOrVectorImage(
     finalPrompt: string,
     safeType: ChatImageFormat,
     aspectRatio: string,
-    rawTopicForFallback: string
-  ): Promise<{ imageUrl: string; fallbackUrl: string; width: number; height: number; aspectRatio: string; seed: number }> {
+    rawTopicForFallback: string,
+    styleHint: string = "chatgpt"
+  ): Promise<{ imageUrl: string; fallbackUrl: string; svgMarkup?: string; width: number; height: number; aspectRatio: string; seed: number; explanation?: string; provider?: string }> {
     const normalizedRatio: "1:1" | "16:9" | "9:16" | "3:4" | "4:3" =
       aspectRatio === "16:9" || aspectRatio === "9:16" || aspectRatio === "3:4" || aspectRatio === "4:3"
         ? aspectRatio
@@ -924,119 +1034,50 @@ MANDATORY RULES:
     const { width, height } = dims[normalizedRatio] || dims["1:1"];
     const seed = Math.floor(Math.random() * 1000000);
 
-    let imgBase64: string | null = null;
-    let imgMime = "image/png";
-
-    try {
-      const ai = getGenAIClient();
-
-      // Official Google Image Model 1: gemini-2.5-flash-image
-      try {
-        const resImg = await ai.models.generateContent({
-          model: "gemini-2.5-flash-image",
-          contents: { parts: [{ text: finalPrompt }] },
-          config: {
-            imageConfig: { aspectRatio: normalizedRatio },
-          },
-        });
-        const parts = resImg?.candidates?.[0]?.content?.parts || [];
-        for (const part of parts) {
-          if (part?.inlineData?.data) {
-            imgBase64 = part.inlineData.data;
-            imgMime = part.inlineData.mimeType || "image/png";
-            break;
-          }
-        }
-      } catch (err25: any) {
-        console.warn("gemini-2.5-flash-image attempt failed, trying imagen-3.0-generate-002:", err25?.message || err25);
-      }
-
-      // Official Google Image Model 2: imagen-3.0-generate-002
-      if (!imgBase64) {
-        try {
-          const imagenRes = await ai.models.generateImages({
-            model: "imagen-3.0-generate-002",
-            prompt: finalPrompt,
-            config: {
-              numberOfImages: 1,
-              aspectRatio: normalizedRatio,
-              outputMimeType: "image/png",
-            },
-          });
-          const b64 = imagenRes?.generatedImages?.[0]?.image?.imageBytes;
-          if (b64) {
-            imgBase64 = b64;
-            imgMime = "image/png";
-          }
-        } catch (errImagen: any) {
-          console.warn("imagen-3.0-generate-002 attempt failed, trying gemini-3.1-flash-lite-image:", errImagen?.message || errImagen);
-        }
-      }
-
-      // Official Google Image Model 3: gemini-3.1-flash-lite-image
-      if (!imgBase64) {
-        try {
-          const res31 = await ai.models.generateContent({
-            model: "gemini-3.1-flash-lite-image",
-            contents: { parts: [{ text: finalPrompt }] },
-            config: {
-              imageConfig: { aspectRatio: normalizedRatio },
-            },
-          });
-          const parts = res31?.candidates?.[0]?.content?.parts || [];
-          for (const part of parts) {
-            if (part?.inlineData?.data) {
-              imgBase64 = part.inlineData.data;
-              imgMime = part.inlineData.mimeType || "image/png";
-              break;
-            }
-          }
-        } catch (err31: any) {
-          console.warn("gemini-3.1-flash-lite-image attempt failed:", err31?.message || err31);
-        }
-      }
-    } catch (clientErr: any) {
-      console.warn("Google image client initialization error:", clientErr?.message || clientErr);
-    }
-
-    if (imgBase64) {
-      const ext = imgMime.includes("jpeg") || imgMime.includes("jpg") ? "jpg" : "png";
-      const fileName = `${safeType}_${Date.now()}_${seed}.${ext}`;
-      const filePath = path.join(CHAT_IMAGES_DIR, fileName);
-      const buffer = Buffer.from(imgBase64, "base64");
-      try {
-        fs.writeFileSync(filePath, buffer);
-        const dataFallback = `data:${imgMime};base64,${imgBase64}`;
-        return {
-          imageUrl: `/api/chat-images/${fileName}`,
-          fallbackUrl: dataFallback,
-          width,
-          height,
-          aspectRatio: normalizedRatio,
-          seed,
-        };
-      } catch (writeErr) {
-        console.warn("Failed to cache generated Google image on disk, returning inline data URL:", writeErr);
-        const dataUrl = `data:${imgMime};base64,${imgBase64}`;
-        return {
-          imageUrl: dataUrl,
-          fallbackUrl: dataUrl,
-          width,
-          height,
-          aspectRatio: normalizedRatio,
-          seed,
-        };
-      }
-    }
-
-    const svgFallback = buildLocalVectorIllustrationFallback(rawTopicForFallback, width, height);
-    return {
-      imageUrl: svgFallback,
-      fallbackUrl: svgFallback,
+    // 1. Try Hugging Face Inference API (black-forest-labs/FLUX.1-schnell) with HF_TOKEN -> Base64
+    const hfRes = await generateHuggingFaceFluxImage({
+      prompt: finalPrompt,
       width,
       height,
+      style: styleHint,
+      expandWithGemini: false, // already expanded by Gemini Free Tier above
+    });
+
+    if (hfRes.ok && hfRes.base64DataUrl) {
+      return {
+        imageUrl: hfRes.base64DataUrl,
+        fallbackUrl: hfRes.base64DataUrl,
+        width,
+        height,
+        aspectRatio: normalizedRatio,
+        seed,
+        provider: hfRes.provider,
+      };
+    }
+
+    // 2. Fallback cleanly to 100% Free Procreate Vector Art when HF_TOKEN is not yet configured or HF is busy
+    const freeVector = await createFreeVectorArt({
+      prompt: rawTopicForFallback || finalPrompt,
+      style:
+        safeType === "poster"
+          ? "Procreate digital painting Vietnamese modern educational poster with luminous lighting, layered brushwork, and crisp typography"
+          : safeType === "banner"
+          ? "Procreate wide atmospheric digital painting banner with rich depth, rim light, and painterly textures"
+          : "Procreate digital painting illustration with soft gouache/watercolor washes, luminous rim lighting, smooth brush strokes, and rich atmospheric depth",
       aspectRatio: normalizedRatio,
-      seed,
+      generateWithGemini: generateContentWithRetry,
+    });
+
+    return {
+      imageUrl: freeVector.imageUrl,
+      fallbackUrl: freeVector.fallbackUrl,
+      svgMarkup: freeVector.svgMarkup,
+      width: freeVector.width,
+      height: freeVector.height,
+      aspectRatio: freeVector.aspectRatio,
+      seed: freeVector.seed,
+      explanation: freeVector.explanation,
+      provider: "Max10 Procreate Free Studio",
     };
   }
 
@@ -1050,24 +1091,29 @@ MANDATORY RULES:
     const targetAspect =
       safeType === "banner" ? "16:9" : safeType === "poster" ? "9:16" : "1:1";
 
+    const rawSource = originalPrompt || promptInput || "";
     const alreadyEnhanced = String(promptInput || "").includes(MAX10_IMAGE_STYLE_FORMULA);
+    const styleTag = safeType === "poster" ? "academic_poster" : "chatgpt";
     const enhancedPrompt = await buildMax10EnglishImagePrompt(
-      promptInput || originalPrompt,
-      safeType === "poster" ? "academic_poster" : "chatgpt",
+      rawSource || promptInput,
+      styleTag,
       alreadyEnhanced
     );
 
-    const rendered = await generateGoogleOfficialImage(
+    const rendered = await generateFreeFluxOrVectorImage(
       enhancedPrompt,
       safeType,
       targetAspect,
-      originalPrompt || promptInput
+      rawSource,
+      styleTag
     );
 
     return {
       imageUrl: rendered.imageUrl,
       fallbackUrl: rendered.fallbackUrl,
-      prompt: originalPrompt || promptInput || enhancedPrompt,
+      svgMarkup: rendered.svgMarkup,
+      explanation: rendered.explanation,
+      prompt: rawSource || enhancedPrompt,
       enhancedPrompt,
       seed: rendered.seed,
       width: rendered.width,
@@ -1123,9 +1169,7 @@ Rules:
     const baseTopic = (topicOrPrompt || cleanScript || "Kiến thức thú vị").trim();
 
     try {
-      const ai = getGenAIClient();
-      const sbRes = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+      const sbRes = await generateContentWithRetry({
         contents: `You are a creative video director for Max10 AI.
 Plan exactly 4 sequential visual scenes for a short engaging Vietnamese educational/creative video about: "${baseTopic}".
 Narration script: "${cleanScript}".
@@ -1347,11 +1391,12 @@ Return STRICT JSON array of 4 items:
           const stylizedPrompt = scene.visualPromptEn.includes(MAX10_IMAGE_STYLE_FORMULA)
             ? scene.visualPromptEn
             : `${scene.visualPromptEn}, ${MAX10_IMAGE_STYLE_FORMULA}`;
-          return generateGoogleOfficialImage(
+          return generateFreeFluxOrVectorImage(
             stylizedPrompt,
             dim.imageFormat,
             dim.ratio,
-            topicHint || scene.subtitleVi
+            topicHint || scene.subtitleVi,
+            "chatgpt"
           );
         })
       );
@@ -1437,24 +1482,52 @@ Return STRICT JSON array of 4 items:
     const cleanMermaid = sanitizeMermaidMindmap(maMermaid, topicHint || subject);
     const rootMatch = cleanMermaid.match(/root\(\(([^)]+)\)\)/i);
     const extractedRoot = (rootMatch?.[1] || topicHint || subject || "Sơ đồ tư duy").trim();
-    const crispSvg = generateVietnameseMindMapSvg(extractedRoot, subject, grade);
     const seed = Math.floor(Math.random() * 100000);
 
-    return {
-      status: "thanh_cong",
-      usedKroki: false,
-      imageUrl: crispSvg,
-      fallbackUrl: crispSvg,
-      mermaidSource: cleanMermaid,
-      prompt: `Sơ đồ tư duy: ${extractedRoot}`,
-      enhancedPrompt: cleanMermaid,
-      seed,
-      aspectRatio: "16:9" as const,
-      style: "mindmap",
-    };
+    try {
+      const svgDiagram = await generateGeminiEducationalSvg({
+        prompt: topicHint
+          ? `Sơ đồ tư duy: ${topicHint}${maMermaid ? ` (các nhánh tham khảo: ${cleanMermaid.replace(/\n/g, "; ")})` : ""}`
+          : extractedRoot,
+        subject,
+        grade,
+        category: "mindmap",
+        generateWithGemini: generateContentWithRetry,
+      });
+
+      return {
+        status: "thanh_cong",
+        usedKroki: false,
+        imageUrl: svgDiagram.imageUrl,
+        fallbackUrl: svgDiagram.fallbackUrl,
+        mermaidSource: cleanMermaid,
+        prompt: `Sơ đồ tư duy: ${extractedRoot}`,
+        enhancedPrompt: cleanMermaid,
+        explanation: svgDiagram.explanation,
+        seed,
+        aspectRatio: svgDiagram.aspectRatio,
+        style: "mindmap",
+        diagramCategory: "mindmap" as DiagramCategory,
+      };
+    } catch {
+      const crispSvg = generateVietnameseMindMapSvg(extractedRoot, subject, grade);
+      return {
+        status: "thanh_cong",
+        usedKroki: false,
+        imageUrl: crispSvg,
+        fallbackUrl: crispSvg,
+        mermaidSource: cleanMermaid,
+        prompt: `Sơ đồ tư duy: ${extractedRoot}`,
+        enhancedPrompt: cleanMermaid,
+        explanation: "",
+        seed,
+        aspectRatio: "16:9" as const,
+        style: "mindmap",
+        diagramCategory: "mindmap" as DiagramCategory,
+      };
+    }
   }
 
-  // Helper to enhance image prompt (Step 1: gemini-2.5-flash + Max10 formula) and generate via Google official image models (Step 2)
   async function generateEnhancedImage(
     rawPrompt: string,
     style: string = "chatgpt",
@@ -1468,16 +1541,19 @@ Return STRICT JSON array of 4 items:
         : "avatar";
 
     const enhancedEnglishPrompt = await buildMax10EnglishImagePrompt(rawPrompt, style, false);
-    const rendered = await generateGoogleOfficialImage(
+    const rendered = await generateFreeFluxOrVectorImage(
       enhancedEnglishPrompt,
       safeType,
       aspectRatio,
-      rawPrompt
+      rawPrompt,
+      style
     );
 
     return {
       imageUrl: rendered.imageUrl,
       fallbackUrl: rendered.fallbackUrl,
+      svgMarkup: rendered.svgMarkup,
+      explanation: rendered.explanation,
       prompt: rawPrompt,
       enhancedPrompt: enhancedEnglishPrompt,
       seed: rendered.seed,
@@ -1856,6 +1932,14 @@ Return STRICT JSON array of 4 items:
 
   function isImageGenerationRequest(text: string): boolean {
     const lower = text.toLowerCase().trim();
+    // Exclude explicit real-photo web search requests so Google Search Grounding handles them accurately
+    if (
+      /\b(tìm\s*(kiếm\s*)?(hình\s*)?ảnh|cho\s*(mình\s*|tôi\s*)?(xem|xin)\s*(hình\s*)?ảnh|ảnh\s*(thật|thực\s*tế|ngoài\s*đời|trên\s*mạng))\b/i.test(
+        lower
+      )
+    ) {
+      return false;
+    }
     // Exclude purely analytical math exercises where "vẽ đồ thị ... tìm", "tính", "chứng minh" is asked
     const isMathAnalysis =
       (lower.includes("đồ thị") || lower.includes("bảng biến thiên")) &&
@@ -1870,7 +1954,14 @@ Return STRICT JSON array of 4 items:
       lower.startsWith("minh họa") ||
       lower.startsWith("vẽ giúp") ||
       lower.startsWith("draw ") ||
-      lower.startsWith("generate image")
+      lower.startsWith("paint ") ||
+      lower.startsWith("create a realistic") ||
+      lower.startsWith("create an image") ||
+      lower.startsWith("create a photo") ||
+      lower.startsWith("create a picture") ||
+      lower.startsWith("generate image") ||
+      lower.startsWith("generate a realistic") ||
+      lower.startsWith("generate an image")
     ) {
       return true;
     }
@@ -1902,8 +1993,13 @@ Return STRICT JSON array of 4 items:
       "tạo ảnh không làm sai",
       "tạo ảnh chuẩn",
       "create image",
+      "create an image",
+      "create a realistic image",
+      "realistic image of",
+      "create a photo",
       "make an image",
       "generate image",
+      "generate an image",
       "draw an image",
       "paint an image",
       "tạo hình ảnh",
@@ -2292,6 +2388,51 @@ Return STRICT JSON array of 4 items:
     return "chat";
   }
 
+  function isUploadedPhotoEditRequest(text: string): boolean {
+    const lower = (text || "").toLowerCase().trim();
+    if (!lower) return false;
+    return [
+      "sửa ảnh",
+      "chỉnh ảnh",
+      "chỉnh sửa ảnh",
+      "chỉnh lại ảnh",
+      "đổi nền",
+      "thay nền",
+      "làm sáng",
+      "tăng sáng",
+      "làm tối",
+      "bộ lọc",
+      "cổ điển",
+      "vintage",
+      "đen trắng",
+      "trắng đen",
+      "cắt ảnh",
+      "crop",
+      "xoay ảnh",
+      "lật ảnh",
+      "thêm chữ",
+      "viết chữ",
+      "chèn chữ",
+      "thêm khung",
+      "đóng khung",
+      "thêm sao",
+      "lấp lánh",
+      "làm mờ",
+      "tương phản",
+      "rực rỡ",
+      "tông ấm",
+      "tông lạnh",
+      "vẽ lại",
+      "chuyển thành tranh",
+      "biến thành",
+      "hoạt hình",
+      "anime",
+      "chibi",
+      "làm nét",
+      "làm đẹp",
+    ].some((k) => lower.includes(k));
+  }
+
   function detectUserVideoIntent(
     prompt: string,
     hasAttachment: boolean,
@@ -2454,10 +2595,10 @@ Hãy trả về JSON gồm 3 trường:
     };
   }
 
-  // Unified Max10 AI Endpoint (supports contextual create_image / edit_image / multimodal chat)
+  // Unified Max10 AI Endpoint (supports contextual create_image / edit_image / photo edit / multimodal chat)
   app.post("/api/max10", async (req, res) => {
     try {
-      const { mode = "chat", prompt = "", messages = [], forceImageMode = false, aspectRatio = "1:1" } = req.body || {};
+      const { mode = "chat", prompt = "", messages = [], forceImageMode = false, aspectRatio = "1:1", attachment = null } = req.body || {};
 
       if (!process.env.GEMINI_API_KEY) {
         return res.status(500).json({
@@ -2470,8 +2611,60 @@ Hãy trả về JSON gồm 3 trường:
       const promptText = String(lastUserMsg?.content || prompt || "").trim();
       const lastGeneratedImgMsg = [...incoming]
         .reverse()
-        .find((m: any) => m?.role === "assistant" && (m?.type === "image" || m?.revisedPrompt || m?.generatedImagePrompt));
-      const hasAttachment = Boolean(lastUserMsg?.attachment?.data);
+        .find((m: any) => m?.role === "assistant" && (m?.type === "image" || m?.revisedPrompt || m?.generatedImagePrompt || m?.svgMarkup));
+      const activeMax10Attachment = attachment?.data ? attachment : lastUserMsg?.attachment?.data ? lastUserMsg.attachment : null;
+      const hasAttachment = Boolean(activeMax10Attachment?.data);
+
+      // Uploaded Photo Free Editing inside /api/max10
+      if (hasAttachment && String(activeMax10Attachment?.mimeType || "").startsWith("image/") && (mode === "image" || forceImageMode || isUploadedPhotoEditRequest(promptText))) {
+        const editRes = await editUploadedPhotoFree({
+          imageBase64: activeMax10Attachment.data,
+          mimeType: activeMax10Attachment.mimeType,
+          editInstruction: promptText || "Làm ảnh sáng đẹp, rực rỡ và sắc nét hơn",
+          aspectRatio,
+          generateWithGemini: generateContentWithRetry,
+        });
+        return res.json({
+          success: true,
+          type: "image",
+          intent: "edit_image",
+          mode: editRes.mode,
+          content: editRes.vectorResult?.imageUrl || "",
+          fallbackUrl: editRes.vectorResult?.fallbackUrl || "",
+          svgMarkup: editRes.vectorResult?.svgMarkup,
+          photoEditRecipe: editRes.photoEditRecipe,
+          explanation: editRes.explanation,
+          aspectRatio: editRes.vectorResult?.aspectRatio || aspectRatio,
+        });
+      }
+
+      const wantsEducationalDiagram =
+        !hasAttachment &&
+        (mode === "diagram" || (!forceImageMode && isEducationalSvgDiagramRequest(promptText)) || (mode === "image" && isEducationalSvgDiagramRequest(promptText)));
+
+      if (wantsEducationalDiagram && promptText) {
+        const cleanDiagramPrompt = promptText
+          .replace(/^\/(vehinh|sodo|diagram|svg)\s*/i, "")
+          .trim() || promptText;
+        const category = detectDiagramCategory(cleanDiagramPrompt);
+        const svgResult = await generateGeminiEducationalSvg({
+          prompt: cleanDiagramPrompt,
+          category,
+          generateWithGemini: generateContentWithRetry,
+        });
+        return res.json({
+          success: true,
+          type: "image",
+          isDiagram: true,
+          style: category === "mindmap" ? "mindmap" : "diagram",
+          diagramCategory: svgResult.category,
+          content: svgResult.imageUrl,
+          fallbackUrl: svgResult.fallbackUrl,
+          explanation: svgResult.explanation,
+          aspectRatio: svgResult.aspectRatio,
+        });
+      }
+
       const intent =
         mode === "image"
           ? detectUserImageIntent(promptText, false, Boolean(lastGeneratedImgMsg), true)
@@ -2480,15 +2673,6 @@ Hãy trả về JSON gồm 3 trường:
       if (intent === "create_image" || intent === "edit_image") {
         if (!promptText) {
           return res.status(400).json({ error: "Vui lòng nhập mô tả ảnh cần tạo." });
-        }
-        let finalPrompt = promptText;
-        if (intent === "edit_image" && lastGeneratedImgMsg) {
-          const prevPrompt = String(
-            lastGeneratedImgMsg.revisedPrompt || lastGeneratedImgMsg.generatedImagePrompt || ""
-          ).trim();
-          if (prevPrompt) {
-            finalPrompt = await mergeImageEditPrompt(prevPrompt, promptText);
-          }
         }
         const inferredFormat = inferChatImageFormatFromText(promptText);
         const targetRatio =
@@ -2499,6 +2683,38 @@ Hãy trả về JSON gồm 3 trường:
             : inferredFormat === "poster"
             ? "9:16"
             : "1:1";
+
+        if (intent === "edit_image" && lastGeneratedImgMsg?.svgMarkup) {
+          const edited = await editFreeVectorArt({
+            previousSvg: lastGeneratedImgMsg.svgMarkup,
+            previousPrompt: String(lastGeneratedImgMsg.revisedPrompt || lastGeneratedImgMsg.generatedImagePrompt || "").trim(),
+            editInstruction: promptText,
+            aspectRatio: targetRatio,
+            generateWithGemini: generateContentWithRetry,
+          });
+          return res.json({
+            success: true,
+            type: "image",
+            intent: "edit_image",
+            content: edited.imageUrl,
+            fallbackUrl: edited.fallbackUrl,
+            svgMarkup: edited.svgMarkup,
+            enhancedPrompt: `${lastGeneratedImgMsg.revisedPrompt || ""} | ${promptText}`.trim(),
+            revisedPrompt: `${lastGeneratedImgMsg.revisedPrompt || ""} | ${promptText}`.trim(),
+            aspectRatio: edited.aspectRatio,
+            explanation: edited.explanation,
+          });
+        }
+
+        let finalPrompt = promptText;
+        if (intent === "edit_image" && lastGeneratedImgMsg) {
+          const prevPrompt = String(
+            lastGeneratedImgMsg.revisedPrompt || lastGeneratedImgMsg.generatedImagePrompt || ""
+          ).trim();
+          if (prevPrompt) {
+            finalPrompt = await mergeImageEditPrompt(prevPrompt, promptText);
+          }
+        }
         const imgResult = await generateEnhancedImage(
           finalPrompt,
           inferredFormat === "poster" ? "academic_poster" : "chatgpt",
@@ -2510,6 +2726,7 @@ Hãy trả về JSON gồm 3 trường:
           intent,
           content: imgResult.imageUrl,
           fallbackUrl: imgResult.fallbackUrl,
+          svgMarkup: imgResult.svgMarkup,
           enhancedPrompt: imgResult.enhancedPrompt,
           revisedPrompt: imgResult.enhancedPrompt,
           aspectRatio: imgResult.aspectRatio,
@@ -2774,6 +2991,7 @@ Hãy trả về JSON gồm 3 trường:
       isThinking = false,
       isImageMode = false,
       isVideoMode = false,
+      isDiagramMode = false,
       messages: incomingMessages = [],
       message: singleMessage,
       image = null, // { mimeType: string, data: string, name?: string }
@@ -2966,6 +3184,21 @@ Hãy trả về JSON gồm 3 trường:
         }
       }
 
+      // Fast-path: 3ds Max MAXScript pasted directly into chat
+      const isMaxScriptPayload =
+        !bypassFastPaths &&
+        ((lastMsg.includes("resetmaxfile") && lastMsg.includes("standardmaterial")) ||
+          (lastMsg.includes("maxscript") && lastMsg.includes("omnilight")) ||
+          (lastMsg.includes("case i of") && lastMsg.includes("box name:")));
+
+      if (isMaxScriptPayload) {
+        return res.json({
+          success: true,
+          reply:
+            `🧊 **Max10 AI** đã nhận diện chính xác đoạn code **3ds Max 10 MAXScript** của bạn! Bạn có thể chạy trực tiếp và xoay 360° toàn bộ **20 tác phẩm 3D** (Núi non, Lâu đài, Ngôi nhà, Bông hoa, Thác nước, Siêu xe, Tên lửa, Hải đăng, Rừng thông, Robot, Đền cổ, Thuyền buồm, Hành tinh, Vườn nấm, Đài phun nước, Khinh khí cầu, Người tuyết, Thành phố, Khủng long, Tượng trừu tượng) ngay trong tab **Studio Ảnh -> 3D MAXScript**, hoặc bấm **Tải .MS** để mở bằng 3ds Max 10 nhé!`,
+        });
+      }
+
       // Fast-path: Check comprehensive user prompt combining AI Video + Poster + Mindmap + Group Chat
       const isComprehensiveStudioPrompt =
         !bypassFastPaths &&
@@ -3063,9 +3296,17 @@ Hãy trả về JSON gồm 3 trường:
       const wantsVideo = !bypassFastPaths && !hasAttachment && (isVideoMode || isVideoGenerationRequest(lastMsg));
       const wantsPoster = !bypassFastPaths && !hasAttachment && isAcademicVietnamesePosterRequest(lastMsg);
       const wantsMindMap = !bypassFastPaths && !hasAttachment && isMindMapGenerationRequest(lastMsg);
+      const wantsDiagramSvg =
+        !bypassFastPaths &&
+        !hasAttachment &&
+        !wantsVideo &&
+        !wantsCombined &&
+        !wantsPoster &&
+        (Boolean(isDiagramMode) || isEducationalSvgDiagramRequest(lastRawMsg));
       const wantsImageFallback =
         !bypassFastPaths &&
         !hasAttachment &&
+        !wantsDiagramSvg &&
         (detectedImageIntent === "create_image" ||
           detectedImageIntent === "edit_image" ||
           lastMsg.includes("banner") ||
@@ -3175,7 +3416,109 @@ Hãy trả về JSON gồm 3 trường:
         }
       }
 
-      // Natural Image Intent ("vẽ...", "tạo ảnh...", "poster...", "minh họa...") OR Contextual Editing OR Explicit "Tạo ảnh" mode -> 3-Step Google Image Pipeline
+      // Educational SVG Diagram Fast-Path (Geometry, Mind maps, Science Models)
+      if (wantsDiagramSvg && lastRawMsg.trim()) {
+        try {
+          const cleanDiagramPrompt =
+            lastRawMsg
+              .replace(/^\/(vehinh|sodo|diagram|svg)\s*/i, "")
+              .trim() || lastRawMsg.trim();
+          const category = detectDiagramCategory(cleanDiagramPrompt);
+          const svgRes = await generateGeminiEducationalSvg({
+            prompt: cleanDiagramPrompt,
+            subject,
+            grade,
+            category,
+            generateWithGemini: generateContentWithRetry,
+          });
+          return res.json({
+            success: true,
+            reply: svgRes.explanation,
+            generatedImage: {
+              url: svgRes.imageUrl,
+              fallbackUrl: svgRes.fallbackUrl,
+              prompt: cleanDiagramPrompt,
+              enhancedPrompt: svgRes.title,
+              seed: Date.now() % 100000,
+              aspectRatio: svgRes.aspectRatio,
+              style: category === "mindmap" ? "mindmap" : "diagram",
+              diagramCategory: svgRes.category,
+            },
+            modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
+          });
+        } catch (svgErr) {
+          console.warn("SVG diagram fast-path fallback to tool calling:", svgErr);
+        }
+      }
+
+      // Uploaded Photo Free Editing Fast-Path (when user attaches an image + requests photo editing or uses Image Studio)
+      if (
+        !bypassFastPaths &&
+        activeAttachment?.data &&
+        String(activeAttachment?.mimeType || "").startsWith("image/") &&
+        !wantsVideo &&
+        !wantsCombined &&
+        (Boolean(isImageMode) || isUploadedPhotoEditRequest(lastRawMsg))
+      ) {
+        try {
+          const cleanEditText = lastRawMsg.trim() || "Làm ảnh sáng đẹp, rực rỡ và sắc nét hơn";
+          const inferredFormat = inferChatImageFormatFromText(cleanEditText);
+          const targetRatio =
+            inferredFormat === "banner" ? "16:9" : inferredFormat === "poster" ? "9:16" : "1:1";
+          const editRes = await editUploadedPhotoFree({
+            imageBase64: activeAttachment.data,
+            mimeType: activeAttachment.mimeType,
+            editInstruction: cleanEditText,
+            aspectRatio: targetRatio,
+            generateWithGemini: generateContentWithRetry,
+          });
+          if (editRes.mode === "vector_restyle" && editRes.vectorResult) {
+            return res.json({
+              success: true,
+              reply: editRes.explanation,
+              generatedImage: {
+                url: editRes.vectorResult.imageUrl,
+                fallbackUrl: editRes.vectorResult.fallbackUrl,
+                svgMarkup: editRes.vectorResult.svgMarkup,
+                prompt: cleanEditText,
+                enhancedPrompt: cleanEditText,
+                seed: editRes.vectorResult.seed,
+                aspectRatio: editRes.vectorResult.aspectRatio,
+                style: "chatgpt",
+              },
+              modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
+            });
+          }
+          return res.json({
+            success: true,
+            reply: editRes.explanation,
+            generatedImage: {
+              url: "",
+              prompt: cleanEditText,
+              enhancedPrompt: cleanEditText,
+              seed: Date.now() % 100000,
+              aspectRatio: targetRatio,
+              style: "photo_edit",
+              photoEditRecipe: editRes.photoEditRecipe,
+            },
+            modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
+          });
+        } catch (photoEditErr) {
+          console.warn("Uploaded photo free edit fallback to vision chat:", photoEditErr);
+        }
+      }
+
+      // Google Search Grounding Fast-Path: Real celebrity/character/event photos & latest web information
+      const webSearchIntent =
+        !bypassFastPaths && !hasAttachment && lastRawMsg.trim()
+          ? detectRealWebSearchOrPhotoIntent(lastRawMsg)
+          : {
+              needsRealPhotoSearch: false,
+              needsRealtimeWebInfo: false,
+              wantsStylizedArt: false,
+              cleanSearchSubject: "",
+            };
+
       if (
         !bypassFastPaths &&
         !hasAttachment &&
@@ -3183,6 +3526,60 @@ Hãy trả về JSON gồm 3 trường:
         !wantsVideo &&
         !wantsCombined &&
         !wantsMindMap &&
+        !wantsDiagramSvg &&
+        !wantsPoster &&
+        (webSearchIntent.needsRealPhotoSearch || webSearchIntent.needsRealtimeWebInfo)
+      ) {
+        try {
+          const grounded = await searchGroundedInfoAndRealPhotos({
+            query: lastRawMsg,
+            cleanSubject: webSearchIntent.cleanSearchSubject,
+            needPhoto: webSearchIntent.needsRealPhotoSearch,
+            userName,
+            generateWithGemini: generateContentWithRetry,
+          });
+          if (
+            grounded.found &&
+            (!webSearchIntent.needsRealPhotoSearch ||
+              grounded.photos.length > 0 ||
+              grounded.groundingSources.length > 0)
+          ) {
+            const photoCards = grounded.photos.map((ph) => ({
+              url: ph.imageUrl,
+              fallbackUrl: ph.fallbackUrl,
+              prompt: webSearchIntent.cleanSearchSubject,
+              enhancedPrompt: ph.sourceTitle,
+              aspectRatio: "4:3" as const,
+              style: "web_search_photo",
+              isWebSearchPhoto: true,
+              sourceUrl: ph.sourceUrl,
+              sourceTitle: ph.sourceTitle,
+            }));
+            return res.json({
+              success: true,
+              reply: grounded.reply,
+              generatedImage: photoCards[0],
+              generatedImages: photoCards.length > 0 ? photoCards : undefined,
+              groundingSources:
+                grounded.groundingSources.length > 0 ? grounded.groundingSources : undefined,
+              modelEngine: "Max10 AI Ultra — Google Search Grounding",
+            });
+          }
+        } catch (searchErr) {
+          console.warn("Google Search Grounding fast-path fallback:", searchErr);
+        }
+      }
+
+      // Natural Image Intent ("vẽ...", "tạo ảnh...", "poster...", "minh họa...") OR Contextual Editing OR Explicit "Tạo ảnh" mode
+      if (
+        !bypassFastPaths &&
+        !hasAttachment &&
+        lastRawMsg.trim() &&
+        !wantsVideo &&
+        !wantsCombined &&
+        !wantsMindMap &&
+        !wantsDiagramSvg &&
+        !webSearchIntent.needsRealPhotoSearch &&
         (detectedImageIntent === "create_image" ||
           detectedImageIntent === "edit_image" ||
           Boolean(isImageMode) ||
@@ -3191,18 +3588,47 @@ Hãy trả về JSON gồm 3 trường:
         try {
           const isEditingPrevious = detectedImageIntent === "edit_image" && Boolean(lastGeneratedImgMsg);
           const cleanImagePrompt = lastRawMsg
-            .replace(/^(tạo ảnh|vẽ ảnh|hãy vẽ|vẽ giúp|vẽ cho tôi|vẽ cho mình|vẽ|minh họa|create image|draw|sửa ảnh|chỉnh ảnh|chỉnh lại ảnh|tạo poster|làm poster|vẽ poster|tạo áp phích|làm áp phích|vẽ áp phích)\s*[:\-]?\s*/i, "")
+            .replace(/^(dán code|tạo ảnh|vẽ ảnh|hãy vẽ|vẽ giúp|vẽ cho tôi|vẽ cho mình|vẽ|minh họa|create a realistic image of|create an image of|create image|draw|sửa ảnh|chỉnh ảnh|chỉnh lại ảnh|tạo poster|làm poster|vẽ poster|tạo áp phích|làm áp phích|vẽ áp phích)\s*[:\-]?\s*/i, "")
             .trim() || lastRawMsg.trim();
           const prevImgPrompt = String(
             lastGeneratedImgMsg?.revisedPrompt || lastGeneratedImgMsg?.generatedImagePrompt || ""
           ).trim();
+          const inferredFormat = wantsPoster ? "poster" : inferChatImageFormatFromText(lastRawMsg);
+          const targetRatio =
+            inferredFormat === "banner" ? "16:9" : inferredFormat === "poster" ? "9:16" : "1:1";
+
+          // Direct SVG Artwork Contextual Editing when editing a previous free vector illustration
+          if (isEditingPrevious && lastGeneratedImgMsg?.svgMarkup) {
+            const editedSvg = await editFreeVectorArt({
+              previousSvg: lastGeneratedImgMsg.svgMarkup,
+              previousPrompt: prevImgPrompt,
+              editInstruction: cleanImagePrompt,
+              aspectRatio: targetRatio,
+              generateWithGemini: generateContentWithRetry,
+            });
+            return res.json({
+              success: true,
+              reply:
+                editedSvg.explanation ||
+                `✨ **Max10 AI** đã chỉnh sửa bức ảnh trước đó theo yêu cầu của **${userName || "bạn"}**: *"${cleanImagePrompt}"*. Bạn có thể bấm **Phóng to**, **Tải ảnh xuống**, hoặc nhắn tiếp để chỉnh thêm nhé!`,
+              generatedImage: {
+                url: editedSvg.imageUrl,
+                fallbackUrl: editedSvg.fallbackUrl,
+                svgMarkup: editedSvg.svgMarkup,
+                prompt: cleanImagePrompt,
+                enhancedPrompt: prevImgPrompt ? `${prevImgPrompt} | ${cleanImagePrompt}` : cleanImagePrompt,
+                seed: editedSvg.seed,
+                aspectRatio: editedSvg.aspectRatio,
+                style: "chatgpt",
+                loaiAnh: inferredFormat,
+              },
+            });
+          }
+
           const finalPromptToEnhance =
             isEditingPrevious && prevImgPrompt
               ? await mergeImageEditPrompt(prevImgPrompt, cleanImagePrompt)
               : cleanImagePrompt;
-          const inferredFormat = wantsPoster ? "poster" : inferChatImageFormatFromText(lastRawMsg);
-          const targetRatio =
-            inferredFormat === "banner" ? "16:9" : inferredFormat === "poster" ? "9:16" : "1:1";
           const imgResult = await generateEnhancedImage(
             finalPromptToEnhance,
             inferredFormat === "poster" ? "academic_poster" : "chatgpt",
@@ -3212,10 +3638,12 @@ Hãy trả về JSON gồm 3 trường:
             success: true,
             reply: isEditingPrevious
               ? `✨ **Max10 AI** đã chỉnh sửa bức ảnh trước đó theo yêu cầu của **${userName || "bạn"}**: *"${cleanImagePrompt}"*. Bạn có thể bấm **Phóng to**, **Tải ảnh xuống**, hoặc nhắn tiếp để chỉnh thêm nhé!`
-              : `🎨 **Max10 AI** đã thiết kế xong tác phẩm theo đúng yêu cầu của **${userName || "bạn"}**: *"${cleanImagePrompt}"* (${imgResult.aspectRatio}). Bạn có thể bấm **Phóng to**, **Tải ảnh xuống**, hoặc gõ tiếp để chỉnh sửa trực tiếp bức ảnh này!`,
+              : imgResult.explanation ||
+                `🎨 **Max10 AI** đã thiết kế xong tác phẩm theo đúng yêu cầu của **${userName || "bạn"}**: *"${cleanImagePrompt}"* (${imgResult.aspectRatio}). Bạn có thể bấm **Phóng to**, **Tải ảnh xuống**, hoặc gõ tiếp để chỉnh sửa trực tiếp bức ảnh này!`,
             generatedImage: {
               url: imgResult.imageUrl,
               fallbackUrl: imgResult.fallbackUrl,
+              svgMarkup: imgResult.svgMarkup,
               prompt: cleanImagePrompt,
               enhancedPrompt: imgResult.enhancedPrompt,
               seed: imgResult.seed,
@@ -3414,9 +3842,11 @@ Chế độ hiện tại: ${
 
       const enableUnifiedTools = !interactiveQuizMode;
       const unifiedToolsGuidance = enableUnifiedTools
-        ? `\n4. SIÊU NĂNG LỰC ĐA PHƯƠNG TIỆN TỰ ĐỘNG (FUNCTION CALLING ĐA CÔNG CỤ):
-   Bạn có 3 công cụ có thể gọi đơn lẻ hoặc KẾT HỢP CÙNG LÚC trong một lượt:
-   - \`ham_tao_hinh_anh(prompt_tieng_anh, loai_anh)\`: Gọi khi "${userName || "người dùng"}" muốn vẽ tranh, tạo ảnh, làm avatar ('avatar' 1:1), thiết kế poster ('poster' 9:16), hoặc banner/ảnh bìa/cảnh ngang ('banner' 16:9). Tự dịch & trau chuốt mô tả sang Tiếng Anh chi tiết.
+        ? `\n4. SIÊU NĂNG LỰC GOOGLE SEARCH GROUNDING & ĐA PHƯƠNG TIỆN TỰ ĐỘNG:
+   Bạn được trang bị Google Search Grounding (\`googleSearch\`) và 4 công cụ tạo nội dung có thể gọi đơn lẻ hoặc KẾT HỢP CÙNG LÚC trong một lượt:
+   - \`googleSearch\`: Luôn ưu tiên tìm kiếm trên Google khi người dùng hỏi tin tức mới nhất, sự kiện thời sự, số liệu cập nhật hoặc tìm hình ảnh/nguồn tham khảo thật của người nổi tiếng, cầu thủ, nhân vật có thật (KHÔNG dùng AI vẽ lại làm sai khuôn mặt thật).
+   - \`ham_ve_hinh_minh_hoa_svg(yeu_cau_hinh_ve, phan_loai)\`: Gọi khi "${userName || "người dùng"}" muốn vẽ hình minh họa học tập, hình học (tam giác, đường tròn, hình chóp, lăng trụ, đồ thị), mô hình khoa học (nguyên tử, tế bào, quang hợp, mạch điện, thấu kính) hoặc sơ đồ quy trình trực quan dạng vector SVG sắc nét.
+   - \`ham_tao_hinh_anh(prompt_tieng_anh, loai_anh)\`: Gọi khi "${userName || "người dùng"}" muốn vẽ tranh nghệ thuật, tạo ảnh minh họa sáng tạo, làm avatar ('avatar' 1:1), thiết kế poster ('poster' 9:16), hoặc banner/ảnh bìa ('banner' 16:9). Tự dịch & trau chuốt mô tả sang Tiếng Anh chi tiết.
    - \`ham_tao_video_nguoi_noi(loi_thoai, khung_hinh)\`: Gọi khi người dùng yêu cầu tạo video có người AI nói, MC ảo thuyết trình, làm clip ngắn. Soạn \`loi_thoai\` tự nhiên, súc tích và chọn \`khung_hinh\`: 'doc' (9:16), 'ngang' (16:9), hoặc 'vuong' (1:1).
    - \`ham_tao_so_do_tu_duy(ma_mermaid)\`: Gọi khi người dùng muốn vẽ sơ đồ tư duy (mindmap), tóm tắt kiến thức hoặc lập sơ đồ cây. Sinh \`ma_mermaid\` bắt đầu bằng \`mindmap\`, dòng \`  root((Chủ đề))\`, thụt 2 dấu cách mỗi cấp nhánh và KHÔNG dùng ký tự \`() [] :\` trong tên các nhánh con.
    - KHÔNG tự bịa đường dẫn ảnh hay link video trong nội dung văn bản.`
@@ -3431,21 +3861,28 @@ Chế độ hiện tại: ${
           ...(enableUnifiedTools
             ? {
                 tools: [
+                  { googleSearch: {} },
                   {
                     functionDeclarations: [
+                      hamVeHinhMinhHoaSvgDeclaration,
                       hamTaoHinhAnhDeclaration,
                       hamTaoVideoNguoiNoiDeclaration,
                       hamTaoSoDoTuDuyDeclaration,
                     ],
                   },
                 ],
+                toolConfig: { includeServerSideToolInvocations: true },
               }
-            : {}),
+            : {
+                tools: [{ googleSearch: {} }],
+              }),
           thinkingConfig: {
             thinkingLevel: useHighThinking ? ThinkingLevel.HIGH : ThinkingLevel.MEDIUM,
           },
         },
       });
+
+      const responseGroundingSources = extractGroundingSources(response);
 
       // Extract ALL Gemini Function Calls (supports single or multi-tool calls in one turn)
       const directCalls = Array.isArray(response?.functionCalls) ? response.functionCalls : [];
@@ -3478,6 +3915,7 @@ Chế độ hiện tại: ${
             generatedImagesList.push({
               url: imgResult.imageUrl,
               fallbackUrl: imgResult.fallbackUrl,
+              svgMarkup: imgResult.svgMarkup,
               prompt: lastRawMsg || imgResult.enhancedPrompt,
               enhancedPrompt: imgResult.enhancedPrompt,
               seed: imgResult.seed,
@@ -3547,6 +3985,46 @@ Chế độ hiện tại: ${
                 },
               },
             });
+          } else if (fnName === "ham_ve_hinh_minh_hoa_svg") {
+            const reqText =
+              typeof args.yeu_cau_hinh_ve === "string" && args.yeu_cau_hinh_ve.trim()
+                ? args.yeu_cau_hinh_ve.trim()
+                : lastRawMsg || "Hình minh họa học tập";
+            const catArg: DiagramCategory =
+              args.phan_loai === "geometry" ||
+              args.phan_loai === "mindmap" ||
+              args.phan_loai === "science" ||
+              args.phan_loai === "diagram"
+                ? args.phan_loai
+                : detectDiagramCategory(reqText);
+            const svgRes = await generateGeminiEducationalSvg({
+              prompt: reqText,
+              subject,
+              grade,
+              category: catArg,
+              generateWithGemini: generateContentWithRetry,
+            });
+            generatedImagesList.push({
+              url: svgRes.imageUrl,
+              fallbackUrl: svgRes.fallbackUrl,
+              prompt: reqText,
+              enhancedPrompt: svgRes.title,
+              seed: Date.now() % 100000,
+              aspectRatio: svgRes.aspectRatio,
+              style: catArg === "mindmap" ? "mindmap" : "diagram",
+              diagramCategory: svgRes.category,
+            });
+            functionResponseParts.push({
+              functionResponse: {
+                ...(fnCall.id ? { id: fnCall.id } : {}),
+                name: "ham_ve_hinh_minh_hoa_svg",
+                response: {
+                  status: "success",
+                  category: svgRes.category,
+                  note: "Hình vẽ SVG sắc nét đã hiển thị trực tiếp bên dưới tin nhắn này. Hãy giải thích ngắn gọn và trực quan cho học sinh, KHÔNG chèn mã SVG hay URL vào văn bản.",
+                },
+              },
+            });
           } else if (fnName === "ham_tao_so_do_tu_duy") {
             const maMermaid =
               typeof args.ma_mermaid === "string" ? args.ma_mermaid : "";
@@ -3559,6 +4037,7 @@ Chế độ hiện tại: ${
               seed: mmRes.seed,
               aspectRatio: mmRes.aspectRatio,
               style: "mindmap",
+              diagramCategory: "mindmap",
             });
             functionResponseParts.push({
               functionResponse: {
@@ -3618,10 +4097,32 @@ Chế độ hiện tại: ${
         }
       }
 
-      // Safety net: if user explicitly asked for Mind Map / Video / Image and Turn 1 answered with text only
-      if (enableUnifiedTools && (wantsCombined || wantsMindMap || wantsVideo || wantsImageFallback)) {
+      // Safety net: if user explicitly asked for Mind Map / Diagram / Video / Image and Turn 1 answered with text only
+      if (enableUnifiedTools && (wantsCombined || wantsDiagramSvg || wantsMindMap || wantsVideo || wantsImageFallback)) {
         const fallbackImages: any[] = [];
         let fallbackVideo: any = undefined;
+
+        if (wantsDiagramSvg && !wantsMindMap) {
+          const cleanTopic = lastRawMsg.replace(/^\/(vehinh|sodo|diagram|svg)\s*/i, "").trim() || lastRawMsg.trim();
+          const category = detectDiagramCategory(cleanTopic);
+          const svgRes = await generateGeminiEducationalSvg({
+            prompt: cleanTopic,
+            subject,
+            grade,
+            category,
+            generateWithGemini: generateContentWithRetry,
+          });
+          fallbackImages.push({
+            url: svgRes.imageUrl,
+            fallbackUrl: svgRes.fallbackUrl,
+            prompt: cleanTopic,
+            enhancedPrompt: svgRes.title,
+            seed: Date.now() % 100000,
+            aspectRatio: svgRes.aspectRatio,
+            style: category === "mindmap" ? "mindmap" : "diagram",
+            diagramCategory: svgRes.category,
+          });
+        }
 
         if (wantsMindMap) {
           const cleanTopic =
@@ -3683,6 +4184,7 @@ Chế độ hiện tại: ${
           fallbackImages.push({
             url: savedImg.imageUrl,
             fallbackUrl: savedImg.fallbackUrl,
+            svgMarkup: savedImg.svgMarkup,
             prompt: lastRawMsg || savedImg.enhancedPrompt,
             enhancedPrompt: savedImg.enhancedPrompt,
             seed: savedImg.seed,
@@ -3707,10 +4209,38 @@ Chế độ hiện tại: ${
       res.json({
         success: true,
         reply: response.text || "Xin lỗi bạn, Max10 chưa xử lý được câu hỏi này. Bạn hãy thử gửi lại nhé!",
+        groundingSources: responseGroundingSources.length > 0 ? responseGroundingSources : undefined,
         modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
       });
     } catch (err: any) {
       console.error("Chat error, activating smart offline solver fallback:", err?.message || err);
+      if (!bypassFastPaths && isEducationalSvgDiagramRequest(lastRawMsg)) {
+        try {
+          const cleanTopic = lastRawMsg.replace(/^\/(vehinh|sodo|diagram|svg)\s*/i, "").trim() || lastRawMsg.trim();
+          const category = detectDiagramCategory(cleanTopic);
+          const svgRes = await generateGeminiEducationalSvg({
+            prompt: cleanTopic,
+            subject,
+            grade,
+            category,
+            generateWithGemini: generateContentWithRetry,
+          });
+          return res.json({
+            success: true,
+            reply: svgRes.explanation,
+            generatedImage: {
+              url: svgRes.imageUrl,
+              fallbackUrl: svgRes.fallbackUrl,
+              prompt: cleanTopic,
+              enhancedPrompt: svgRes.title,
+              seed: Date.now() % 100000,
+              aspectRatio: svgRes.aspectRatio,
+              style: category === "mindmap" ? "mindmap" : "diagram",
+              diagramCategory: svgRes.category,
+            },
+          });
+        } catch {}
+      }
       if (!bypassFastPaths && isMindMapGenerationRequest(lastMsg)) {
         try {
           const mmRes = await hamTaoSoDoTuDuy("", lastRawMsg, subject, grade);
@@ -3773,6 +4303,7 @@ Chế độ hiện tại: ${
             generatedImage: {
               url: imgResult.imageUrl,
               fallbackUrl: imgResult.fallbackUrl,
+              svgMarkup: imgResult.svgMarkup,
               prompt: lastRawMsg,
               enhancedPrompt: imgResult.enhancedPrompt,
               seed: imgResult.seed,
@@ -3787,6 +4318,371 @@ Chế độ hiện tại: ${
       return res.json({
         success: true,
         reply: offlineReply,
+      });
+    }
+  });
+
+  // 1a-image. Multi-Turn Gemini Image Creation & Editing Chatbot Endpoint
+  app.post("/api/image-chat", async (req, res) => {
+    const {
+      messages: incomingMessages = [],
+      message: singleMessage = "",
+      roleId = "illustrator",
+      model: requestedModel = "gemini-3.1-flash-lite",
+      style = "procreate",
+      aspectRatio = "auto",
+      image = null,
+      attachment = null,
+      userName = "Bạn học",
+    } = req.body || {};
+
+    const activeAttachment = attachment || image;
+    const rawHistory = Array.isArray(incomingMessages) ? [...incomingMessages] : [];
+    if (rawHistory.length === 0 && singleMessage) {
+      rawHistory.push({ role: "user", content: String(singleMessage) });
+    }
+
+    const lastUserText = String(
+      rawHistory[rawHistory.length - 1]?.content || singleMessage || ""
+    ).trim();
+
+    if (!lastUserText && !activeAttachment?.data) {
+      return res.status(400).json({
+        success: false,
+        error: "Vui lòng nhập mô tả ảnh hoặc tải ảnh lên để bắt đầu trò chuyện tạo ảnh.",
+      });
+    }
+
+    const chosenModel =
+      requestedModel === "gemini-3.1-flash-lite" ? "gemini-3.1-flash-lite" : "gemini-4-hydrogen";
+
+    const roleInstructions: Record<string, { label: string; systemInstruction: string }> = {
+      illustrator: {
+        label: "Họa sĩ Procreate AI",
+        systemInstruction:
+          "Bạn là Họa sĩ Procreate AI của Max10 Studio. Nhiệm vụ của bạn là trò chuyện đa lượt tự nhiên bằng tiếng Việt, ghi nhớ bối cảnh các bức tranh đã vẽ ở các lượt trước để tiếp tục chỉnh sửa hoặc thêm chi tiết khi người dùng yêu cầu, và luôn mang đến tranh minh họa giàu ánh sáng, chiều sâu phong cách Procreate.",
+      },
+      character: {
+        label: "Họa sĩ Nhân vật & Cầu thủ",
+        systemInstruction:
+          "Bạn là Họa sĩ Nhân vật & Cầu thủ Siêu Tốc của Max10 Studio. Bạn chuyên phác họa chân dung người, học sinh, cầu thủ bóng đá (như Nguyễn Đình Bắc, Messi, Ronaldo...) và nhân vật anime với tỷ lệ giải phẫu chuẩn xác, biểu cảm sống động và hành động ấn tượng.",
+      },
+      poster: {
+        label: "Thiết kế Poster & Banner",
+        systemInstruction:
+          "Bạn là Chuyên gia Thiết kế Poster & Infographic của Max10 Studio. Bạn giúp người dùng lên bố cục, chọn tỷ lệ chuẩn (9:16 dọc, 16:9 ngang, 1:1 vuông), phối màu hài hòa và thiết kế poster/thiệp/banner trực quan chuẩn tiếng Việt.",
+      },
+      retoucher: {
+        label: "Chuyên gia Chỉnh sửa Ảnh",
+        systemInstruction:
+          "Bạn là Chuyên gia Chỉnh sửa & Phục hồi Ảnh của Max10 Studio. Khi người dùng tải ảnh lên hoặc nhắn yêu cầu chỉnh sửa tiếp (làm sáng, cổ điển, đen trắng, cắt khung, thêm chữ, biến đổi phong cách), bạn phân tích chính xác và thực thi thay đổi tinh tế.",
+      },
+    };
+
+    const activeRole = roleInstructions[String(roleId)] || roleInstructions.illustrator;
+    const recentHistory = rawHistory.slice(-14);
+    const prevAssistantImageMsg = [...recentHistory]
+      .reverse()
+      .find((m: any) => m?.role === "assistant" && (m?.revisedPrompt || m?.prompt));
+    const prevImageSubject = String(
+      prevAssistantImageMsg?.revisedPrompt || prevAssistantImageMsg?.prompt || ""
+    ).trim();
+
+    const styleDescMap: Record<string, string> = {
+      procreate: "Procreate digital painting with luminous rim lighting, smooth brush strokes, and rich depth",
+      watercolor: "Soft Procreate watercolor and gouache illustration with translucent warm washes",
+      anime: "Crisp vibrant Anime Procreate illustration with luminous highlights",
+      poster: "Modern Vietnamese educational poster layout with balanced focal composition",
+    };
+
+    const contentsPayload: any[] = [];
+    for (let i = 0; i < recentHistory.length; i++) {
+      const m = recentHistory[i];
+      const textBody = String(m?.content || "").trim();
+      const contextHint =
+        m?.role === "assistant" && (m?.revisedPrompt || m?.prompt)
+          ? `${textBody}\n[Ảnh đã tạo ở lượt này: "${String(m.revisedPrompt || m.prompt).slice(0, 220)}"]`
+          : textBody;
+      const isLastMsg = i === recentHistory.length - 1;
+      if (isLastMsg && activeAttachment?.data && m?.role === "user") {
+        contentsPayload.push({
+          role: "user",
+          parts: [
+            {
+              inlineData: {
+                mimeType: activeAttachment.mimeType || "image/png",
+                data: activeAttachment.data,
+              },
+            },
+            {
+              text: contextHint || "Hãy chỉnh sửa hoặc phân tích bức ảnh này giúp mình.",
+            },
+          ],
+        });
+      } else if (contextHint) {
+        contentsPayload.push({
+          role: m?.role === "assistant" ? "model" : "user",
+          parts: [{ text: contextHint }],
+        });
+      }
+    }
+
+    const routerSystemInstruction = `${activeRole.systemInstruction}
+
+Bạn đang điều phối cuộc trò chuyện tạo & chỉnh sửa ảnh nhiều lượt cho "${String(userName || "bạn")}".
+Phong cách người dùng đang chọn: "${style}" (${styleDescMap[String(style)] || styleDescMap.procreate}).
+Tỷ lệ khung hình người dùng đang chọn: "${aspectRatio}".
+${prevImageSubject ? `Chủ đề ảnh gần nhất trong đoạn chat: "${prevImageSubject}".` : ""}
+
+QUY TẮC QUYẾT ĐỊNH HÀNH ĐỘNG (TRẢ VỀ JSON CHUẨN):
+1. Chọn action = "edit_photo" nếu lượt này có ảnh đính kèm tải lên và người dùng muốn chỉnh màu/ánh sáng/thêm chữ/biến đổi phong cách ảnh đó.
+2. Chọn action = "generate_image" nếu người dùng muốn vẽ/tạo ảnh mới, tạo poster, vẽ nhân vật/cầu thủ, HOẶC đang nhắn chỉnh sửa tiếp bức ảnh vừa vẽ (VD: "thêm vương miện", "đổi nền ban đêm", "cho mặc áo xanh", "chuyển sang màu nước"). Khi là chỉnh sửa tiếp, BẮT BUỘC gộp chủ đề cũ với thay đổi mới thành mô tả đầy đủ trong "resolvedImagePrompt" (giữ nguyên tên riêng tiếng Việt nếu có như Nguyễn Đình Bắc, Messi...).
+3. Chọn action = "chat_only" CHỈ KHI người dùng đang hỏi ý kiến, xin gợi ý ý tưởng vẽ, hỏi cách phối màu/bố cục hoặc nhận xét ảnh mà CHƯA yêu cầu vẽ/tạo ảnh ngay.
+4. "replyVi": Trả lời ngắn gọn, tự nhiên, đúng vai trò (${activeRole.label}) bằng tiếng Việt (2-3 câu, thân thiện).`;
+
+    let decision: {
+      action: "generate_image" | "edit_photo" | "chat_only";
+      replyVi: string;
+      resolvedImagePrompt: string;
+      resolvedAspectRatio: "1:1" | "16:9" | "9:16" | "3:4" | "4:3";
+      resolvedStyle: "procreate" | "watercolor" | "anime" | "poster";
+    } = {
+      action: activeAttachment?.data ? "edit_photo" : "generate_image",
+      replyVi: `Mình đã hoàn tất tác phẩm theo phong cách **${activeRole.label}** cho bạn rồi đây! Bạn có thể nhắn tiếp để chỉnh thêm chi tiết bất kỳ nhé.`,
+      resolvedImagePrompt:
+        prevImageSubject && /^(thêm|đổi|bỏ|xóa|sửa|chỉnh|làm|cho|chuyển|biến|vẽ lại)/i.test(lastUserText)
+          ? `${prevImageSubject}, ${lastUserText}`
+          : lastUserText || "Tranh minh họa Procreate rực rỡ",
+      resolvedAspectRatio:
+        aspectRatio === "16:9" || aspectRatio === "9:16" || aspectRatio === "3:4" || aspectRatio === "4:3"
+          ? aspectRatio
+          : style === "poster"
+          ? "9:16"
+          : "1:1",
+      resolvedStyle:
+        style === "watercolor" || style === "anime" || style === "poster" ? style : "procreate",
+    };
+
+    try {
+      const aiResp = await generateContentWithRetry({
+        model: chosenModel,
+        contents: contentsPayload,
+        config: {
+          systemInstruction: routerSystemInstruction,
+          thinkingConfig: {
+            thinkingLevel:
+              chosenModel === "gemini-3.1-flash-lite"
+                ? ThinkingLevel.MINIMAL
+                : ThinkingLevel.LOW,
+          },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              action: {
+                type: Type.STRING,
+                description: "One of: generate_image, edit_photo, chat_only",
+              },
+              replyVi: {
+                type: Type.STRING,
+                description: "Natural Vietnamese response matching the selected chatbot role",
+              },
+              resolvedImagePrompt: {
+                type: Type.STRING,
+                description: "Complete self-contained scene description combining history + edits",
+              },
+              resolvedAspectRatio: {
+                type: Type.STRING,
+                description: "One of: 1:1, 16:9, 9:16, 3:4, 4:3",
+              },
+              resolvedStyle: {
+                type: Type.STRING,
+                description: "One of: procreate, watercolor, anime, poster",
+              },
+            },
+            required: ["action", "replyVi", "resolvedImagePrompt", "resolvedAspectRatio", "resolvedStyle"],
+          },
+        },
+      });
+
+      const parsed = JSON.parse(String(aiResp?.text || "{}").trim());
+      if (parsed && typeof parsed === "object") {
+        const validAction =
+          parsed.action === "chat_only" || parsed.action === "edit_photo"
+            ? parsed.action
+            : "generate_image";
+        const validRatio =
+          parsed.resolvedAspectRatio === "16:9" ||
+          parsed.resolvedAspectRatio === "9:16" ||
+          parsed.resolvedAspectRatio === "3:4" ||
+          parsed.resolvedAspectRatio === "4:3"
+            ? parsed.resolvedAspectRatio
+            : decision.resolvedAspectRatio;
+        const validStyle =
+          parsed.resolvedStyle === "watercolor" ||
+          parsed.resolvedStyle === "anime" ||
+          parsed.resolvedStyle === "poster"
+            ? parsed.resolvedStyle
+            : decision.resolvedStyle;
+
+        decision = {
+          action: activeAttachment?.data && validAction !== "chat_only" ? "edit_photo" : validAction,
+          replyVi: String(parsed.replyVi || "").trim() || decision.replyVi,
+          resolvedImagePrompt:
+            String(parsed.resolvedImagePrompt || "").trim() || decision.resolvedImagePrompt,
+          resolvedAspectRatio:
+            aspectRatio !== "auto" &&
+            (aspectRatio === "1:1" || aspectRatio === "16:9" || aspectRatio === "9:16" || aspectRatio === "3:4" || aspectRatio === "4:3")
+              ? aspectRatio
+              : validRatio,
+          resolvedStyle: validStyle,
+        };
+      }
+    } catch (chatRouterErr: any) {
+      console.warn("Image chatbot router fallback:", chatRouterErr?.message || chatRouterErr);
+    }
+
+    try {
+      if (decision.action === "chat_only") {
+        return res.json({
+          success: true,
+          reply: decision.replyVi,
+          roleId,
+          roleLabel: activeRole.label,
+          modelUsed: chosenModel,
+        });
+      }
+
+      if (decision.action === "edit_photo" && activeAttachment?.data) {
+        const cleanEditText = lastUserText || "Làm ảnh sáng đẹp, rực rỡ và sắc nét hơn";
+        const editRes = await editUploadedPhotoFree({
+          imageBase64: activeAttachment.data,
+          mimeType: activeAttachment.mimeType || "image/png",
+          editInstruction: cleanEditText,
+          aspectRatio: decision.resolvedAspectRatio,
+          generateWithGemini: generateContentWithRetry,
+        });
+
+        if (editRes.mode === "vector_restyle" && editRes.vectorResult) {
+          return res.json({
+            success: true,
+            reply: decision.replyVi || editRes.explanation,
+            roleId,
+            roleLabel: activeRole.label,
+            modelUsed: chosenModel,
+            generatedImage: {
+              url: editRes.vectorResult.imageUrl,
+              fallbackUrl: editRes.vectorResult.fallbackUrl,
+              svgMarkup: editRes.vectorResult.svgMarkup,
+              prompt: decision.resolvedImagePrompt || cleanEditText,
+              enhancedPrompt: decision.resolvedImagePrompt || cleanEditText,
+              seed: editRes.vectorResult.seed,
+              aspectRatio: editRes.vectorResult.aspectRatio,
+              style: decision.resolvedStyle,
+            },
+          });
+        }
+
+        return res.json({
+          success: true,
+          reply: decision.replyVi || editRes.explanation,
+          roleId,
+          roleLabel: activeRole.label,
+          modelUsed: chosenModel,
+          generatedImage: {
+            url: "",
+            prompt: cleanEditText,
+            enhancedPrompt: cleanEditText,
+            seed: Date.now() % 100000,
+            aspectRatio: decision.resolvedAspectRatio,
+            style: "photo_edit",
+            photoEditRecipe: editRes.photoEditRecipe,
+          },
+        });
+      }
+
+      // Prioritize Google Search Grounding & verified real web photos for real-celebrity/event searches
+      if (!activeAttachment?.data) {
+        const imgSearchIntent = detectRealWebSearchOrPhotoIntent(lastUserText);
+        if (imgSearchIntent.needsRealPhotoSearch) {
+          const grounded = await searchGroundedInfoAndRealPhotos({
+            query: lastUserText,
+            cleanSubject: imgSearchIntent.cleanSearchSubject,
+            needPhoto: true,
+            userName: String(userName || "Bạn học"),
+            generateWithGemini: generateContentWithRetry,
+          });
+          if (grounded.found && grounded.photos.length > 0) {
+            const firstPhoto = grounded.photos[0];
+            return res.json({
+              success: true,
+              reply: grounded.reply,
+              roleId,
+              roleLabel: "Tìm kiếm Ảnh Thực tế · Google Search",
+              modelUsed: chosenModel,
+              groundingSources:
+                grounded.groundingSources.length > 0 ? grounded.groundingSources : undefined,
+              generatedImage: {
+                url: firstPhoto.imageUrl,
+                fallbackUrl: firstPhoto.fallbackUrl,
+                prompt: imgSearchIntent.cleanSearchSubject,
+                enhancedPrompt: firstPhoto.sourceTitle,
+                seed: Date.now() % 100000,
+                aspectRatio: "4:3",
+                style: "web_search_photo",
+                isWebSearchPhoto: true,
+                sourceUrl: firstPhoto.sourceUrl,
+                sourceTitle: firstPhoto.sourceTitle,
+              },
+            });
+          }
+        }
+      }
+
+      // Expand with Gemini Free Tier -> Generate with Hugging Face FLUX.1-schnell (Base64) -> Free Procreate Vector fallback
+      const finalArtStyle = styleDescMap[decision.resolvedStyle] || styleDescMap.procreate;
+      const expandedEnglishPrompt = await buildMax10EnglishImagePrompt(
+        decision.resolvedImagePrompt,
+        decision.resolvedStyle,
+        false
+      );
+      const safeImgFormat: ChatImageFormat =
+        decision.resolvedAspectRatio === "16:9"
+          ? "banner"
+          : decision.resolvedAspectRatio === "9:16" || decision.resolvedAspectRatio === "3:4"
+          ? "poster"
+          : "avatar";
+      const rendered = await generateFreeFluxOrVectorImage(
+        expandedEnglishPrompt,
+        safeImgFormat,
+        decision.resolvedAspectRatio,
+        decision.resolvedImagePrompt,
+        finalArtStyle
+      );
+
+      return res.json({
+        success: true,
+        reply: decision.replyVi,
+        roleId,
+        roleLabel: activeRole.label,
+        modelUsed: chosenModel,
+        generatedImage: {
+          url: rendered.imageUrl,
+          fallbackUrl: rendered.fallbackUrl,
+          svgMarkup: rendered.svgMarkup,
+          prompt: decision.resolvedImagePrompt,
+          enhancedPrompt: expandedEnglishPrompt,
+          seed: rendered.seed,
+          aspectRatio: rendered.aspectRatio,
+          style: decision.resolvedStyle,
+          provider: rendered.provider,
+        },
+      });
+    } catch (imgChatErr: any) {
+      console.error("Image chatbot execution error:", imgChatErr);
+      return res.status(500).json({
+        success: false,
+        error: "Không thể xử lý yêu cầu ảnh lúc này. Bạn vui lòng thử mô tả lại giúp mình nhé!",
       });
     }
   });
@@ -3891,6 +4787,26 @@ Chế độ hiện tại: ${
       }
 
       if (mode === "ve") {
+        if (isEducationalSvgDiagramRequest(bodyText)) {
+          const category = detectDiagramCategory(bodyText);
+          const svgRes = await generateGeminiEducationalSvg({
+            prompt: bodyText,
+            subject,
+            grade,
+            category,
+            generateWithGemini: generateContentWithRetry,
+          });
+          return res.json({
+            success: true,
+            type: "image",
+            isDiagram: true,
+            reply: svgRes.explanation || `📐 **AI Bot** đã dựng hình minh họa SVG cho **${userName}**: *"${bodyText}"*.`,
+            imageUrl: svgRes.imageUrl,
+            fallbackUrl: svgRes.fallbackUrl,
+            aspectRatio: svgRes.aspectRatio,
+            prompt: bodyText,
+          });
+        }
         const inferredFormat = inferChatImageFormatFromText(bodyText);
         const imgResult = await generateEnhancedImage(
           bodyText,
@@ -3909,29 +4825,12 @@ Chế độ hiện tại: ${
       }
 
       if (mode === "sodo") {
-        let mermaidCode = "";
-        let summaryText = "";
-        try {
-          const mmPromptRes = await generateContentWithRetry({
-            contents: `Hãy tạo một sơ đồ tư duy Mermaid (bắt đầu bằng từ khóa \`mindmap\`, dòng 2 là \`  root((Chủ đề))\`, thụt 2 dấu cách mỗi cấp nhánh con, KHÔNG dùng dấu ngoặc tròn () ngoặc vuông [] hay dấu hai chấm : trong các nhánh con) cho chủ đề: "${bodyText}" (Môn: ${subject}, Trình độ: ${grade}). Trả về JSON với 2 trường: "mermaid" (mã mermaid mindmap hợp lệ) và "summary" (tóm tắt 2-3 câu ngắn gọn bằng tiếng Việt).`,
-            config: {
-              responseMimeType: "application/json",
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            },
-          });
-          if (mmPromptRes?.text) {
-            const parsed = JSON.parse(mmPromptRes.text);
-            if (typeof parsed?.mermaid === "string") mermaidCode = parsed.mermaid;
-            if (typeof parsed?.summary === "string") summaryText = parsed.summary;
-          }
-        } catch {}
-
-        const mmRes = await hamTaoSoDoTuDuy(mermaidCode, bodyText, subject, grade);
+        const mmRes = await hamTaoSoDoTuDuy("", bodyText, subject, grade);
         return res.json({
           success: true,
           type: "mindmap",
           reply:
-            summaryText ||
+            mmRes.explanation ||
             `🗺️ **AI Bot** đã tổng hợp **Sơ đồ tư duy** cho chủ đề **"${bodyText}"**! Bấm vào ảnh để phóng to hoặc tải về ôn tập nhé.`,
           imageUrl: mmRes.imageUrl,
           fallbackUrl: mmRes.fallbackUrl,
@@ -3943,7 +4842,7 @@ Chế độ hiện tại: ${
       // mode === 'ai' -> Full Gemini tutor/community reply with optional multi-tool calls
       const commName = String(communityContext?.name || "Cộng đồng Max10").trim();
       const commCat = String(communityContext?.category || "study").trim();
-      const aiPrompt = `Bạn là AI Bot thông minh tích hợp trong kênh "${commName}" (${commCat}). Thành viên "${userName}" vừa dùng lệnh /ai để hỏi: "${bodyText}". Hãy trả lời súc tích, thân thiện, chuẩn xác bằng tiếng Việt (Markdown rõ ràng). Nếu người dùng yêu cầu vẽ tranh/ảnh hãy gọi \`ham_tao_hinh_anh\`, nếu muốn vẽ sơ đồ tư duy hãy gọi \`ham_tao_so_do_tu_duy\`, nếu muốn tạo video người AI nói hãy gọi \`ham_tao_video_nguoi_noi\`.`;
+      const aiPrompt = `Bạn là AI Bot thông minh tích hợp trong kênh "${commName}" (${commCat}). Thành viên "${userName}" vừa dùng lệnh /ai để hỏi: "${bodyText}". Hãy trả lời súc tích, thân thiện, chuẩn xác bằng tiếng Việt (Markdown rõ ràng). Nếu người dùng yêu cầu vẽ hình học/mô hình khoa học/sơ đồ trực quan hãy gọi \`ham_ve_hinh_minh_hoa_svg\`, nếu vẽ tranh/ảnh nghệ thuật hãy gọi \`ham_tao_hinh_anh\`, nếu muốn vẽ sơ đồ tư duy hãy gọi \`ham_tao_so_do_tu_duy\`, nếu muốn tạo video người AI nói hãy gọi \`ham_tao_video_nguoi_noi\`.`;
 
       const aiRes = await generateContentWithRetry({
         contents: aiPrompt,
@@ -3951,6 +4850,7 @@ Chế độ hiện tại: ${
           tools: [
             {
               functionDeclarations: [
+                hamVeHinhMinhHoaSvgDeclaration,
                 hamTaoHinhAnhDeclaration,
                 hamTaoVideoNguoiNoiDeclaration,
                 hamTaoSoDoTuDuyDeclaration,
@@ -3976,7 +4876,27 @@ Chế độ hiện tại: ${
       for (const fnCall of allCalls) {
         const fnName = fnCall?.name;
         const args = (fnCall?.args || {}) as Record<string, any>;
-        if (fnName === "ham_tao_hinh_anh" && !outImageUrl) {
+        if (fnName === "ham_ve_hinh_minh_hoa_svg" && !outImageUrl) {
+          const reqText = String(args.yeu_cau_hinh_ve || bodyText);
+          const catArg: DiagramCategory =
+            args.phan_loai === "geometry" ||
+            args.phan_loai === "mindmap" ||
+            args.phan_loai === "science" ||
+            args.phan_loai === "diagram"
+              ? args.phan_loai
+              : detectDiagramCategory(reqText);
+          const svgRes = await generateGeminiEducationalSvg({
+            prompt: reqText,
+            subject,
+            grade,
+            category: catArg,
+            generateWithGemini: generateContentWithRetry,
+          });
+          outImageUrl = svgRes.imageUrl;
+          outFallbackUrl = svgRes.fallbackUrl;
+          outAspectRatio = svgRes.aspectRatio;
+          if (!replyText) replyText = svgRes.explanation || `📐 **AI Bot** đã dựng hình minh họa SVG cho **${userName}**!`;
+        } else if (fnName === "ham_tao_hinh_anh" && !outImageUrl) {
           const format: ChatImageFormat =
             args.loai_anh === "poster" || args.loai_anh === "banner"
               ? args.loai_anh
@@ -4726,7 +5646,7 @@ STRICT RULES:
 5. NEVER include <script>, event handlers, <foreignObject>, or external URLs.`;
 
       const generateSvgPromise = (async () => {
-        for (const model of ["gemini-4-hydrogen", "gemini-2.5-flash"]) {
+        for (const model of ["gemini-3.1-flash-lite", "gemini-4-hydrogen"]) {
           try {
             const safeConfig = buildModelSafeConfig(model, {
               thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -7448,10 +8368,7 @@ Yêu cầu kịch bản video gồm:
       if (forcedTs > 0 && forcedTs > sessionStartedAt && userId !== "admin-mac-khanh-duy") {
         forceLogout = true;
       }
-      const override = accountOverrides.get(userId);
-      if (override?.status === "locked" && userId !== "admin-mac-khanh-duy") {
-        locked = true;
-      }
+      locked = false;
       if (db.vipGifts && db.vipGifts[userId]) {
         vipGift = db.vipGifts[userId];
       }
@@ -9277,13 +10194,13 @@ Yêu cầu:
           }
         });
 
-      // Apply overrides
+      // Apply overrides (always keep account unlocked/active)
       const teachers = Array.from(allTeachersMap.values()).map((t) => {
         const override = accountOverrides.get(t.id);
         return {
           ...t,
           plan: override?.plan || t.plan,
-          status: override?.status || t.status,
+          status: override?.status === "locked" ? "active" : override?.status || t.status,
         };
       });
 
@@ -9292,7 +10209,7 @@ Yêu cầu:
         return {
           ...s,
           plan: override?.plan || s.plan,
-          status: override?.status || s.status,
+          status: override?.status === "locked" ? "active" : override?.status || s.status,
         };
       });
 
@@ -9359,16 +10276,16 @@ Yêu cầu:
     }
   });
 
-  // Admin toggle account status
+  // Admin toggle account status (account locking disabled -> always keep active)
   app.post("/api/admin/accounts/toggle-status", (req, res) => {
     try {
-      const { accountId, status } = req.body;
-      if (!accountId || !["active", "locked"].includes(status)) {
-        return res.status(400).json({ success: false, error: "Invalid accountId or status" });
+      const { accountId } = req.body;
+      if (!accountId) {
+        return res.status(400).json({ success: false, error: "Invalid accountId" });
       }
       const existing = accountOverrides.get(accountId) || {};
-      accountOverrides.set(accountId, { ...existing, status });
-      res.json({ success: true, accountId, status });
+      accountOverrides.set(accountId, { ...existing, status: "active" });
+      res.json({ success: true, accountId, status: "active" });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e.message });
     }
@@ -9611,7 +10528,7 @@ Yêu cầu:
           emailOrPhone: t.emailOrPhone,
           role: "teacher",
           plan: override?.plan || liveU?.plan || "premium",
-          status: override?.status || "active",
+          status: override?.status === "locked" ? "active" : override?.status || "active",
           avatar: (t as any).avatar || liveU?.avatar || "",
           isOnline,
           lastActiveMs: lastMs,
@@ -9645,7 +10562,7 @@ Yêu cầu:
           emailOrPhone: u.email || u.phone || "Tài khoản nội bộ",
           role: u.role === "teacher" ? "teacher" : "student",
           plan: override?.plan || u.plan || "free",
-          status: override?.status || "active",
+          status: override?.status === "locked" ? "active" : override?.status || "active",
           avatar: u.avatar || "",
           isOnline,
           lastActiveMs: lastMs,

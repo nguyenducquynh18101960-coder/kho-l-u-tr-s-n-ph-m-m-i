@@ -1,4 +1,6 @@
-export const MAX_DAILY_QUESTIONS = 10;
+export const BASE_DAILY_QUESTIONS = 10;
+export const BONUS_DAILY_QUESTIONS = 30;
+export const MAX_DAILY_QUESTIONS = BASE_DAILY_QUESTIONS + BONUS_DAILY_QUESTIONS;
 export const STORAGE_KEY_QUESTION_QUOTA = 'max10_daily_question_quota_v2';
 export const STORAGE_KEY_RESET_REQUESTS = 'max10_reset_requests_v1';
 
@@ -7,6 +9,7 @@ export interface QuestionQuotaStatus {
   remaining: number;
   max: number;
   isLocked: boolean;
+  isUnlimited: boolean;
   date: string;
   msUntilMidnight: number;
 }
@@ -62,6 +65,7 @@ export function getDailyQuestionQuota(isAdmin: boolean = false): QuestionQuotaSt
     remaining: isAdmin ? MAX_DAILY_QUESTIONS : remaining,
     max: MAX_DAILY_QUESTIONS,
     isLocked,
+    isUnlimited: isAdmin,
     date: today,
     msUntilMidnight: getMsUntilMidnight(),
   };

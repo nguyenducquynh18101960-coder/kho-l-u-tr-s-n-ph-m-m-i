@@ -64,7 +64,7 @@ export const QuotaLimitCountdownCard: React.FC<QuotaLimitCountdownCardProps> = (
 
   const handleAdminResetNow = () => {
     adminResetDailyQuota();
-    setResetAlert('Quản trị viên đã reset thành công 10 lượt hỏi!');
+    setResetAlert(`Quản trị viên đã reset thành công ${MAX_DAILY_QUESTIONS} lượt hỏi!`);
     if (onResetSuccess) {
       setTimeout(() => onResetSuccess(), 600);
     }
@@ -100,7 +100,7 @@ export const QuotaLimitCountdownCard: React.FC<QuotaLimitCountdownCardProps> = (
       </h2>
 
       <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 max-w-xl mx-auto leading-relaxed mb-6">
-        Thanh hỏi bài đã tự động ẩn đi để bạn ôn tập lại kiến thức. Hệ thống đang tính giờ đếm ngược đến <strong>00:00:00 ngày mai</strong> để tự động mở khóa 10 lượt hỏi mới, hoặc bạn có thể chờ Quản trị viên duyệt reset.
+        Thanh hỏi bài đã tự động ẩn đi để bạn ôn tập lại kiến thức. Hệ thống đang tính giờ đếm ngược đến <strong>00:00:00 ngày mai</strong> để tự động mở khóa {MAX_DAILY_QUESTIONS} lượt hỏi mới, hoặc bạn có thể chờ Quản trị viên duyệt reset.
       </p>
 
       {/* LIVE COUNTDOWN DISPLAY */}
@@ -149,7 +149,7 @@ export const QuotaLimitCountdownCard: React.FC<QuotaLimitCountdownCardProps> = (
         </div>
 
         <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-2">
-          ⏳ Tự động cấp mới 10 lượt hỏi khi đồng hồ về 00:00:00
+          ⏳ Tự động cấp mới {MAX_DAILY_QUESTIONS} lượt hỏi khi đồng hồ về 00:00:00
         </p>
       </div>
 
@@ -248,7 +248,7 @@ export const QuotaLimitCountdownCard: React.FC<QuotaLimitCountdownCardProps> = (
             className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-gradient-to-r from-amber-500 via-orange-500 to-yellow-500 text-slate-950 hover:brightness-110 shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
           >
             <RotateCcw className="w-4 h-4" />
-            <span>[ADMIN] Khôi Phục &amp; Reset Ngay 10 Lượt Hỏi Bài</span>
+            <span>[ADMIN] Khôi Phục &amp; Reset Ngay {MAX_DAILY_QUESTIONS} Lượt Hỏi Bài</span>
           </button>
         </div>
       )}

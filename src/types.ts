@@ -1,3 +1,5 @@
+import type { PhotoEditRecipe } from './utils/photoEditor';
+
 export type GradeLevel =
   | 'Lớp 1'
   | 'Lớp 2'
@@ -42,9 +44,15 @@ export interface GeneratedImageInfo {
   prompt: string;
   enhancedPrompt?: string;
   seed?: number;
-  aspectRatio?: '1:1' | '16:9' | '9:16' | '3:4';
+  aspectRatio?: '1:1' | '16:9' | '9:16' | '3:4' | '4:3';
   style?: string;
   loaiAnh?: 'avatar' | 'poster' | 'banner';
+  diagramCategory?: 'geometry' | 'mindmap' | 'science' | 'diagram';
+  svgMarkup?: string;
+  photoEditRecipe?: PhotoEditRecipe;
+  sourceUrl?: string;
+  sourceTitle?: string;
+  isWebSearchPhoto?: boolean;
 }
 
 export interface GeneratedVideoInfo {
@@ -101,6 +109,10 @@ export interface ChatMessage {
     subject?: string;
     mode?: TutorMode;
   };
+  groundingSources?: Array<{
+    title: string;
+    url: string;
+  }>;
 }
 
 export interface ChatSession {

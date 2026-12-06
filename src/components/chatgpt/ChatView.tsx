@@ -40,7 +40,10 @@ import {
   Award,
   ClipboardPaste,
   FileText,
+  Shapes,
+  Globe,
 } from 'lucide-react';
+import { downloadMediaImage, isSvgImageUrl } from '../../utils/downloadImage';
 import { GradeLevel, ChatMessage } from '../../types';
 import { UserAccount } from '../../types/auth';
 import { BackgroundTheme, PRESET_THEMES } from '../../types/theme';
@@ -109,6 +112,7 @@ interface ChatViewProps {
       quizRole?: QuizRole;
       isImageMode?: boolean;
       isVideoMode?: boolean;
+      isDiagramMode?: boolean;
     }
   ) => void;
   onRegenerate: () => void;
@@ -218,10 +222,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
     isImage: boolean;
     size: number;
   } | null>(null);
-  const [mediaMode, setMediaMode] = useState<'auto' | 'image' | 'video'>('auto');
+  const [mediaMode, setMediaMode] = useState<'auto' | 'image' | 'video' | 'diagram'>('auto');
   const [showMediaModeMenu, setShowMediaModeMenu] = useState(false);
   const [pendingMediaKind, setPendingMediaKind] = useState<
-    'text' | 'image' | 'video' | 'edit_image' | 'edit_video'
+    'text' | 'image' | 'video' | 'diagram' | 'edit_image' | 'edit_video'
   >('text');
   const [videoLoadPct, setVideoLoadPct] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -508,26 +512,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
     aiVoice.speak(text, id, undefined, activeCountry.ttsLang);
   };
 
-  const handleDownloadImage = async (url: string, filename: string) => {
-    try {
-      const res = await fetch(url);
-      const blob = await res.blob();
-      const blobUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = `${filename || 'max10-ai'}.jpg`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(blobUrl);
-    } catch {
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${filename || 'max10-ai'}.jpg`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    }
+  const handleDownloadImage = async (
+    url: string,
+    filename: string,
+    format: 'auto' | 'png' | 'svg' = 'auto'
+  ) => {
+    await downloadMediaImage(url, filename || 'max10-ai', format);
   };
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -619,8 +609,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const detectPendingMediaKind = (
     rawText: string,
-    modeOverride: 'auto' | 'image' | 'video'
-  ): 'text' | 'image' | 'video' | 'edit_image' | 'edit_video' => {
+    modeOverride: 'auto' | 'image' | 'video' | 'diagram'
+  ): 'text' | 'image' | 'video' | 'diagram' | 'edit_image' | 'edit_video' => {
     const lower = rawText.toLowerCase().trim();
     const lastAssistantWithMedia = [...messages]
       .reverse()
@@ -635,6 +625,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         lower.includes(k)
       );
 
+    if (modeOverride === 'diagram') return 'diagram';
     if (modeOverride === 'video') return hasPrevVideo && looksLikeEdit ? 'edit_video' : 'video';
     if (modeOverride === 'image') return hasPrevImage && looksLikeEdit ? 'edit_image' : 'image';
 
@@ -656,12 +647,42 @@ export const ChatView: React.FC<ChatViewProps> = ({
     ];
     if (videoKw.some((k) => lower.includes(k))) return 'video';
 
+    const diagramKw = [
+      '/vehinh',
+      '/sodo',
+      'sơ đồ',
+      'mindmap',
+      'mind map',
+      'tam giác',
+      'đường tròn',
+      'hình tròn',
+      'hình vuông',
+      'hình chữ nhật',
+      'hình thang',
+      'hình bình hành',
+      'hình thoi',
+      'hình chóp',
+      'lăng trụ',
+      'hệ trục tọa độ',
+      'đồ thị',
+      'parabol',
+      'quang hợp',
+      'tế bào',
+      'nguyên tử',
+      'mạch điện',
+      'thấu kính',
+      'vòng tuần hoàn',
+      'mô hình',
+      'hình học',
+      'vẽ hình',
+    ];
+    if (diagramKw.some((k) => lower.includes(k))) return 'diagram';
+
     const imageKw = [
       'vẽ ',
       'hãy vẽ',
       'tạo ảnh',
       'vẽ ảnh',
-      'vẽ hình',
       'vẽ tranh',
       'minh họa',
       'hình ảnh',
@@ -720,7 +741,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
         ? `Hãy đọc và phân tích nội dung tệp "${attachedImage.name}" giúp mình.`
         : '');
 
-    const nextPending = attachedImage ? 'text' : detectPendingMediaKind(userTextPayload, mediaMode);
+    const looksLikeAttachedPhotoEdit =
+      Boolean(attachedImage?.isImage) &&
+      (mediaMode === 'image' ||
+        /sửa ảnh|chỉnh ảnh|chỉnh sửa|đổi nền|thay nền|làm sáng|làm tối|bộ lọc|cổ điển|vintage|đen trắng|trắng đen|cắt ảnh|crop|xoay ảnh|lật ảnh|thêm chữ|viết chữ|chèn chữ|thêm khung|lấp lánh|thêm sao|làm mờ|vẽ lại|chuyển thành tranh|biến thành|hoạt hình|anime|chibi|làm nét|làm đẹp/i.test(
+          userTextPayload
+        ));
+
+    const nextPending = attachedImage
+      ? looksLikeAttachedPhotoEdit
+        ? 'edit_image'
+        : 'text'
+      : detectPendingMediaKind(userTextPayload, mediaMode);
     setPendingMediaKind(nextPending);
 
     onSendMessage(
@@ -728,7 +760,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
       attachedImage,
       deepThinking || selectedModel === 'deepthink',
       activeModePayload,
-      !attachedImage && mediaMode === 'image'
+      !attachedImage && mediaMode === 'diagram'
+        ? { isDiagramMode: true }
+        : mediaMode === 'image' || looksLikeAttachedPhotoEdit || nextPending === 'edit_image'
         ? { isImageMode: true }
         : !attachedImage && mediaMode === 'video'
         ? { isVideoMode: true }
@@ -1072,7 +1106,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold tabular-nums ${
               isAdmin
                 ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
-                : quotaStatus.remaining <= 3
+                : quotaStatus.remaining <= 5
                 ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400 border-rose-500/25'
                 : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
             }`}
@@ -1995,29 +2029,40 @@ export const ChatView: React.FC<ChatViewProps> = ({
                             const activeUrl = imgSrcOverrides[stateKey] || imgItem.url;
                             const isBroken = Boolean(failedImgUrls[stateKey]);
                             const ratio = imgItem.aspectRatio || '1:1';
-                            const isMindmap = imgItem.style === 'mindmap' || imgItem.style === 'diagram';
-                            const maxWidthClass = isMindmap
-                              ? 'max-w-xl'
+                            const isSvgGraphic = isSvgImageUrl(activeUrl);
+                            const isDiagramCard =
+                              imgItem.style === 'mindmap' || imgItem.style === 'diagram' || isSvgGraphic;
+                            const maxWidthClass = isDiagramCard
+                              ? 'max-w-2xl'
                               : ratio === '16:9'
                               ? 'max-w-xl'
                               : ratio === '9:16' || ratio === '3:4'
                               ? 'max-w-sm'
                               : 'max-w-md';
-                            const formatLabel = isMindmap
-                              ? 'Sơ đồ tư duy · Mindmap'
-                              : imgItem.loaiAnh === 'banner' || ratio === '16:9'
-                              ? 'Banner · 16:9 (1344×768)'
-                              : imgItem.loaiAnh === 'poster' || ratio === '9:16'
-                              ? 'Poster · 9:16 (768×1344)'
-                              : ratio === '3:4'
-                              ? 'Poster Học Tập · 3:4'
-                              : 'Avatar · 1:1 (1024×1024)';
+                            const formatLabel =
+                              imgItem.isWebSearchPhoto || imgItem.style === 'web_search_photo'
+                                ? 'Ảnh thực tế · Google Search'
+                                : imgItem.style === 'mindmap' || imgItem.diagramCategory === 'mindmap'
+                                ? 'Sơ đồ tư duy · Vector SVG'
+                                : imgItem.diagramCategory === 'geometry'
+                                ? 'Hình học trực quan · SVG'
+                                : imgItem.diagramCategory === 'science'
+                                ? 'Mô hình khoa học · SVG'
+                                : isDiagramCard
+                                ? 'Hình minh họa & Sơ đồ · SVG'
+                                : imgItem.loaiAnh === 'banner' || ratio === '16:9'
+                                ? 'Banner · 16:9 (1344×768)'
+                                : imgItem.loaiAnh === 'poster' || ratio === '9:16'
+                                ? 'Poster · 9:16 (768×1344)'
+                                : ratio === '3:4'
+                                ? 'Poster Học Tập · 3:4'
+                                : 'Avatar · 1:1 (1024×1024)';
 
                             return (
                               <div
                                 key={stateKey}
                                 className={`mt-3.5 rounded-2xl overflow-hidden border border-black/10 dark:border-zinc-800 shadow-md ${
-                                  isMindmap ? 'bg-white dark:bg-zinc-900' : 'bg-black/5 dark:bg-zinc-900/60'
+                                  isDiagramCard ? 'bg-white dark:bg-zinc-900' : 'bg-black/5 dark:bg-zinc-900/60'
                                 } ${maxWidthClass}`}
                               >
                                 {isBroken ? (
@@ -2041,12 +2086,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                     </button>
                                   </div>
                                 ) : (
-                                  <div className="relative group">
+                                  <div className={`relative group ${isDiagramCard ? 'bg-white p-2' : ''}`}>
                                     <img
                                       src={activeUrl}
                                       alt={imgItem.prompt}
                                       referrerPolicy="no-referrer"
-                                      className="w-full max-h-[460px] object-contain cursor-pointer transition-transform duration-200 group-hover:scale-[1.01]"
+                                      className={`w-full max-h-[480px] object-contain cursor-pointer transition-transform duration-200 group-hover:scale-[1.01] ${
+                                        isDiagramCard ? 'rounded-xl' : ''
+                                      }`}
                                       onClick={() => setFullscreenImage(activeUrl || null)}
                                       onError={() => {
                                         const fb = imgItem.fallbackUrl;
@@ -2071,7 +2118,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                         onClick={() =>
                                           handleDownloadImage(
                                             activeUrl || '',
-                                            imgItem.prompt || 'max10-ai'
+                                            imgItem.prompt || 'max10-ai',
+                                            isSvgGraphic ? 'png' : 'auto'
                                           )
                                         }
                                         className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
@@ -2104,7 +2152,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                         onClick={() =>
                                           handleDownloadImage(
                                             activeUrl || '',
-                                            imgItem.prompt || 'max10-ai'
+                                            imgItem.prompt || 'max10-ai',
+                                            isSvgGraphic ? 'png' : 'auto'
                                           )
                                         }
                                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer transition-colors"
@@ -2112,13 +2161,65 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                         <Download className="w-3 h-3" />
                                         <span>Tải ảnh xuống</span>
                                       </button>
+                                      {isSvgGraphic && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleDownloadImage(
+                                              activeUrl || '',
+                                              imgItem.prompt || 'max10-diagram',
+                                              'svg'
+                                            )
+                                          }
+                                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 font-bold cursor-pointer transition-colors"
+                                          title="Tải file vector SVG gốc"
+                                        >
+                                          <span>SVG</span>
+                                        </button>
+                                      )}
                                     </div>
+                                  )}
+                                  {imgItem.sourceUrl && (
+                                    <a
+                                      href={imgItem.sourceUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 font-semibold transition-colors shrink-0"
+                                    >
+                                      <Globe className="w-3 h-3" />
+                                      <span>Xem nguồn gốc</span>
+                                      <ExternalLink className="w-2.5 h-2.5" />
+                                    </a>
                                   )}
                                 </div>
                               </div>
                             );
                           });
                         })()}
+
+                        {Array.isArray(msg.groundingSources) && msg.groundingSources.length > 0 && (
+                          <div className="mt-3 p-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 dark:bg-emerald-500/10">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mb-1.5">
+                              <Globe className="w-3.5 h-3.5 shrink-0" />
+                              <span>Nguồn tham khảo Google Search</span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {msg.groundingSources.slice(0, 6).map((src, srcIdx) => (
+                                <a
+                                  key={`${msg.id}-src-${srcIdx}`}
+                                  href={src.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/10 text-[11px] font-medium text-slate-700 dark:text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors max-w-[260px]"
+                                  title={src.url}
+                                >
+                                  <span className="truncate">{src.title}</span>
+                                  <ExternalLink className="w-3 h-3 shrink-0 opacity-70" />
+                                </a>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         {msg.generatedVideo && (
                           <ChatGPTVideoPlayer
@@ -2329,7 +2430,35 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       referrerPolicy="no-referrer"
                     />
                   </div>
-                  {pendingMediaKind === 'image' || pendingMediaKind === 'edit_image' ? (
+                  {pendingMediaKind === 'diagram' ? (
+                    <div
+                      className={`w-full max-w-md rounded-2xl border p-4 space-y-2.5 backdrop-blur-2xl shadow-lg ${
+                        isDark
+                          ? 'bg-slate-900/85 border-sky-400/25 text-slate-100'
+                          : 'bg-white/95 border-sky-200/80 text-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-sky-600 dark:text-sky-400">
+                        <span className="flex items-center gap-2">
+                          <Shapes className="w-4 h-4 animate-pulse shrink-0" />
+                          <span>Đang vẽ hình minh họa &amp; sơ đồ SVG trực quan...</span>
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-300">
+                          Max10 Vector
+                        </span>
+                      </div>
+                      <div
+                        className={`h-36 rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 px-4 text-center ${
+                          isDark ? 'bg-slate-950/70 border-sky-400/25' : 'bg-sky-50/60 border-sky-200'
+                        }`}
+                      >
+                        <Shapes className="w-7 h-7 text-sky-500 animate-bounce" />
+                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          Đang tính tọa độ hình học, chú thích &amp; bố cục sắc nét...
+                        </p>
+                      </div>
+                    </div>
+                  ) : pendingMediaKind === 'image' || pendingMediaKind === 'edit_image' ? (
                     <div
                       className={`w-full max-w-sm rounded-2xl border p-3.5 space-y-3 backdrop-blur-2xl shadow-lg ${
                         isDark
@@ -2740,6 +2869,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            setMediaMode((prev) => (prev === 'diagram' ? 'auto' : 'diagram'));
+                            setShowPlusMenu(false);
+                            textareaRef.current?.focus();
+                          }}
+                          className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                        >
+                          <Shapes className="w-4 h-4 text-sky-500" />
+                          <span className="font-semibold">
+                            {mediaMode === 'diagram'
+                              ? 'Tắt chế độ Vẽ Hình & Sơ Đồ SVG'
+                              : 'Bật chế độ Vẽ Hình & Sơ Đồ SVG'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
                             setMediaMode((prev) => (prev === 'image' ? 'auto' : 'image'));
                             setShowPlusMenu(false);
                             textareaRef.current?.focus();
@@ -2792,15 +2938,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={
-                    mediaMode === 'image'
-                      ? 'Mô tả hình ảnh bạn muốn vẽ (VD: Vẽ phi hành gia học toán trên sao Hỏa)...'
+                    mediaMode === 'diagram'
+                      ? 'Mô tả hình học, sơ đồ tư duy hoặc mô hình khoa học (VD: Vẽ tam giác vuông ABC có đường cao AH)...'
+                      : mediaMode === 'image'
+                      ? 'Mô tả ảnh cần vẽ hoặc tải ảnh lên để chỉnh sửa miễn phí (VD: Làm sáng ảnh, thêm khung, vẽ chú mèo)...'
                       : mediaMode === 'video'
                       ? 'Mô tả video bạn muốn tạo (VD: Tạo video giải thích định lý Pytago dễ hiểu)...'
                       : activeStudyBuddy
                       ? `Nhắn tin với ${activeStudyBuddy.flag} ${activeStudyBuddy.name}#${activeStudyBuddy.tag} (${activeStudyBuddy.nativeLanguage}) hoặc gõ / để dùng lệnh...`
                       : quizVoiceMode
                       ? `Trả lời câu hỏi của ${quizRole === 'deskmate' ? 'bạn học cùng bàn' : 'gia sư'} (${activeCountry.nativeName}) bằng chữ hoặc nhấn Mic...`
-                      : `Hỏi bài ${grade}, gõ "vẽ..." để tạo ảnh, "tạo video..." để làm video hoặc /timban...`
+                      : `Hỏi bài ${grade}, gõ "vẽ tam giác...", "vẽ sơ đồ..." hoặc /timban...`
                   }
                   rows={1}
                   className={`flex-1 min-w-0 bg-transparent border-0 focus:outline-none focus:ring-0 text-xs sm:text-sm resize-none leading-relaxed py-2 px-1 ${
@@ -2815,7 +2963,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       type="button"
                       onClick={() => setShowMediaModeMenu((prev) => !prev)}
                       className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-2xl text-xs font-extrabold border transition-all cursor-pointer whitespace-nowrap ${
-                        mediaMode === 'image'
+                        mediaMode === 'diagram'
+                          ? 'bg-sky-600 text-white border-sky-500'
+                          : mediaMode === 'image'
                           ? 'bg-indigo-600 text-white border-indigo-500 btn-3d-indigo'
                           : mediaMode === 'video'
                           ? 'bg-rose-600 text-white border-rose-500'
@@ -2823,15 +2973,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           ? 'bg-slate-950/60 border-white/10 text-indigo-300 hover:bg-white/[0.08] btn-3d-surface'
                           : 'bg-indigo-50 border-indigo-200/80 text-indigo-700 hover:bg-indigo-100 btn-3d-surface'
                       }`}
-                      title="Chế độ Tạo Ảnh & Video thông minh (mặc định Tự động nhận diện khi gõ)"
+                      title="Chế độ Vẽ Hình SVG, Tạo & Sửa Ảnh, Video thông minh"
                     >
                       {mediaMode === 'video' ? (
                         <Video className="w-3.5 h-3.5 shrink-0" />
+                      ) : mediaMode === 'diagram' ? (
+                        <Shapes className="w-3.5 h-3.5 shrink-0" />
                       ) : (
                         <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                       )}
                       <span className="hidden md:inline">
-                        {mediaMode === 'image'
+                        {mediaMode === 'diagram'
+                          ? 'Hình & Sơ đồ'
+                          : mediaMode === 'image'
                           ? 'Ảnh AI'
                           : mediaMode === 'video'
                           ? 'Video AI'
@@ -2847,7 +3001,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           className="fixed inset-0 z-30"
                         />
                         <div
-                          className={`absolute bottom-full right-0 mb-2 w-60 rounded-2xl p-1.5 border shadow-2xl z-40 text-xs backdrop-blur-2xl ${
+                          className={`absolute bottom-full right-0 mb-2 w-64 rounded-2xl p-1.5 border shadow-2xl z-40 text-xs backdrop-blur-2xl ${
                             isDark
                               ? 'bg-slate-900/95 border-emerald-400/20 text-slate-100'
                               : 'bg-white border-slate-200 text-slate-800'
@@ -2857,14 +3011,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
                             {
                               id: 'auto' as const,
                               label: 'Tự động nhận diện (Max10 AI)',
-                              desc: 'Tự vẽ ảnh / dựng video theo câu chữ',
+                              desc: 'Tự vẽ SVG, tạo / sửa ảnh & video theo câu chữ',
                               icon: Sparkles,
                               color: 'text-emerald-500',
                             },
                             {
+                              id: 'diagram' as const,
+                              label: 'Vẽ Hình & Sơ Đồ (SVG)',
+                              desc: 'Hình học, sơ đồ tư duy, mô hình khoa học',
+                              icon: Shapes,
+                              color: 'text-sky-500',
+                            },
+                            {
                               id: 'image' as const,
-                              label: 'Luôn Tạo Ảnh AI',
-                              desc: 'Vẽ minh họa, poster, banner, avatar',
+                              label: 'Tạo & Sửa Ảnh AI (Miễn phí)',
+                              desc: 'Vẽ tranh, poster hoặc tải ảnh lên để sửa',
                               icon: ImageIcon,
                               color: 'text-indigo-500',
                             },
@@ -2887,7 +3048,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                   setShowMediaModeMenu(false);
                                   showToast(
                                     opt.id === 'auto'
-                                      ? 'Chế độ Tự động: Gõ "vẽ..." hoặc "tạo video..." để tự khởi tạo!'
+                                      ? 'Chế độ Tự động: Gõ "vẽ tam giác...", "vẽ sơ đồ..." hoặc "tạo video..."!'
+                                      : opt.id === 'diagram'
+                                      ? 'Đã chọn Vẽ Hình & Sơ Đồ SVG — nhập hình học hoặc mô hình cần vẽ!'
                                       : opt.id === 'image'
                                       ? 'Đã chọn chế độ Tạo Ảnh AI — nhập mô tả để vẽ ngay!'
                                       : 'Đã chọn chế độ Tạo Video AI — nhập chủ đề để dựng video ngay!'
@@ -2983,18 +3146,49 @@ export const ChatView: React.FC<ChatViewProps> = ({
           onClick={() => setFullscreenImage(null)}
           className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md"
         >
-          <button
-            type="button"
-            onClick={() => setFullscreenImage(null)}
-            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-4 right-4 flex items-center gap-2"
           >
-            <X className="w-6 h-6" />
-          </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleDownloadImage(
+                  fullscreenImage,
+                  'max10-hinh-minh-hoa',
+                  isSvgImageUrl(fullscreenImage) ? 'png' : 'auto'
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Tải về máy</span>
+            </button>
+            {isSvgImageUrl(fullscreenImage) && (
+              <button
+                type="button"
+                onClick={() => handleDownloadImage(fullscreenImage, 'max10-diagram', 'svg')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                <span>SVG</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setFullscreenImage(null)}
+              className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+            >
+              <X className="w-6 h-6" />
+            </button>
+          </div>
           <img
             src={fullscreenImage}
             alt="Phóng to ảnh"
             referrerPolicy="no-referrer"
-            className="max-w-full max-h-[90vh] object-contain rounded-2xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+            className={`max-w-full max-h-[88vh] object-contain rounded-2xl shadow-2xl ${
+              isSvgImageUrl(fullscreenImage) ? 'bg-white p-3' : ''
+            }`}
           />
         </div>
       )}

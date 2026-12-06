@@ -606,27 +606,22 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
     }
   };
 
-  const handleToggleStatus = async (accountId: string, currentStatus: 'active' | 'locked') => {
-    const nextStatus = currentStatus === 'active' ? 'locked' : 'active';
+  const handleToggleStatus = async (accountId: string, _currentStatus: 'active' | 'locked') => {
     try {
       const res = await fetch('/api/admin/accounts/toggle-status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accountId, status: nextStatus }),
+        body: JSON.stringify({ accountId, status: 'active' }),
       });
       const data = await res.json();
       if (data.success) {
         setAccounts((prev) =>
-          prev.map((acc) => (acc.id === accountId ? { ...acc, status: nextStatus } : acc))
+          prev.map((acc) => (acc.id === accountId ? { ...acc, status: 'active' } : acc))
         );
-        showToast(
-          nextStatus === 'locked'
-            ? 'Đã tạm khóa tài khoản!'
-            : 'Đã mở khóa tài khoản hoạt động bình thường!'
-        );
+        showToast('Tài khoản đang hoạt động bình thường!');
       }
     } catch (e) {
-      showToast('Có lỗi xảy ra khi đổi trạng thái!');
+      showToast('Có lỗi xảy ra khi cập nhật trạng thái!');
     }
   };
 
@@ -1965,23 +1960,7 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
                                 {isPremium ? 'Hạ Free' : 'Lên Premium'}
                               </button>
 
-                              {/* Lock/Unlock Toggle */}
-                              <button
-                                type="button"
-                                onClick={() => handleToggleStatus(account.id, account.status)}
-                                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                  account.status === 'active'
-                                    ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 border-slate-200 dark:border-zinc-700'
-                                    : 'text-emerald-600 bg-emerald-500/10 border-emerald-500/30'
-                                }`}
-                                title={account.status === 'active' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
-                              >
-                                {account.status === 'active' ? (
-                                  <Unlock className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Lock className="w-3.5 h-3.5 text-rose-500" />
-                                )}
-                              </button>
+                              {/* Tài khoản luôn ở trạng thái mở */}
 
                               {/* Reset Account */}
                               <button
@@ -2064,30 +2043,12 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
               </div>
             </div>
 
-            {/* Real Manual Target Ban Form */}
-            <div className="p-4 rounded-2xl bg-black/35 border border-rose-500/30 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center text-xs">
-              <input
-                type="text"
-                value={banTargetInput}
-                onChange={(e) => setBanTargetInput(e.target.value)}
-                placeholder="Nhập User ID, Email hoặc IP cần chặn vĩnh viễn..."
-                className="md:col-span-4 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-400"
-              />
-              <input
-                type="text"
-                value={banReasonInput}
-                onChange={(e) => setBanReasonInput(e.target.value)}
-                placeholder="Lý do vi phạm (tùy chọn)..."
-                className="md:col-span-5 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-400"
-              />
-              <button
-                type="button"
-                onClick={handleRealBanTarget}
-                className="md:col-span-3 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <ShieldAlert className="w-4 h-4" />
-                <span>Chặn & Xóa Thật</span>
-              </button>
+            {/* Account Lock Disabled Notice */}
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5 text-emerald-300 font-semibold">
+                <Unlock className="w-4 h-4 shrink-0" />
+                <span>Chế độ không khóa tài khoản đang bật — Tất cả tài khoản luôn hoạt động bình thường và không bị ban/khóa tự động.</span>
+              </div>
             </div>
 
             {/* Master Security Key Callout */}
@@ -2095,10 +2056,10 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
               <div className="space-y-1">
                 <span className="font-black text-rose-400 flex items-center gap-1.5">
                   <Lock className="w-4 h-4" />
-                  <span>MÃ BẢO MẬT CHỐNG HACK DUY NHẤT (TƯỜNG LỬA SERVER):</span>
+                  <span>MÃ BẢO MẬT QUẢN TRỊ (TƯỜNG LỬA SERVER):</span>
                 </span>
                 <p className="text-slate-300 text-[11px] leading-relaxed">
-                  Tường lửa Express tự động quét mọi gói tin XSS, SQL Injection, giả mạo quyền Admin và vượt giới hạn tần suất (Rate Limit). Mọi vi phạm đều bị trả HTTP 403, ban IP/thiết bị và xóa tài khoản thật.
+                  Tường lửa Express tự động lọc gói tin XSS, SQL Injection và kiểm soát tần suất (Rate Limit) an toàn mà không khóa hoặc xóa tài khoản người dùng.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -2438,23 +2399,14 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
                               <span>Tặng VIP/XP</span>
                             </button>
                             {!isOwnerAcc && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleForceLogoutUser(acc.id, acc.name)}
-                                  className="px-2.5 py-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 border border-rose-500/30 font-bold cursor-pointer flex items-center gap-1"
-                                >
-                                  <LogOut className="w-3 h-3" />
-                                  <span>Đá đăng xuất</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleStatus(acc.id, acc.status === 'locked' ? 'locked' : 'active')}
-                                  className="px-2.5 py-1 rounded-xl bg-slate-500/15 hover:bg-slate-500/25 text-slate-700 dark:text-zinc-200 border border-slate-500/25 font-bold cursor-pointer"
-                                >
-                                  {acc.status === 'locked' ? 'Mở khóa' : 'Khóa'}
-                                </button>
-                              </>
+                              <button
+                                type="button"
+                                onClick={() => handleForceLogoutUser(acc.id, acc.name)}
+                                className="px-2.5 py-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 border border-rose-500/30 font-bold cursor-pointer flex items-center gap-1"
+                              >
+                                <LogOut className="w-3 h-3" />
+                                <span>Đá đăng xuất</span>
+                              </button>
                             )}
                           </div>
                         </td>

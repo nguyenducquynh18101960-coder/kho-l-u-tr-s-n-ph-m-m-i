@@ -53,6 +53,101 @@
   "blockedUsers": [],
   "groups": [
     {
+      "id": "community-boys-max10",
+      "name": "Cộng Đồng Con Trai",
+      "description": "Khu vực dành riêng cho nam — Giao lưu thể thao, công nghệ, game & học tập văn minh.",
+      "grade": "Lớp 9",
+      "subject": "Trò chuyện tự do",
+      "avatarIcon": "👦",
+      "createdAt": 1796300449125,
+      "createdBy": "admin-mac-khanh-duy",
+      "createdByName": "Admin Con Trai",
+      "channelAdminId": "admin_nam",
+      "channelAdminName": "Admin Con Trai",
+      "createdByAdmin": true,
+      "isCommunity": true,
+      "communityCategory": "chat",
+      "approvalStatus": "approved",
+      "isPublic": true,
+      "onlyAdminCanAdd": false,
+      "code": "CD-CONTRAI",
+      "pinnedNotice": "👦 Cộng đồng Con trai — Quản trị viên: @admin_nam. Gõ /ve, /sodo, /ai để tương tác cùng AI Bot!",
+      "members": [
+        {
+          "id": "admin-mac-khanh-duy",
+          "name": "Quản trị viên Max10",
+          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=Max10Admin",
+          "role": "admin",
+          "school": "Ban Quản Trị Max10 AI"
+        }
+      ],
+      "mutedUsers": {}
+    },
+    {
+      "id": "community-girls-max10",
+      "name": "Cộng Đồng Con Gái",
+      "description": "Khu vực dành riêng cho nữ — Chia sẻ bí quyết học tập, sáng tạo, nghệ thuật & tâm sự tuổi học trò.",
+      "grade": "Lớp 9",
+      "subject": "Trò chuyện tự do",
+      "avatarIcon": "👧",
+      "createdAt": 1796300454125,
+      "createdBy": "admin-mac-khanh-duy",
+      "createdByName": "Admin Con Gái",
+      "channelAdminId": "admin_nu",
+      "channelAdminName": "Admin Con Gái",
+      "createdByAdmin": true,
+      "isCommunity": true,
+      "communityCategory": "chat",
+      "approvalStatus": "approved",
+      "isPublic": true,
+      "onlyAdminCanAdd": false,
+      "code": "CD-CONGAI",
+      "pinnedNotice": "👧 Cộng đồng Con gái — Quản trị viên: @admin_nu. Gõ /ve, /sodo, /ai để tạo ảnh, sơ đồ tư duy cùng AI Bot!",
+      "members": [
+        {
+          "id": "admin-mac-khanh-duy",
+          "name": "Quản trị viên Max10",
+          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=Max10Admin",
+          "role": "admin",
+          "school": "Ban Quản Trị Max10 AI"
+        }
+      ],
+      "mutedUsers": {}
+    },
+    {
+      "id": "community-chat-max10",
+      "name": "Max10 AI Community",
+      "description": "Cộng đồng chính thức Max10 AI — Cập nhật tính năng mới, nội quy, trò chuyện tự do, chia sẻ prompt AI và hỏi đáp trực tiếp cùng @Max10.",
+      "grade": "Lớp 9",
+      "subject": "Thảo luận & AI",
+      "avatarIcon": "M10",
+      "isPinnedTrending": true,
+      "trendingBadge": "Official M10",
+      "createdAt": 1796300459125,
+      "createdBy": "admin-mac-khanh-duy",
+      "createdByName": "Ban Quản Trị Max10",
+      "channelAdminId": "super_admin",
+      "channelAdminName": "Tổng Quản Trị",
+      "createdByAdmin": true,
+      "isCommunity": true,
+      "communityCategory": "chat",
+      "approvalStatus": "approved",
+      "isPublic": true,
+      "onlyAdminCanAdd": false,
+      "code": "CD-MAX10-AI",
+      "pinnedNotice": "🤖 Chào mừng bạn đến với Max10 AI Community! Gõ @Max10 kèm câu hỏi hoặc vào #hỏi-đáp-max10-bot để được trợ lý AI giải đáp ngay.",
+      "members": [
+        {
+          "id": "admin-mac-khanh-duy",
+          "name": "Quản trị viên Max10",
+          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=Max10Admin",
+          "role": "admin",
+          "school": "Ban Quản Trị Max10 AI"
+        }
+      ],
+      "mutedUsers": {}
+    },
+    {
       "id": "community-study-max10",
       "name": "Cộng Đồng Học Tập Điểm 10 THCS",
       "description": "Không gian học tập chung cho mọi tài khoản thật cùng trao đổi Toán, Văn, Anh, KHTN và hỏi trực tiếp @Admin.",
@@ -79,12 +174,14 @@
           "school": "Ban Quản Trị Max10 AI"
         }
       ],
-      "mutedUsers": {}
+      "mutedUsers": {},
+      "channelAdminId": "admin_hoctap",
+      "channelAdminName": "Admin Học Tập"
     },
     {
       "id": "community-game-max10",
-      "name": "Cộng Đồng Game Tổng Hợp & Mini Game Mọi Nền Tảng",
-      "description": "Tổng hợp tất cả các trò chơi điện tử trên Mobile, PC, Console, Web & Đấu trường Mini Game thuộc bài cùng bạn bè người thật.",
+      "name": "Cộng Đồng Trò Chơi",
+      "description": "Tổng hợp tất cả các trò chơi chung & Mini Game (Minecraft, Roblox, Liên Quân, Free Fire, Valorant, Genshin, Mini Game Quiz, Thử thách Toán, Vòng quay XP...) ngay trong Kênh văn bản.",
       "grade": "Lớp 9",
       "subject": "Trò chơi · Cross-Platform",
       "avatarIcon": "🎮",
@@ -95,9 +192,9 @@
       "isCommunity": true,
       "communityCategory": "game",
       "gamePlatform": "Cross-Platform",
-      "gameTitle": "Tổng hợp Mọi Game & Mini Game",
+      "gameTitle": "Tổng hợp Tất cả Trò chơi & Mini Game",
       "gameGenre": "Đa thể loại",
-      "isPinnedTrending": false,
+      "isPinnedTrending": true,
       "approvalStatus": "approved",
       "approvedAt": 1795348406354,
       "approvedBy": "admin-mac-khanh-duy",
@@ -114,613 +211,110 @@
           "school": "Ban Quản Trị Max10 AI"
         }
       ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-minecraft",
-      "name": "Cộng Đồng Minecraft (Java, Bedrock, PE & Console)",
-      "description": "Sinh tồn, xây dựng, Redstone, Mod/Addon, chơi server chung giữa PC, Điện thoại, PS5, Xbox & Nintendo Switch.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Cross-Platform",
-      "avatarIcon": "🧱",
-      "createdAt": 1795348426354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Cross-Platform",
-      "gameTitle": "Minecraft (Java / Bedrock / PE)",
-      "gameGenre": "Sandbox / Sinh tồn",
-      "isPinnedTrending": true,
-      "pinnedTrendingAt": 1795348426354,
-      "trendingBadge": "Thịnh hành",
-      "approvalStatus": "approved",
-      "approvedAt": 1795348426354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-MCPE",
-      "pinnedNotice": "🧱 Cộng đồng Minecraft (Java / Bedrock / PE) (Cross-Platform) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-roblox",
-      "name": "Cộng Đồng Roblox (Blox Fruits, Brookhaven, Doors, Obby)",
-      "description": "Tìm team săn boss Blox Fruits, cày sự kiện, chia sẻ map Obby/Tycoon & lập nhóm chơi Roblox trên PC, Mobile và Console.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Cross-Platform",
-      "avatarIcon": "🧊",
-      "createdAt": 1795348441354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Cross-Platform",
-      "gameTitle": "Roblox (Blox Fruits, Doors, Brookhaven...)",
-      "gameGenre": "Thế giới ảo / Nhập vai",
-      "isPinnedTrending": true,
-      "pinnedTrendingAt": 1795348441354,
-      "trendingBadge": "Top Yêu Thích",
-      "approvalStatus": "approved",
-      "approvedAt": 1795348441354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-ROBLOX",
-      "pinnedNotice": "🧊 Cộng đồng Roblox (Blox Fruits, Doors, Brookhaven...) (Cross-Platform) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-hoyoverse",
-      "name": "Cộng Đồng HoYoverse (Genshin Impact, Honkai: Star Rail, ZZZ)",
-      "description": "Thảo luận build nhân vật, đi bí cảnh Co-op, săn Nguyên Thạch & chia sẻ UID trên PC, Mobile và PlayStation/Xbox.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Cross-Platform",
-      "avatarIcon": "✨",
-      "createdAt": 1795348456354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Cross-Platform",
-      "gameTitle": "Genshin Impact / Honkai: Star Rail / ZZZ",
-      "gameGenre": "Action RPG / Gacha",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348456354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-HOYO",
-      "pinnedNotice": "✨ Cộng đồng Genshin Impact / Honkai: Star Rail / ZZZ (Cross-Platform) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-fortnite",
-      "name": "Cộng Đồng Fortnite, Rocket League & Battle Royale",
-      "description": "Lập Squad leo rank Zero Build, Creative Map, Fall Guys & Rocket League liên nền tảng PC, Console và Mobile.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Cross-Platform",
-      "avatarIcon": "🏆",
-      "createdAt": 1795348471354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Cross-Platform",
-      "gameTitle": "Fortnite / Rocket League",
-      "gameGenre": "Battle Royale / Đấu trường",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348471354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-FORTNITE",
-      "pinnedNotice": "🏆 Cộng đồng Fortnite / Rocket League (Cross-Platform) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-party-coop",
-      "name": "Cộng Đồng Party & Co-op (Among Us, Stumble Guys, Goose Goose Duck)",
-      "description": "Tạo phòng chơi chung vui nhộn sau giờ học: Among Us, Fall Guys, Stumble Guys, Goose Goose Duck trên mọi thiết bị.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Cross-Platform",
-      "avatarIcon": "🛸",
-      "createdAt": 1795348486354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Cross-Platform",
-      "gameTitle": "Among Us / Fall Guys / Stumble Guys",
-      "gameGenre": "Party / Co-op Vui nhộn",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348486354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-PARTY",
-      "pinnedNotice": "🛸 Cộng đồng Among Us / Fall Guys / Stumble Guys (Cross-Platform) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-sports-racing",
-      "name": "Cộng Đồng Thể Thao & Đua Xe (FC Online, EA FC, eFootball, Asphalt)",
-      "description": "Giao lưu chiến thuật bóng đá EA Sports FC, FC Online, eFootball, NBA 2K và đua xe Asphalt / Forza trên mọi nền tảng.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Cross-Platform",
-      "avatarIcon": "⚽",
-      "createdAt": 1795348501354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Cross-Platform",
-      "gameTitle": "EA FC / FC Online / eFootball / Asphalt",
-      "gameGenre": "Thể thao / Đua xe",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348501354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-SPORTS",
-      "pinnedNotice": "⚽ Cộng đồng EA FC / FC Online / eFootball / Asphalt (Cross-Platform) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-board-web",
-      "name": "Cộng Đồng Cờ Vua, Cờ Tướng, Ma Sói & Game Web",
-      "description": "Đấu trí Chess.com, Lichess, Cờ Tướng, Ma Sói, Skribbl.io, Krunker.io & các game trình duyệt Web nhẹ mượt.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Cross-Platform",
-      "avatarIcon": "♟️",
-      "createdAt": 1795348516354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Cross-Platform",
-      "gameTitle": "Chess.com / Ma Sói / Web Games",
-      "gameGenre": "Trí tuệ / Board Game / Web",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348516354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-BOARD",
-      "pinnedNotice": "♟️ Cộng đồng Chess.com / Ma Sói / Web Games (Cross-Platform) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-lienquan",
-      "name": "Cộng Đồng Liên Quân Mobile & Tốc Chiến (Wild Rift)",
-      "description": "Tìm đồng đội 5v5 leo Rank Cao Thủ/Thách Đấu, giao lưu tướng tủ, bảng ngọc và giải đấu Liên Quân / Mobile Legends / Tốc Chiến.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Mobile",
-      "avatarIcon": "📱",
-      "createdAt": 1795348531354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Mobile",
-      "gameTitle": "Liên Quân Mobile / Tốc Chiến / MLBB",
-      "gameGenre": "MOBA Mobile",
-      "isPinnedTrending": true,
-      "pinnedTrendingAt": 1795348531354,
-      "trendingBadge": "Hot Tuần Này",
-      "approvalStatus": "approved",
-      "approvedAt": 1795348531354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-AOV",
-      "pinnedNotice": "📱 Cộng đồng Liên Quân Mobile / Tốc Chiến / MLBB (Mobile) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-pubg-ff",
-      "name": "Cộng Đồng Free Fire, PUBG Mobile & Call of Duty Mobile",
-      "description": "Tạo phòng Custom, lập team 4 người săn Booyah / Top 1 trên iOS & Android cho Free Fire, PUBG Mobile và COD Mobile.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Mobile",
-      "avatarIcon": "🔫",
-      "createdAt": 1795348546354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Mobile",
-      "gameTitle": "Free Fire / PUBG Mobile / COD Mobile",
-      "gameGenre": "Bắn súng Sinh tồn Mobile",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348546354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-FPSMOB",
-      "pinnedNotice": "🔫 Cộng đồng Free Fire / PUBG Mobile / COD Mobile (Mobile) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-supercell",
-      "name": "Cộng Đồng Brawl Stars, Clash Royale & Clash of Clans",
-      "description": "Lập Clan, giao lưu chiến thuật cày cúp Brawl Stars, Clash Royale, Clash of Clans và Squad Busters trên di động.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Mobile",
-      "avatarIcon": "⚡",
-      "createdAt": 1795348561354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Mobile",
-      "gameTitle": "Brawl Stars / Clash Royale / Clash of Clans",
-      "gameGenre": "Chiến thuật / Đấu trường Mobile",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348561354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-CELL",
-      "pinnedNotice": "⚡ Cộng đồng Brawl Stars / Clash Royale / Clash of Clans (Mobile) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-playtogether",
-      "name": "Cộng Đồng Play Together, Blockman Go & Mobile Giải Trí",
-      "description": "Câu cá, trang trí nhà, săn kho báu Play Together, Eggy Party, Blockman Go & game mobile nhẹ nhàng.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Mobile",
-      "avatarIcon": "🏝️",
-      "createdAt": 1795348576354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Mobile",
-      "gameTitle": "Play Together / Eggy Party / Blockman Go",
-      "gameGenre": "Mô phỏng / Giải trí Mobile",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348576354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-PLAYTOG",
-      "pinnedNotice": "🏝️ Cộng đồng Play Together / Eggy Party / Blockman Go (Mobile) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-lol-tft",
-      "name": "Cộng Đồng Liên Minh Huyền Thoại (LoL) & Đấu Trường Chân Lý (TFT)",
-      "description": "Rủ nhau đánh Normal, ARAM, leo Rank LoL & chia sẻ đội hình meta Đấu Trường Chân Lý (TFT) trên PC / Mac.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · PC",
-      "avatarIcon": "💻",
-      "createdAt": 1795348591354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "PC",
-      "gameTitle": "Liên Minh Huyền Thoại / TFT",
-      "gameGenre": "MOBA / Cờ nhân phẩm PC",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348591354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-LOLTFT",
-      "pinnedNotice": "💻 Cộng đồng Liên Minh Huyền Thoại / TFT (PC) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-valorant-cs2",
-      "name": "Cộng Đồng FPS PC (Valorant, CS2, Apex Legends, Overwatch 2)",
-      "description": "Tìm 5-stack Valorant, CS2, Apex Legends, Overwatch 2, chia sẻ crosshair & chiến thuật map trên PC.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · PC",
-      "avatarIcon": "🎯",
-      "createdAt": 1795348606354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "PC",
-      "gameTitle": "Valorant / Counter-Strike 2 / Apex Legends",
-      "gameGenre": "Bắn súng Chiến thuật PC",
-      "isPinnedTrending": true,
-      "pinnedTrendingAt": 1795348606354,
-      "trendingBadge": "Giải đấu",
-      "approvalStatus": "approved",
-      "approvedAt": 1795348606354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-FPSPC",
-      "pinnedNotice": "🎯 Cộng đồng Valorant / Counter-Strike 2 / Apex Legends (PC) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-steam-sandbox",
-      "name": "Cộng Đồng Steam, PC Indie & Thế Giới Mở (GTA V, Terraria, Dota 2)",
-      "description": "Hội game PC trên Steam & Epic: GTA V, Terraria, Stardew Valley, Dota 2, Palworld, Black Myth: Wukong, Hollow Knight.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · PC",
-      "avatarIcon": "🖥️",
-      "createdAt": 1795348621354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "PC",
-      "gameTitle": "GTA V / Terraria / Stardew Valley / Dota 2 / Steam",
-      "gameGenre": "Steam / Indie / Thế giới mở PC",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348621354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-STEAM",
-      "pinnedNotice": "🖥️ Cộng đồng GTA V / Terraria / Stardew Valley / Dota 2 / Steam (PC) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-nintendo",
-      "name": "Cộng Đồng Nintendo Switch (Mario Kart, Pokémon, Zelda, Splatoon)",
-      "description": "Giao lưu Mario Kart 8 Deluxe, Pokémon Scarlet/Violet, Zelda, Animal Crossing, Super Smash Bros & Splatoon 3.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Console",
-      "avatarIcon": "🕹️",
-      "createdAt": 1795348636354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Console",
-      "gameTitle": "Mario Kart / Pokémon / Zelda / Smash Bros",
-      "gameGenre": "Nintendo Switch / Handheld",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348636354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-SWITCH",
-      "pinnedNotice": "🕹️ Cộng đồng Mario Kart / Pokémon / Zelda / Smash Bros (Console) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-ps-xbox",
-      "name": "Cộng Đồng PlayStation & Xbox (Elden Ring, God of War, Spider-Man)",
-      "description": "Trao đổi game PS5, PS4, Xbox Series X/S & Game Pass: Elden Ring, Spider-Man, God of War, Halo, Forza Horizon, Gran Turismo.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Console",
-      "avatarIcon": "🎮",
-      "createdAt": 1795348651354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Console",
-      "gameTitle": "PlayStation 5 / Xbox Series / Elden Ring",
-      "gameGenre": "PlayStation & Xbox Console",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348651354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-PSXBOX",
-      "pinnedNotice": "🎮 Cộng đồng PlayStation 5 / Xbox Series / Elden Ring (Console) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
-    },
-    {
-      "id": "community-game-retro-rhythm",
-      "name": "Cộng Đồng Game Nhịp Điệu, Đối Kháng & Kinh Điển (osu!, GBA, Arcade)",
-      "description": "Thử thách osu!, Project Sekai, Street Fighter, Tekken, Mario & game kinh điển Retro / Arcade / Giả lập.",
-      "grade": "Lớp 9",
-      "subject": "Trò chơi · Console",
-      "avatarIcon": "👾",
-      "createdAt": 1795348666354,
-      "createdBy": "admin-mac-khanh-duy",
-      "createdByName": "Ban Quản Trị Max10",
-      "createdByAdmin": true,
-      "isCommunity": true,
-      "communityCategory": "game",
-      "gamePlatform": "Console",
-      "gameTitle": "osu! / Tekken / Retro & Rhythm Games",
-      "gameGenre": "Nhịp điệu / Đối kháng / Retro",
-      "isPinnedTrending": false,
-      "approvalStatus": "approved",
-      "approvedAt": 1795348666354,
-      "approvedBy": "admin-mac-khanh-duy",
-      "isPublic": true,
-      "onlyAdminCanAdd": false,
-      "code": "CD-RETRO",
-      "pinnedNotice": "👾 Cộng đồng osu! / Tekken / Retro & Rhythm Games (Console) chính thức — Nơi giao lưu của các game thủ người thật, không có AI giả. Gõ @Admin để hỏi Quản trị viên!",
-      "members": [
-        {
-          "id": "admin-mac-khanh-duy",
-          "name": "Quản trị viên Max10",
-          "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
-          "role": "admin",
-          "school": "Ban Quản Trị Max10 AI"
-        }
-      ],
-      "mutedUsers": {}
+      "mutedUsers": {},
+      "trendingBadge": "Tất cả Trò chơi",
+      "channelAdminId": "admin_game",
+      "channelAdminName": "Admin Game"
     }
   ],
-  "groupMessages": {},
+  "groupMessages": {
+    "community-game-max10": [
+      {
+        "id": "welcome-game-admin-sub",
+        "groupId": "community-game-max10",
+        "subChannelId": "game_admin",
+        "senderId": "admin_game",
+        "senderName": "Admin Game",
+        "senderRole": "admin",
+        "content": "📢 **THÔNG BÁO CHUNG CỘNG ĐỒNG GAME:** Lịch giải đấu giao lưu cuối tuần & hướng dẫn gọi AI Bot vẽ banner (`/ve`), tạo sơ đồ chiến thuật (`/sodo`).",
+        "createdAt": 1796300619125,
+        "timestamp": "19:23"
+      },
+      {
+        "id": "welcome-game-admin",
+        "groupId": "community-game-max10",
+        "subChannelId": "game_all",
+        "senderId": "admin_game",
+        "senderName": "Admin Game",
+        "senderRole": "admin",
+        "content": "🎮 Chào mừng các bạn đến với **Cộng Đồng Game**! Tụ tập trò chuyện mọi tựa game hoặc chọn kênh riêng Minecraft, Roblox bên trái nhé.",
+        "createdAt": 1796300629126,
+        "timestamp": "19:23"
+      },
+      {
+        "id": "welcome-game-mc",
+        "groupId": "community-game-max10",
+        "subChannelId": "game_minecraft",
+        "senderId": "admin_game",
+        "senderName": "Admin Game",
+        "senderRole": "admin",
+        "content": "⛏️ **Kênh Minecraft:** Chia sẻ IP server sinh tồn, modpack, shader đẹp và mẹo Redstone cùng anh em nhé!",
+        "createdAt": 1796300649126,
+        "timestamp": "19:24"
+      },
+      {
+        "id": "welcome-game-roblox",
+        "groupId": "community-game-max10",
+        "subChannelId": "game_roblox",
+        "senderId": "admin_game",
+        "senderName": "Admin Game",
+        "senderRole": "admin",
+        "content": "🧱 **Kênh Roblox:** Rủ team cày map Blox Fruits, Brookhaven, Doors, Obby mỗi tối tại đây!",
+        "createdAt": 1796300659126,
+        "timestamp": "19:24"
+      },
+      {
+        "id": "welcome-game-other",
+        "groupId": "community-game-max10",
+        "subChannelId": "game_other",
+        "senderId": "admin_game",
+        "senderName": "Admin Game",
+        "senderRole": "admin",
+        "content": "🎯 **Kênh Game Khác:** Giao lưu Liên Quân, Free Fire, Valorant, Play Together, Genshin Impact & mọi tựa game khác.",
+        "createdAt": 1796300669126,
+        "timestamp": "19:24"
+      }
+    ],
+    "community-study-max10": [
+      {
+        "id": "welcome-study-admin",
+        "groupId": "community-study-max10",
+        "subChannelId": "study_main",
+        "senderId": "admin_hoctap",
+        "senderName": "Admin Học Tập",
+        "senderRole": "admin",
+        "content": "📚 Chào mừng đến với **Cộng Đồng Học Tập**! Gõ `/sodo [chủ đề]` hoặc `Tạo sơ đồ tư duy [chủ đề]` để AI Bot vẽ sơ đồ ôn thi siêu nhanh nhé.",
+        "createdAt": 1796300629126,
+        "timestamp": "19:23"
+      }
+    ],
+    "community-boys-max10": [
+      {
+        "id": "welcome-boys-admin",
+        "groupId": "community-boys-max10",
+        "subChannelId": "boys_main",
+        "senderId": "admin_nam",
+        "senderName": "Admin Con Trai",
+        "senderRole": "admin",
+        "content": "👦 Chào mừng anh em đến với **Cộng Đồng Con Trai**! Cùng giao lưu thể thao, công nghệ, học tập và thử `/ve`, `@ai` nhé.",
+        "createdAt": 1796300629126,
+        "timestamp": "19:23"
+      }
+    ],
+    "community-girls-max10": [
+      {
+        "id": "welcome-girls-admin",
+        "groupId": "community-girls-max10",
+        "subChannelId": "girls_main",
+        "senderId": "admin_nu",
+        "senderName": "Admin Con Gái",
+        "senderRole": "admin",
+        "content": "👧 Chào mừng các bạn nữ đến với **Cộng Đồng Con Gái**! Cùng chia sẻ bí quyết học tốt, sáng tạo & thử `/ve`, `/sodo` nhé.",
+        "createdAt": 1796300629126,
+        "timestamp": "19:23"
+      }
+    ]
+  },
   "registeredClasses": [],
   "adminAutoReply": {
     "enabled": true,
@@ -730,5 +324,28 @@
   "adminMentions": [],
   "deletedStarterCommunities": [],
   "trendingSeededV1": true,
-  "challenges": []
+  "challenges": [],
+  "groupReadReceipts": {
+    "community-study-max10": {
+      "thanh_vien::study_main": {
+        "userId": "thanh_vien",
+        "userName": "Thành Viên",
+        "userAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=thanh_vien",
+        "lastReadMessageId": "welcome-study-admin",
+        "subChannelId": "study_main",
+        "lastReadAt": 1796475439754
+      }
+    },
+    "community-game-max10": {
+      "thanh_vien::game_all": {
+        "userId": "thanh_vien",
+        "userName": "Thành Viên",
+        "userAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=thanh_vien",
+        "lastReadMessageId": "welcome-game-admin",
+        "subChannelId": "game_all",
+        "lastReadAt": 1796475440754
+      }
+    }
+  },
+  "unifiedGamesMigratedV1": true
 }

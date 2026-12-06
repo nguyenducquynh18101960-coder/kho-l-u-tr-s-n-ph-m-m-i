@@ -1,5 +1,4 @@
 import React, { useEffect, useId, useState } from 'react';
-import mermaid from 'mermaid';
 import {
   Compass,
   Code2,
@@ -86,14 +85,6 @@ export const DiagramCodeStudio: React.FC<DiagramCodeStudioProps> = ({
   ];
 
   useEffect(() => {
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: 'dark',
-      securityLevel: 'strict',
-    });
-  }, []);
-
-  useEffect(() => {
     let active = true;
     const renderMermaid = async () => {
       if (!diagram?.mermaidCode || viewMode !== 'mermaid') {
@@ -101,6 +92,12 @@ export const DiagramCodeStudio: React.FC<DiagramCodeStudioProps> = ({
         return;
       }
       try {
+        const { default: mermaid } = await import('mermaid');
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: 'dark',
+          securityLevel: 'strict',
+        });
         const { svg } = await mermaid.render(`mmd_${mermaidContainerId}_${Date.now()}`, diagram.mermaidCode);
         if (active) setMermaidSvgHtml(svg);
       } catch (e) {

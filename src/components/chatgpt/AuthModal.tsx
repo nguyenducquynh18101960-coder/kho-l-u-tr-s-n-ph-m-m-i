@@ -165,20 +165,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       pinVal.includes('--') ||
       pinVal.includes("' OR '");
 
-    if (isMaliciousPayload || failedAttempts >= 4) {
-      localStorage.setItem('max10_permanently_banned', 'true');
-      localStorage.setItem('max10_ban_reason', 'Phát hiện hành vi hack / chèn mã độc vào form đăng nhập quản trị!');
-      localStorage.removeItem(STORAGE_KEY_AUTH_USER);
-      fetch('/api/security/report-hack', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'admin_login_hack_attempt',
-          payload: pinVal,
-          targetUser: currentUser?.id || 'unauthenticated',
-        }),
-      }).catch(() => {});
-      window.location.reload();
+    if (isMaliciousPayload) {
+      setNotification('Mã PIN chứa ký tự không hợp lệ. Vui lòng nhập lại!');
       return;
     }
 
@@ -215,13 +203,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onLoginSuccess(adminUser);
       onClose();
     } else {
-      const nextFail = failedAttempts + 1;
-      setFailedAttempts(nextFail);
-      if (nextFail >= 3) {
-        setNotification(`⚠️ Cảnh báo an ninh: Bạn đã nhập sai ${nextFail} lần! Nếu nhập sai tiếp tục hoặc cố tình hack, hệ thống sẽ TỰ ĐỘNG BAN và XÓA TÀI KHOẢN VĨNH VIỄN!`);
-      } else {
-        setNotification('Mã PIN / Mã bảo mật quản trị viên không chính xác!');
-      }
+      setFailedAttempts((prev) => prev + 1);
+      setNotification('Mã PIN / Mã bảo mật quản trị viên không chính xác!');
     }
   };
 

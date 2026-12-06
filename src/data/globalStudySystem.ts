@@ -689,6 +689,20 @@ export const SLASH_COMMANDS: SlashCommandSpec[] = [
     example: '/hoibai Nhật Bản Toán',
     badge: 'Hỏi bài',
   },
+  {
+    command: '/vehinh',
+    syntax: '/vehinh [Hình học / Mô hình khoa học / Đồ thị]',
+    description: 'Vẽ hình minh họa hình học, đồ thị, mô hình khoa học sắc nét bằng SVG.',
+    example: '/vehinh Tam giác vuông ABC có đường cao AH',
+    badge: 'Vẽ SVG',
+  },
+  {
+    command: '/sodo',
+    syntax: '/sodo [Chủ đề bài học / Quy trình]',
+    description: 'Tạo sơ đồ tư duy hoặc sơ đồ kiến thức trực quan dạng ảnh tải về máy.',
+    example: '/sodo Quá trình quang hợp ở thực vật',
+    badge: 'Sơ đồ',
+  },
 ];
 
 function stripDiacritics(str: string): string {

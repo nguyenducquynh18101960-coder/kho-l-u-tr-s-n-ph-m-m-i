@@ -96,7 +96,10 @@ const DATA_DIR = path.resolve(process.cwd(), "data");
 const IMAGE_CACHE_DIR = path.resolve(DATA_DIR, "image_cache");
 const IMAGE_CACHE_INDEX_PATH = path.resolve(DATA_DIR, "image_cache_index.json");
 const IMAGE_QUOTA_PATH = path.resolve(DATA_DIR, "image_daily_quota.json");
-const FREE_TIER_GEMINI_MODEL = "gemini-2.5-flash";
+const FREE_TIER_GEMINI_MODEL = "gemini-3.1-flash-lite";
+const FREE_TIER_FAST_GEMINI_MODEL = "gemini-4-hydrogen";
+export const HF_FLUX_MODEL = "black-forest-labs/FLUX.1-schnell";
+export const HF_FLUX_API_URL = `https://router.huggingface.co/hf-inference/models/${HF_FLUX_MODEL}`;
 
 function ensureDirs() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -371,53 +374,61 @@ Analyze the student's input: "${rawPrompt}" for mode="${mode}".
    - For mode="poster" or "free_image": Fill title, subtitle, keyTip.`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: FREE_TIER_GEMINI_MODEL,
-      contents: instruction,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            isSafe: { type: Type.BOOLEAN },
-            safetyReason: { type: Type.STRING },
-            enhancedEnglishPrompt: { type: Type.STRING },
-            overlay: {
+    let response: any = null;
+    for (const model of [FREE_TIER_GEMINI_MODEL, FREE_TIER_FAST_GEMINI_MODEL]) {
+      try {
+        response = await ai.models.generateContent({
+          model,
+          contents: instruction,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: {
               type: Type.OBJECT,
               properties: {
-                title: { type: Type.STRING },
-                subtitle: { type: Type.STRING },
-                word: { type: Type.STRING },
-                phonetic: { type: Type.STRING },
-                partOfSpeech: { type: Type.STRING },
-                vietnameseMeaning: { type: Type.STRING },
-                exampleEn: { type: Type.STRING },
-                exampleVi: { type: Type.STRING },
-                eraOrWork: { type: Type.STRING },
-                quoteOrCaption: { type: Type.STRING },
-                keyTip: { type: Type.STRING },
-                badgeLabel: { type: Type.STRING },
-                branches: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      heading: { type: Type.STRING },
-                      detail: { type: Type.STRING },
+                isSafe: { type: Type.BOOLEAN },
+                safetyReason: { type: Type.STRING },
+                enhancedEnglishPrompt: { type: Type.STRING },
+                overlay: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    subtitle: { type: Type.STRING },
+                    word: { type: Type.STRING },
+                    phonetic: { type: Type.STRING },
+                    partOfSpeech: { type: Type.STRING },
+                    vietnameseMeaning: { type: Type.STRING },
+                    exampleEn: { type: Type.STRING },
+                    exampleVi: { type: Type.STRING },
+                    eraOrWork: { type: Type.STRING },
+                    quoteOrCaption: { type: Type.STRING },
+                    keyTip: { type: Type.STRING },
+                    badgeLabel: { type: Type.STRING },
+                    branches: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          heading: { type: Type.STRING },
+                          detail: { type: Type.STRING },
+                        },
+                        required: ["heading", "detail"],
+                      },
                     },
-                    required: ["heading", "detail"],
                   },
+                  required: ["title"],
                 },
               },
-              required: ["title"],
+              required: ["isSafe", "enhancedEnglishPrompt", "overlay"],
             },
           },
-          required: ["isSafe", "enhancedEnglishPrompt", "overlay"],
-        },
-      },
-    });
+        });
+        if (response?.text) break;
+      } catch {
+        // try fallback free-tier model
+      }
+    }
 
-    const parsed = JSON.parse(response.text || "{}");
+    const parsed = JSON.parse(response?.text || "{}");
     const cleanPrompt =
       (parsed.enhancedEnglishPrompt || `${rawPrompt}, ${styleDesc}`).trim() +
       ", strictly no text, no letters, no words, no numbers";
@@ -429,7 +440,7 @@ Analyze the student's input: "${rawPrompt}" for mode="${mode}".
       overlay: parsed.overlay || { title: rawPrompt },
     };
   } catch (err) {
-    console.warn("gemini-2.5-flash prompt separation fallback:", err);
+    console.warn("Gemini prompt separation fallback:", err);
     return {
       isSafe: true,
       enhancedEnglishPrompt: `${rawPrompt}, ${styleDesc}, strictly no text, no letters, no words`,
@@ -490,9 +501,186 @@ function buildFallbackArtSvg(width: number, height: number, mode: VisualStudioMo
 }
 
 /**
- * Free-Tier Vector Illustration Generator using Gemini 2.5 Flash (GEMINI_API_KEY)
- * Zero paid API keys or billing required. Generates crisp, text-free multi-layer SVG art
- * so HTML5 Canvas can overlay accurate Vietnamese typography cleanly on top.
+ * Expand & translate any Vietnamese/English user prompt into a vivid ChatGPT-style English
+ * visual description using Gemini Free Tier (gemini-4-hydrogen / gemini-3.1-flash-lite).
+ */
+export async function expandImagePromptWithGeminiFree(
+  rawPrompt: string,
+  styleHint: string = "photorealistic and rich artistic detail"
+): Promise<string> {
+  const cleaned = String(rawPrompt || "").trim();
+  if (!cleaned) return "A breathtaking ultra-detailed digital illustration, balanced composition, cinematic lighting";
+
+  try {
+    const ai = getGenAIClient();
+    const expansionInstruction = `You are a world-class ChatGPT/DALL-E visual prompt engineer.
+Translate and richly expand the user's request into a single vivid, ultra-detailed English prompt (35-65 words) optimized for FLUX.1-schnell image generation.
+User request: "${cleaned}"
+Visual style direction: ${styleHint}.
+
+MANDATORY RULES:
+1. Preserve every specific person name, jersey number, color, object, setting, action, and emotion accurately (e.g. "Nguyễn Đình Bắc" -> Vietnamese football player Nguyen Dinh Bac wearing Vietnam national red jersey #7).
+2. Add rich photography/art direction: subject pose, facial expression, clothing texture, lighting (golden hour, stadium floodlights, rim light), depth of field, atmospheric particles, and rich colors.
+3. Keep any on-image text strictly short keywords/numbers if requested; otherwise avoid random text.
+4. Return ONLY the English prompt string without quotes, markdown, or extra commentary.`;
+
+    for (const model of [FREE_TIER_GEMINI_MODEL, FREE_TIER_FAST_GEMINI_MODEL]) {
+      try {
+        const res = await Promise.race([
+          ai.models.generateContent({
+            model,
+            contents: expansionInstruction,
+          }),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error("prompt expand timeout")), 9000)),
+        ]);
+        const text = String((res as any)?.text || "").trim().replace(/^["']|["']$/g, "");
+        if (text && text.length >= 12) {
+          return text;
+        }
+      } catch {
+        // try next free-tier Gemini model
+      }
+    }
+  } catch {
+    // fallback below
+  }
+
+  return `${cleaned}, ${styleHint}, vivid cinematic lighting, ultra detailed textures, balanced composition, masterpiece quality`;
+}
+
+/**
+ * Generate an image via Hugging Face Inference API (black-forest-labs/FLUX.1-schnell)
+ * using HF_TOKEN from environment variables and converting returned bytes to Base64.
+ */
+export async function generateHuggingFaceFluxImage(params: {
+  prompt: string;
+  width?: number;
+  height?: number;
+  style?: string;
+  expandWithGemini?: boolean;
+}): Promise<{
+  ok: boolean;
+  reason?: "missing_hf_token" | "hf_error";
+  errorDetail?: string;
+  imageUrl?: string;
+  base64DataUrl?: string;
+  buffer?: Buffer;
+  mimeType?: string;
+  ext?: string;
+  enhancedPrompt?: string;
+  provider?: string;
+}> {
+  const hfToken = String(process.env.HF_TOKEN || "").trim();
+  if (!hfToken || hfToken === "MY_HUGGINGFACE_TOKEN") {
+    return { ok: false, reason: "missing_hf_token" };
+  }
+
+  const width = Math.max(256, Math.min(1408, Math.round((params.width || 1024) / 16) * 16));
+  const height = Math.max(256, Math.min(1408, Math.round((params.height || 1024) / 16) * 16));
+  const enhancedPrompt =
+    params.expandWithGemini !== false
+      ? await expandImagePromptWithGeminiFree(params.prompt, params.style || "vivid cinematic lighting, rich detail")
+      : String(params.prompt || "").trim();
+
+  const callHf = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
+    try {
+      return await fetch(HF_FLUX_API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${hfToken}`,
+          "Content-Type": "application/json",
+          Accept: "image/png",
+        },
+        body: JSON.stringify({
+          inputs: enhancedPrompt,
+          parameters: {
+            width,
+            height,
+            num_inference_steps: 4,
+          },
+        }),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    let hfRes = await callHf();
+    // Handle cold-start 503 warm-up once cleanly
+    if (hfRes.status === 503) {
+      let waitMs = 3000;
+      try {
+        const bodyJson: any = await hfRes.json();
+        if (typeof bodyJson?.estimated_time === "number") {
+          waitMs = Math.min(6000, Math.max(1500, Math.round(bodyJson.estimated_time * 400)));
+        }
+      } catch {}
+      await new Promise((r) => setTimeout(r, waitMs));
+      hfRes = await callHf();
+    }
+
+    if (!hfRes.ok) {
+      const errText = await hfRes.text().catch(() => "");
+      return {
+        ok: false,
+        reason: "hf_error",
+        errorDetail: `HTTP ${hfRes.status}: ${errText.slice(0, 180)}`,
+        enhancedPrompt,
+      };
+    }
+
+    const contentType = String(hfRes.headers.get("content-type") || "image/png").toLowerCase();
+    if (!contentType.startsWith("image/")) {
+      const bodyPreview = await hfRes.text().catch(() => "");
+      return {
+        ok: false,
+        reason: "hf_error",
+        errorDetail: `Unexpected response type (${contentType}): ${bodyPreview.slice(0, 140)}`,
+        enhancedPrompt,
+      };
+    }
+
+    const arrayBuf = await hfRes.arrayBuffer();
+    const buffer = Buffer.from(arrayBuf);
+    if (!buffer.length) {
+      return {
+        ok: false,
+        reason: "hf_error",
+        errorDetail: "Empty image buffer from Hugging Face",
+        enhancedPrompt,
+      };
+    }
+
+    const mimeType = contentType.split(";")[0].trim() || "image/png";
+    const ext = mimeType.includes("jpeg") || mimeType.includes("jpg") ? "jpg" : mimeType.includes("webp") ? "webp" : "png";
+    const base64DataUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
+
+    return {
+      ok: true,
+      imageUrl: base64DataUrl,
+      base64DataUrl,
+      buffer,
+      mimeType,
+      ext,
+      enhancedPrompt,
+      provider: `Hugging Face ${HF_FLUX_MODEL} (Free)`,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      reason: "hf_error",
+      errorDetail: err?.message || "Hugging Face request failed",
+      enhancedPrompt,
+    };
+  }
+}
+
+/**
+ * Free-Tier Vector Illustration Fallback using Gemini 4 Hydrogen (GEMINI_API_KEY)
  */
 async function generateFreeSvgIllustration(
   enhancedEnglishPrompt: string,
@@ -551,11 +739,11 @@ STRICT SVG RULES:
       return {
         buffer: Buffer.from(svgText, "utf-8"),
         ext: "svg",
-        provider: "Gemini 2.5 Flash Free-Tier Vector SVG",
+        provider: "Gemini 4 Hydrogen Free-Tier Vector SVG",
       };
     }
   } catch (err) {
-    console.warn("Gemini 2.5 Flash SVG illustration fallback:", err);
+    console.warn("Gemini Free SVG illustration fallback:", err);
   }
 
   const fallbackSvg = buildFallbackArtSvg(width, height, mode, seed);
@@ -615,21 +803,36 @@ async function processQueueWorker(jobParamsMap: Map<string, { plan: string; role
       return;
     }
 
-    // Stage 2: Free-Tier Vector SVG Generation (Zero Paid Billing)
+    // Stage 2: Hugging Face FLUX.1-schnell (Free Inference API) -> fallback to Free-Tier Vector SVG
     job.status = "generating_image";
     job.progress = 68;
-    job.stageLabel = "Đang vẽ minh họa vector SVG không chữ (Gemini 2.5 Flash Free Tier)...";
+    job.stageLabel = "Đang vẽ ảnh miễn phí qua Hugging Face FLUX.1-schnell (hoặc SVG Gemini)...";
     job.updatedAt = Date.now();
 
     const { width, height } = getDimensions(job.aspectRatio);
     const seed = Math.floor(Math.random() * 900000) + 100000;
-    const { buffer, ext, provider } = await generateFreeSvgIllustration(
-      enhancedEnglishPrompt,
-      job.mode,
+    const hfResult = await generateHuggingFaceFluxImage({
+      prompt: enhancedEnglishPrompt,
       width,
       height,
-      seed
-    );
+      style: getStyleDescription(job.style, job.mode, job.avatarArchetype),
+      expandWithGemini: false, // already expanded in Stage 1
+    });
+
+    const { buffer, ext, provider } =
+      hfResult.ok && hfResult.buffer && hfResult.ext && hfResult.provider
+        ? {
+            buffer: hfResult.buffer,
+            ext: hfResult.ext,
+            provider: hfResult.provider,
+          }
+        : await generateFreeSvgIllustration(
+            enhancedEnglishPrompt,
+            job.mode,
+            width,
+            height,
+            seed
+          );
 
     // Stage 3: Save to Keyword Cache + Deduct Daily Quota
     job.status = "caching_asset";

@@ -318,7 +318,9 @@ export const MiniGameQuizModal: React.FC<MiniGameQuizModalProps> = ({
   userName = 'Bạn học',
   isDark = false,
 }) => {
-  const [questions, setQuestions] = useState<QuestionItem[]>([]);
+  const [questions, setQuestions] = useState<QuestionItem[]>(() =>
+    generateQuestionsForLesson(grade, lessonContext)
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isAnswered, setIsAnswered] = useState(false);
@@ -365,21 +367,25 @@ export const MiniGameQuizModal: React.FC<MiniGameQuizModalProps> = ({
   // Tổng cộng 10 câu
   const rawScore = correctCount * 1.0 - wrongCount * 0.5;
   const currentScore = Math.max(0, Math.round(rawScore * 10) / 10);
-  const currentQ = questions[currentIndex] || questions[0];
+  const safeQuestions =
+    questions.length > 0 ? questions : generateQuestionsForLesson(grade, lessonContext);
+  const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, safeQuestions.length - 1));
+  const currentQ = safeQuestions[safeIndex];
 
   const handleSelectOption = (idx: number) => {
-    if (isAnswered) return;
+    if (isAnswered || !currentQ) return;
     setSelectedOption(idx);
     setIsAnswered(true);
 
+    const options = Array.isArray(currentQ.options) ? currentQ.options : [];
     const isCorrect = idx === currentQ.correctIndex;
     recordAttemptResult({
       subject: subjectTitle,
       topic: lessonContext ? lessonContext.slice(0, 80) : subjectTitle,
-      question: currentQ.question,
-      userAnswer: currentQ.options[idx],
-      correctAnswer: currentQ.options[currentQ.correctIndex],
-      explanation: currentQ.explanation,
+      question: currentQ.question || '',
+      userAnswer: options[idx] || '',
+      correctAnswer: options[currentQ.correctIndex] || '',
+      explanation: currentQ.explanation || '',
       isCorrect,
       source: 'minigame',
     });
@@ -400,8 +406,8 @@ export const MiniGameQuizModal: React.FC<MiniGameQuizModalProps> = ({
   };
 
   const handleNextQuestion = () => {
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex((prev) => prev + 1);
+    if (safeIndex < safeQuestions.length - 1) {
+      setCurrentIndex(safeIndex + 1);
       setSelectedOption(null);
       setIsAnswered(false);
     } else {
@@ -533,7 +539,7 @@ export const MiniGameQuizModal: React.FC<MiniGameQuizModalProps> = ({
             <div className="flex items-center gap-1.5 text-slate-700 dark:text-zinc-300">
               <span>Câu hỏi:</span>
               <span className="text-emerald-600 dark:text-emerald-400 font-black">
-                {currentIndex + 1} / {questions.length || 10}
+                {safeIndex + 1} / {safeQuestions.length}
               </span>
             </div>
 
@@ -569,19 +575,19 @@ export const MiniGameQuizModal: React.FC<MiniGameQuizModalProps> = ({
         <div className="w-full bg-slate-200 dark:bg-zinc-800 h-1 shrink-0 overflow-hidden">
           <div
             className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-500 transition-all duration-300"
-            style={{ width: `${((currentIndex + 1) / (questions.length || 10)) * 100}%` }}
+            style={{ width: `${((safeIndex + 1) / (safeQuestions.length || 1)) * 100}%` }}
           />
         </div>
 
         {/* Modal Body: Active Question OR Completion Screen */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-          {!isCompleted ? (
+          {!isCompleted && currentQ ? (
             <>
               {/* Question Card */}
               <div className="p-4 sm:p-5 rounded-2xl neu-card border border-white/60 dark:border-white/5 space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
                   <span className="font-extrabold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
-                    Câu số {currentIndex + 1}
+                    Câu số {safeIndex + 1}
                   </span>
                   <span className="text-[11px] bg-slate-200 dark:bg-zinc-800 px-2.5 py-0.5 rounded-full font-semibold">
                     Chuẩn barem Bộ GD&amp;ĐT
@@ -594,7 +600,7 @@ export const MiniGameQuizModal: React.FC<MiniGameQuizModalProps> = ({
 
               {/* 4 Options Grid */}
               <div className="grid grid-cols-1 gap-2.5 sm:gap-3">
-                {currentQ.options.map((opt, idx) => {
+                {(currentQ.options || []).map((opt, idx) => {
                   const letters = ['A', 'B', 'C', 'D'];
                   const isChosen = selectedOption === idx;
                   const isCorrectAnswer = idx === currentQ.correctIndex;
@@ -627,7 +633,7 @@ export const MiniGameQuizModal: React.FC<MiniGameQuizModalProps> = ({
                               : 'bg-black/5 dark:bg-white/10 text-emerald-600 dark:text-emerald-400'
                           }`}
                         >
-                          {letters[idx]}
+                          {letters[idx] || idx + 1}
                         </span>
                         <span className="leading-snug">{opt}</span>
                       </div>
@@ -880,7 +886,7 @@ export const MiniGameQuizModal: React.FC<MiniGameQuizModalProps> = ({
                     : 'neu-btn opacity-40 cursor-not-allowed text-slate-400'
                 }`}
               >
-                <span>{currentIndex === questions.length - 1 ? 'Xem kết quả & Top 1' : 'Câu tiếp theo'}</span>
+                <span>{safeIndex === safeQuestions.length - 1 ? 'Xem kết quả & Top 1' : 'Câu tiếp theo'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </>
