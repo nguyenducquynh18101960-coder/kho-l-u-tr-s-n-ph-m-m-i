@@ -21,6 +21,8 @@ import { isUserAdmin, STORAGE_KEY_AUTH_USER, UserAccount } from '../../types/aut
 import {
   SPIN_MUSIC_CATALOG,
   SpinMusicTrack,
+  LyricsLanguage,
+  getTrackLyrics,
   loadUnlockedVipTrackIds,
   saveUnlockedVipTrackId,
 } from './XpSpinMusicCatalog';
@@ -35,6 +37,8 @@ export interface MusicLibraryModalProps {
   activeTrackId: string; // 'custom-file' or SpinMusicTrack.id
   customMusicName?: string;
   isMusicPlaying: boolean;
+  lyricsLanguage?: LyricsLanguage;
+  onChangeLyricsLanguage?: (lang: LyricsLanguage) => void;
   onSelectTrack: (track: SpinMusicTrack) => void;
   onUploadCustomFile: (file: File) => void;
   onOpenPricing?: (plan?: 'plus' | 'premium') => void;
@@ -115,6 +119,8 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
   activeTrackId,
   customMusicName = '',
   isMusicPlaying,
+  lyricsLanguage: controlledLyricsLang,
+  onChangeLyricsLanguage,
   onSelectTrack,
   onUploadCustomFile,
   onOpenPricing,
@@ -122,7 +128,14 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [tierFilter, setTierFilter] = useState<'all' | 'free' | 'vip'>('all');
   const [genreFilter, setGenreFilter] = useState<string>('all');
+  const [internalLyricsLang, setInternalLyricsLang] = useState<LyricsLanguage>('vi');
   const [unlockedIds, setUnlockedIds] = useState<string[]>(() => loadUnlockedVipTrackIds());
+
+  const activeLyricsLang: LyricsLanguage = controlledLyricsLang ?? internalLyricsLang;
+  const handleSelectLyricsLang = (lang: LyricsLanguage) => {
+    setInternalLyricsLang(lang);
+    onChangeLyricsLanguage?.(lang);
+  };
 
   // QR Checkout for purchasing individual VIP track
   const [checkoutTrack, setCheckoutTrack] = useState<SpinMusicTrack | null>(null);
@@ -172,6 +185,7 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
 
   const WORLD_GENRE_CHIPS = [
     { id: 'all', label: 'Tất cả thế giới' },
+    { id: 'thsh', label: 'Tinh Hà "Say Hi" (Miễn phí)' },
     { id: 'vn', label: 'Việt Nam' },
     { id: 'edm_phonk', label: 'EDM & Phonk' },
     { id: 'hiphop_rnb', label: 'Hip-Hop, Trap & R&B' },
@@ -182,10 +196,19 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
     { id: 'world', label: 'Châu Phi, Ấn, Ả Rập & Celtic' },
   ];
 
+  const normalizeSearch = (value: string) =>
+    value
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd');
+
   const matchesWorldGenreChip = (t: SpinMusicTrack, chipId: string) => {
     if (chipId === 'all') return true;
     const text = `${t.genre} ${t.region} ${t.preset}`.toLowerCase();
     switch (chipId) {
+      case 'thsh':
+        return text.includes('tinh hà') || text.includes('say hi');
       case 'vn':
         return t.region.toLowerCase().includes('việt nam') || t.preset === 'bolero' || t.genre.toLowerCase().includes('v-pop');
       case 'edm_phonk':
@@ -208,19 +231,19 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
   };
 
   const filteredTracks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearch(searchQuery.trim());
     return SPIN_MUSIC_CATALOG.filter((t) => {
       if (tierFilter !== 'all' && t.tier !== tierFilter) return false;
       if (!matchesWorldGenreChip(t, genreFilter)) return false;
       if (!q) return true;
-      return (
-        t.title.toLowerCase().includes(q) ||
-        t.genre.toLowerCase().includes(q) ||
-        t.region.toLowerCase().includes(q) ||
-        t.description.toLowerCase().includes(q) ||
-        t.lyrics.some((line) => line.toLowerCase().includes(q)) ||
-        (t.tier === 'free' ? 'free miễn phí' : 'vip trả phí').includes(q)
+      const lyricsVi = getTrackLyrics(t, 'vi').join(' ');
+      const lyricsEn = getTrackLyrics(t, 'en').join(' ');
+      const haystack = normalizeSearch(
+        `${t.title} ${t.genre} ${t.region} ${t.description} ${lyricsVi} ${lyricsEn} ${
+          t.tier === 'free' ? 'free miễn phí' : 'vip trả phí'
+        }`
       );
+      return haystack.includes(q);
     });
   }, [searchQuery, tierFilter, genreFilter]);
 
@@ -388,7 +411,9 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-400 truncate">♪ “{track.lyrics[0]}”</p>
+          <p className="text-[11px] text-slate-400 truncate">
+            ♪ “{getTrackLyrics(track, activeLyricsLang)[0]}”
+          </p>
         </div>
 
         <div className="shrink-0">
@@ -642,7 +667,7 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Tìm tên bài hát, lời nhạc hoặc thể loại (Lofi, EDM, Phonk, Bolero, Rock...)"
+                    placeholder="Tìm tên bài hát, Tinh Hà Say Hi, lời nhạc hoặc thể loại (Lofi, EDM, Bolero...)"
                     className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500"
                   />
                   {searchQuery && (
@@ -677,7 +702,7 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
                 </button>
               </div>
 
-              {/* Filter Tabs + Premium Status */}
+              {/* Filter Tabs + Bilingual Lyrics Language Toggle + Premium Status */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800">
                   {(
@@ -706,6 +731,39 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
                       {tab.label}
                     </button>
                   ))}
+                </div>
+
+                {/* Thanh tùy chọn ngôn ngữ lời bài hát: Chỉ Tiếng Việt hoặc Tiếng Anh */}
+                <div
+                  className="flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800"
+                  role="group"
+                  aria-label="Chọn ngôn ngữ lời bài hát"
+                >
+                  <span className="px-2 text-[11px] font-semibold text-slate-400 whitespace-nowrap">
+                    Lời:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectLyricsLang('vi')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeLyricsLang === 'vi'
+                        ? 'bg-emerald-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Tiếng Việt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectLyricsLang('en')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeLyricsLang === 'en'
+                        ? 'bg-sky-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    English
+                  </button>
                 </div>
 
                 {!vipAccess.isPremiumUnlocked && onOpenPricing && (

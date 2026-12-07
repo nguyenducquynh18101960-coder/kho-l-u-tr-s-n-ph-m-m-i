@@ -208,16 +208,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  // Helper to sync user to server
-  const syncUserToServer = async (user: UserAccount) => {
+  // Helper to sync user to server & verify not locked
+  const syncUserToServer = async (user: UserAccount): Promise<{ ok: boolean; locked?: boolean; error?: string; user?: any }> => {
     try {
-      await fetch('/api/users/sync', {
+      const res = await fetch('/api/users/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(user),
       });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 403 || data?.locked) {
+        return {
+          ok: false,
+          locked: true,
+          error: data?.error || 'Tài khoản này đã bị Quản trị viên tạm khóa quyền truy cập.',
+        };
+      }
+      return { ok: true, user: data?.user };
     } catch (e) {
       console.warn('Sync user failed, using local mode', e);
+      return { ok: true };
     }
   };
 
@@ -253,7 +263,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setLoadingProvider('guest');
 
-    setTimeout(() => {
+    setTimeout(async () => {
       const cleanSlug = finalName
         .toLowerCase()
         .normalize('NFD')
@@ -300,7 +310,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         presenceStatus: 'online',
         plan: 'free',
         isSuperAdmin: false,
-        // Thông tin xác thực giáo viên / học sinh thật
         isVerifiedTeacher: role === 'teacher' ? true : undefined,
         teacherTitle: role === 'teacher' ? teacherTitle : undefined,
         teacherRoleType: role === 'teacher' ? teacherRoleType : undefined,
@@ -310,6 +319,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         schoolName: schoolName.trim() || 'THCS Max10',
         studentClass: role === 'student' && studentClass ? studentClass : undefined,
       };
+
+      const syncRes = await syncUserToServer(user);
+      if (syncRes.locked) {
+        setNotification(`🔒 ${syncRes.error}`);
+        setLoadingProvider(null);
+        return;
+      }
 
       if (role === 'student') {
         localStorage.setItem('max10_user_dob_v1', authDob);
@@ -324,33 +340,46 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         enrollRealStudentInClass(user);
       }
 
-      syncUserToServer(user);
       onLoginSuccess(user);
       setLoadingProvider(null);
       onClose();
     }, 200);
   };
 
-  const handleQuickLoginAccount = (account: UserAccount) => {
+  const handleQuickLoginAccount = async (account: UserAccount) => {
     const normalized: UserAccount = {
       ...account,
       presenceStatus: account.presenceStatus || 'online',
     };
-    localStorage.setItem(STORAGE_KEY_AUTH_USER, JSON.stringify(normalized));
-    if (normalized.dob) {
-      localStorage.setItem('max10_user_dob_v1', normalized.dob);
+    const syncRes = await syncUserToServer(normalized);
+    if (syncRes.locked) {
+      setNotification(`🔒 ${syncRes.error}`);
+      return;
     }
-    const updatedHistory = saveAccountToHistory(normalized);
+
+    const syncedUser: UserAccount = syncRes.user
+      ? {
+          ...normalized,
+          name: syncRes.user.name || normalized.name,
+          role: syncRes.user.role || normalized.role,
+          plan: syncRes.user.plan || normalized.plan,
+        }
+      : normalized;
+
+    localStorage.setItem(STORAGE_KEY_AUTH_USER, JSON.stringify(syncedUser));
+    if (syncedUser.dob) {
+      localStorage.setItem('max10_user_dob_v1', syncedUser.dob);
+    }
+    const updatedHistory = saveAccountToHistory(syncedUser);
     setSavedAccounts(updatedHistory);
 
-    if (normalized.role === 'teacher') {
-      registerTeacherForClasses(normalized);
-    } else if (normalized.role === 'student' && normalized.studentClass) {
-      enrollRealStudentInClass(normalized);
+    if (syncedUser.role === 'teacher') {
+      registerTeacherForClasses(syncedUser);
+    } else if (syncedUser.role === 'student' && syncedUser.studentClass) {
+      enrollRealStudentInClass(syncedUser);
     }
 
-    syncUserToServer(normalized);
-    onLoginSuccess(normalized);
+    onLoginSuccess(syncedUser);
     onClose();
   };
 

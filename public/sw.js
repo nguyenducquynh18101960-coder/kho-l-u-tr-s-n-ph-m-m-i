@@ -1,8 +1,6 @@
 // Max10 AI Progressive Web App Service Worker
-const CACHE_NAME = 'max10-ai-pwa-cache-v2';
+const CACHE_NAME = 'max10-ai-pwa-cache-v3';
 const STATIC_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/manifest.webmanifest',
   '/icon.svg',
@@ -46,17 +44,44 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
 
-  // For API or WebSocket requests, use network only
-  if (request.url.includes('/api/')) {
+  const url = new URL(request.url);
+  const p = url.pathname;
+
+  // Never intercept API, WebSocket, or Vite dev-server module requests
+  if (
+    p.startsWith('/api/') ||
+    p.startsWith('/ws/') ||
+    p.startsWith('/vite-hmr') ||
+    p.startsWith('/@vite/') ||
+    p.startsWith('/@react-refresh') ||
+    p.startsWith('/@fs/') ||
+    p.startsWith('/src/') ||
+    p.startsWith('/node_modules/')
+  ) {
+    return;
+  }
+
+  // Network-first for HTML navigation so dev/prod entry HTML is never stale
+  if (request.mode === 'navigate' || p === '/' || p === '/index.html') {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(request).then((res) => res || caches.match('/')))
+    );
     return;
   }
 
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       if (cachedResponse) {
-        // Return cached asset and update cache in background
         fetch(request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(request, networkResponse);
             });
@@ -74,11 +99,6 @@ self.addEventListener('fetch', (event) => {
           cache.put(request, responseToCache);
         });
         return networkResponse;
-      }).catch(() => {
-        // Offline fallback for navigation requests
-        if (request.mode === 'navigate') {
-          return caches.match('/') || caches.match('/index.html');
-        }
       });
     })
   );

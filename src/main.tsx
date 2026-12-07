@@ -10,13 +10,25 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// Register Progressive Web App Service Worker across dev & production
+// Register Progressive Web App Service Worker in production; in dev, clear stale SW caches so Vite HTML preamble stays fresh
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  registerSW({
-    immediate: true,
-    onRegisterError() {
-      // Fallback to static /sw.js if dev-sw is unavailable
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
-    },
-  });
+  if (import.meta.env.PROD) {
+    registerSW({
+      immediate: true,
+      onRegisterError() {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      },
+    });
+  } else {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+      .catch(() => {});
+    if ('caches' in window) {
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+        .catch(() => {});
+    }
+  }
 }

@@ -1717,11 +1717,54 @@ export function App() {
         }
 
         const isCurrentAdmin = isUserAdmin(currentUser);
+        if (data.locked && uid && !isCurrentAdmin) {
+          setGodModeNotice('🔒 Tài khoản của bạn đang bị Quản trị viên tạm khóa quyền truy cập.');
+          setTimeout(() => setGodModeNotice(null), 6000);
+          handleLogout();
+          return;
+        }
         if (data.forceLogout && uid && !isCurrentAdmin) {
           setGodModeNotice('🚪 Quản trị viên đã yêu cầu đăng xuất phiên làm việc này.');
           setTimeout(() => setGodModeNotice(null), 5000);
           handleLogout();
           return;
+        }
+
+        if (data.latestUser && currentUser && !isCurrentAdmin) {
+          const lu = data.latestUser;
+          const nextPlan = (lu.plan as SubscriptionPlan) || currentUser.plan || 'free';
+          const nextRole = lu.role || currentUser.role;
+          const nextName = lu.name || currentUser.name;
+          if (
+            nextPlan !== currentUser.plan ||
+            nextRole !== currentUser.role ||
+            nextName !== currentUser.name
+          ) {
+            const patchedUser: UserAccount = {
+              ...currentUser,
+              plan: nextPlan,
+              role: nextRole,
+              name: nextName,
+              schoolName: lu.schoolName || currentUser.schoolName,
+              phone: lu.phone || currentUser.phone,
+            };
+            setCurrentUser(patchedUser);
+            setSubscriptionPlan(nextPlan);
+            localStorage.setItem(STORAGE_KEY_AUTH_USER, JSON.stringify(patchedUser));
+          }
+          if (typeof lu.xp === 'number' && Number.isFinite(lu.xp)) {
+            const st = loadStudentAchievements();
+            if (Math.abs(st.totalXp - lu.xp) > 0 && lu.xp >= 0) {
+              const lv = calculateLevel(lu.xp);
+              saveStudentAchievements({
+                ...st,
+                totalXp: lu.xp,
+                level: lv.level,
+                levelTitle: lv.title,
+                nextLevelXp: lv.nextLevelXp,
+              });
+            }
+          }
         }
 
         if (data.vipGift && uid) {

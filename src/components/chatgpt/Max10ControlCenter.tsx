@@ -50,8 +50,18 @@ import {
   LogOut,
   Pin,
   MessageSquare,
+  Pencil,
+  Activity,
+  KeyRound,
+  Clock,
 } from 'lucide-react';
-import { ADMIN_DEFAULT_PIN, MASTER_SECURITY_CODE } from '../../types/auth';
+import {
+  ADMIN_DEFAULT_PIN,
+  MASTER_SECURITY_CODE,
+  STORAGE_KEY_AUTH_USER,
+  loadSavedAccounts,
+} from '../../types/auth';
+import { calculateLevel } from '../../types/achievements';
 import { NAMEPLATE_TEMPLATES, AVATAR_FRAME_TEMPLATES } from '../../data/profileDecorations';
 
 export interface UserAccount {
@@ -67,6 +77,12 @@ export interface UserAccount {
   role: 'student' | 'teacher' | 'admin';
   plan: 'free' | 'plus' | 'premium';
   status: 'active' | 'locked';
+  xp?: number;
+  level?: number;
+  isOnline?: boolean;
+  lastActiveMs?: number;
+  passwordResetAt?: number;
+  isSuperAdmin?: boolean;
   avatar?: string;
   joinedAt: string;
   lecturesCount?: number;
@@ -99,9 +115,37 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'teacher' | 'student' | 'upgraded'>('all');
   const [planFilter, setPlanFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked'>('all');
   const [selectedAccount, setSelectedAccount] = useState<UserAccount | null>(null);
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Edit Account Modal state
+  const [editingAccount, setEditingAccount] = useState<UserAccount | null>(null);
+  const [editName, setEditName] = useState<string>('');
+  const [editPhone, setEditPhone] = useState<string>('');
+  const [editEmail, setEditEmail] = useState<string>('');
+  const [editSchool, setEditSchool] = useState<string>('');
+  const [editGradeOrSubject, setEditGradeOrSubject] = useState<string>('');
+  const [editRole, setEditRole] = useState<'student' | 'teacher' | 'admin'>('student');
+  const [editPlan, setEditPlan] = useState<'free' | 'plus' | 'premium'>('free');
+  const [editXp, setEditXp] = useState<number>(0);
+  const [savingEdit, setSavingEdit] = useState<boolean>(false);
+
+  // Activity Details Modal state
+  const [activityAccount, setActivityAccount] = useState<UserAccount | null>(null);
+  const [activityData, setActivityData] = useState<any | null>(null);
+  const [loadingActivity, setLoadingActivity] = useState<boolean>(false);
+
+  // In-app Safety Confirmation Modal state
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    tone: 'danger' | 'warning' | 'primary';
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState<boolean>(false);
 
   // User requested: "mã QR để chuyển tài khoản là cái QR mà bạn vừa làm thanh điều khiển để điều khiển Max10 và xem tất cả tài khoản là quyền của bạn mở duy gmail đómackhanhduy992012@gmail.comchỉ có bạn mới xem được tất cả và làm quản trị viên của Max10 với hướng dẫn tôi tìm thấy Max10 trên google"
   const [activeCenterTab, setActiveCenterTab] = useState<'control_qr' | 'accounts' | 'godmode' | 'google_guide' | 'security'>('control_qr');
@@ -379,42 +423,124 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
 
   // New account form state
   const [newName, setNewName] = useState('');
-  const [newRole, setNewRole] = useState<'student' | 'teacher'>('teacher');
+  const [newRole, setNewRole] = useState<'student' | 'teacher' | 'admin'>('student');
   const [newEmailOrPhone, setNewEmailOrPhone] = useState('');
+  const [newPhone, setNewPhone] = useState('');
   const [newSchool, setNewSchool] = useState('THCS Nguyễn Du');
   const [newGradeOrSubject, setNewGradeOrSubject] = useState('');
-  const [newPlan, setNewPlan] = useState<'free' | 'plus' | 'premium'>('plus');
+  const [newPlan, setNewPlan] = useState<'free' | 'plus' | 'premium'>('free');
+  const [newXp, setNewXp] = useState<number>(0);
+
+  const adminHeaders = () => ({
+    'Content-Type': 'application/json',
+    'x-max10-master-code': MASTER_SECURITY_CODE,
+  });
+
+  const isPlaceholderAccountId = (id?: string) => {
+    const s = String(id || '');
+    return !s || s.startsWith('fake') || s.startsWith('mock') || s.startsWith('std-') || s === 'gv-thuy' || s === 'user-quynh';
+  };
 
   const fetchAccounts = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/accounts');
+      const accountMap = new Map<string, UserAccount>();
+
+      // 1. Fetch all server-persisted accounts (Super Admin, Teachers, Students, Registered Classes)
+      const res = await fetch('/api/admin/accounts', {
+        headers: { 'x-max10-master-code': MASTER_SECURITY_CODE },
+      });
       const ct = (res.headers.get('content-type') || '').toLowerCase();
-      if (!res.ok || !ct.includes('application/json')) return;
-      const data = await res.json();
-      if (data.success && Array.isArray(data.accounts)) {
-        // User requirement: "bỏ các tài khoản giả trong điều khiển Max10 đi chỉ có Mạc Khánh Duy mới là quản trị viên gmail là mackhanhduy992012@gmail.com"
-        // Strict filter to discard any fake/mock users
-        const cleaned = data.accounts.filter(
-          (acc: any) =>
-            acc.id === 'admin-mac-khanh-duy' ||
-            (acc.emailOrPhone &&
-              !acc.id.startsWith('fake') &&
-              !acc.id.startsWith('mock') &&
-              !acc.id.startsWith('std-') &&
-              acc.id !== 'gv-thuy')
-        );
-        const seenIds = new Set<string>();
-        const uniqueAccounts: UserAccount[] = [];
-        for (const acc of cleaned) {
-          if (acc && acc.id && !seenIds.has(acc.id)) {
-            seenIds.add(acc.id);
-            uniqueAccounts.push(acc);
+      if (res.ok && ct.includes('application/json')) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.accounts)) {
+          for (const acc of data.accounts) {
+            if (!acc?.id) continue;
+            if (acc.id !== 'admin-mac-khanh-duy' && isPlaceholderAccountId(acc.id)) continue;
+            const xpVal = Number(acc.xp ?? 0);
+            accountMap.set(acc.id, {
+              ...acc,
+              emailOrPhone: acc.emailOrPhone || acc.email || acc.phone || '',
+              xp: xpVal,
+              level: Number(acc.level || calculateLevel(xpVal).level),
+              status: acc.status === 'locked' ? 'locked' : 'active',
+            });
           }
+          if (data.stats) setStats(data.stats);
         }
-        setAccounts(uniqueAccounts);
-        setStats(data.stats);
       }
+
+      // 2. Also merge locally registered/saved accounts from browser storage & sync any missing ones
+      const localCandidates: any[] = [];
+      try {
+        localCandidates.push(...loadSavedAccounts());
+      } catch {}
+      try {
+        const rawAuth = localStorage.getItem(STORAGE_KEY_AUTH_USER);
+        if (rawAuth) {
+          const parsedAuth = JSON.parse(rawAuth);
+          if (parsedAuth?.id) localCandidates.push(parsedAuth);
+        }
+      } catch {}
+      try {
+        const rawLegacy = localStorage.getItem('max10_auth_user');
+        if (rawLegacy) {
+          const parsedLegacy = JSON.parse(rawLegacy);
+          if (parsedLegacy?.id) localCandidates.push(parsedLegacy);
+        }
+      } catch {}
+
+      const unsyncedToPush: any[] = [];
+      for (const localU of localCandidates) {
+        if (!localU?.id || !localU?.name || isPlaceholderAccountId(localU.id)) continue;
+        if (localU.id === 'admin-mac-khanh-duy') continue;
+        if (!accountMap.has(localU.id)) {
+          const roleVal: 'student' | 'teacher' | 'admin' =
+            localU.role === 'teacher' ? 'teacher' : localU.role === 'admin' ? 'admin' : 'student';
+          const fallbackEmail =
+            localU.email ||
+            `${String(localU.name)
+              .toLowerCase()
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/[^a-z0-9]/g, '') || 'user'}@max10.edu.vn`;
+          accountMap.set(localU.id, {
+            id: localU.id,
+            name: localU.name,
+            email: fallbackEmail,
+            emailOrPhone: fallbackEmail,
+            phone: localU.phone || 'Chưa cập nhật',
+            school: localU.schoolName || localU.school || 'THCS Max10',
+            subject: roleVal === 'teacher' ? localU.teachingSubject || localU.subject || 'Giáo viên' : undefined,
+            grade: roleVal === 'student' ? localU.studentClass || localU.grade || 'Lớp 9' : undefined,
+            role: roleVal,
+            plan: (localU.plan as 'free' | 'plus' | 'premium') || 'free',
+            status: 'active',
+            xp: Number(localU.xp || 0),
+            level: calculateLevel(Number(localU.xp || 0)).level,
+            avatar: localU.avatar,
+            joinedAt: localU.createdAt || 'Hôm nay',
+            isOnline: currentUser?.id === localU.id,
+            lastActive: currentUser?.id === localU.id ? 'Đang online' : 'Lưu cục bộ',
+          });
+          unsyncedToPush.push(localU);
+        }
+      }
+
+      if (unsyncedToPush.length > 0) {
+        Promise.allSettled(
+          unsyncedToPush.map((u) =>
+            fetch('/api/users/sync', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(u),
+            })
+          )
+        ).catch(() => {});
+      }
+
+      const merged = Array.from(accountMap.values());
+      setAccounts(merged);
     } catch (e) {
       console.error('Failed to load accounts:', e);
     } finally {
@@ -423,11 +549,9 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
   };
 
   // User Requirement: "link tôi xuất bản chỉ có Mạc Khánh Duy mới làm quản trị viên còn những người khác khi vào link thì chỉ làm học sinh hoặc thầy cô khi bấm vào link tôi gửi"
-  // User Requirement: "còn ảnh thứ 3 thì reset không cho làm quản trị viên cho làm khách"
   const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    
-    // Strict check: Nếu người dùng là Phương Linh hoặc tài khoản khách/học sinh, luôn khóa màn hình quản trị
+
     if (currentUser) {
       const cleanName = (currentUser.name || '').trim().toLowerCase();
       const cleanEmail = (currentUser.email || '').trim().toLowerCase();
@@ -455,8 +579,8 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
   useEffect(() => {
     if (isAdminUnlocked) {
       sessionStorage.setItem('max10_master_security_verified', 'true');
+      fetchAccounts();
     }
-    fetchAccounts();
   }, [isAdminUnlocked]);
 
   const handleVerifyPin = (e: React.FormEvent) => {
@@ -491,107 +615,146 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Xóa tài khoản cá nhân
-  const handleDeleteAccount = async (accountId: string, accountName: string) => {
+  const runConfirmedAction = async () => {
+    if (!confirmDialog || confirmBusy) return;
+    setConfirmBusy(true);
+    try {
+      await confirmDialog.onConfirm();
+    } finally {
+      setConfirmBusy(false);
+      setConfirmDialog(null);
+    }
+  };
+
+  // Xóa tài khoản cá nhân (In-app safety confirmation)
+  const handleDeleteAccount = (accountId: string, accountName: string) => {
     if (accountId === 'admin-mac-khanh-duy' || accountName.toLowerCase().includes('mạc khánh duy')) {
       showToast('❌ Không thể xóa tài khoản Quản trị viên tối cao Mạc Khánh Duy!');
       return;
     }
-    const confirmed = window.confirm(`Bạn có chắc chắn muốn XÓA VĨNH VIỄN tài khoản "${accountName}" không?`);
-    if (!confirmed) return;
-
-    try {
-      const res = await fetch('/api/admin/accounts/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accountId }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setAccounts((prev) => prev.filter((a) => a.id !== accountId));
-        showToast(`🗑️ Đã xóa vĩnh viễn tài khoản "${accountName}" thành công!`);
-      } else {
-        showToast(data.error || 'Lỗi khi xóa tài khoản!');
-      }
-    } catch (e) {
-      showToast('Lỗi khi gửi yêu cầu xóa tài khoản!');
-    }
+    setConfirmDialog({
+      title: 'Xác nhận xóa vĩnh viễn tài khoản',
+      message: `Bạn có chắc chắn muốn XÓA VĨNH VIỄN tài khoản "${accountName}" (ID: ${accountId})? Thao tác này không thể hoàn tác.`,
+      confirmLabel: 'Xóa vĩnh viễn',
+      tone: 'danger',
+      onConfirm: async () => {
+        try {
+          const res = await fetch('/api/admin/accounts/delete', {
+            method: 'POST',
+            headers: adminHeaders(),
+            body: JSON.stringify({ accountId }),
+          });
+          const data = await res.json();
+          if (data.success) {
+            setAccounts((prev) => prev.filter((a) => a.id !== accountId));
+            showToast(`🗑️ Đã xóa vĩnh viễn tài khoản "${accountName}" thành công!`);
+          } else {
+            showToast(data.error || 'Lỗi khi xóa tài khoản!');
+          }
+        } catch {
+          showToast('Lỗi khi gửi yêu cầu xóa tài khoản!');
+        }
+      },
+    });
   };
 
-  // Reset tài khoản cá nhân về mặc định
-  const handleResetAccount = async (accountId: string, accountName: string) => {
-    const confirmed = window.confirm(`Bạn có chắc chắn muốn RESET tài khoản "${accountName}" về trạng thái mặc định ban đầu không?`);
-    if (!confirmed) return;
-
-    try {
-      const res = await fetch('/api/admin/accounts/reset', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accountId }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setAccounts((prev) =>
-          prev.map((a) => (a.id === accountId ? { ...a, plan: 'free', status: 'active' } : a))
-        );
-        showToast(`🔄 Đã reset tài khoản "${accountName}" về mặc định ban đầu!`);
-      } else {
-        showToast(data.error || 'Lỗi khi reset tài khoản!');
-      }
-    } catch (e) {
-      showToast('Lỗi khi gửi yêu cầu reset tài khoản!');
+  // Reset mật khẩu & cấu hình mặc định (In-app safety confirmation)
+  const handleResetAccount = (accountId: string, accountName: string) => {
+    if (accountId === 'admin-mac-khanh-duy') {
+      showToast('🛡️ Tài khoản Quản trị viên tối cao được bảo vệ khỏi thao tác reset!');
+      return;
     }
+    setConfirmDialog({
+      title: 'Xác nhận Reset tài khoản & mật khẩu',
+      message: `Hệ thống sẽ reset mật khẩu, đưa gói cước về Miễn phí và đặt trạng thái Hoạt động cho "${accountName}".`,
+      confirmLabel: 'Reset tài khoản',
+      tone: 'warning',
+      onConfirm: async () => {
+        try {
+          const res = await fetch('/api/admin/accounts/reset', {
+            method: 'POST',
+            headers: adminHeaders(),
+            body: JSON.stringify({ accountId }),
+          });
+          const data = await res.json();
+          if (data.success) {
+            setAccounts((prev) =>
+              prev.map((a) =>
+                a.id === accountId
+                  ? { ...a, plan: 'free', status: 'active', passwordResetAt: data.passwordResetAt }
+                  : a
+              )
+            );
+            showToast(`🔑 Đã reset mật khẩu & khôi phục mặc định cho "${accountName}"!`);
+          } else {
+            showToast(data.error || 'Lỗi khi reset tài khoản!');
+          }
+        } catch {
+          showToast('Lỗi khi gửi yêu cầu reset tài khoản!');
+        }
+      },
+    });
   };
 
-  // Reset toàn bộ tài khoản của mọi người
-  const handleResetAllAccounts = async () => {
-    const confirmed = window.confirm('⚠️ CẢNH BÁO QUẢN TRỊ VIÊN: Bạn có chắc chắn muốn RESET TẤT CẢ tài khoản của mọi người về cấu hình mặc định ban đầu không?');
-    if (!confirmed) return;
-
-    try {
-      const res = await fetch('/api/admin/accounts/reset-all', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast('🔄 Đã reset toàn bộ tài khoản người dùng về mặc định thành công!');
-        fetchAccounts();
-      } else {
-        showToast(data.error || 'Lỗi khi reset toàn bộ tài khoản!');
-      }
-    } catch (e) {
-      showToast('Lỗi khi gửi yêu cầu reset toàn bộ tài khoản!');
-    }
+  // Reset toàn bộ tài khoản (In-app safety confirmation)
+  const handleResetAllAccounts = () => {
+    setConfirmDialog({
+      title: 'Cảnh báo: Reset tất cả tài khoản',
+      message: 'Tất cả tài khoản học sinh và thầy/cô giáo sẽ được đưa về gói Miễn phí, mở khóa và reset mật khẩu. Tài khoản Quản trị viên Mạc Khánh Duy được giữ nguyên.',
+      confirmLabel: 'Reset toàn bộ',
+      tone: 'warning',
+      onConfirm: async () => {
+        try {
+          const res = await fetch('/api/admin/accounts/reset-all', {
+            method: 'POST',
+            headers: adminHeaders(),
+          });
+          const data = await res.json();
+          if (data.success) {
+            showToast('🔄 Đã reset toàn bộ tài khoản người dùng về mặc định thành công!');
+            fetchAccounts();
+          } else {
+            showToast(data.error || 'Lỗi khi reset toàn bộ tài khoản!');
+          }
+        } catch {
+          showToast('Lỗi khi gửi yêu cầu reset toàn bộ tài khoản!');
+        }
+      },
+    });
   };
 
-  // Xóa toàn bộ tài khoản người dùng (chỉ giữ lại Mạc Khánh Duy)
-  const handleDeleteAllAccounts = async () => {
-    const confirmed = window.confirm('🚨 CẢNH BÁO NGUY CẤP: Bạn có chắc chắn muốn XÓA TẤT CẢ tài khoản của mọi người không? Chỉ duy nhất Quản trị viên Mạc Khánh Duy được giữ lại!');
-    if (!confirmed) return;
-
-    try {
-      const res = await fetch('/api/admin/accounts/delete-all', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast('🗑️ Đã xóa sạch toàn bộ tài khoản người dùng, chỉ giữ lại Mạc Khánh Duy!');
-        fetchAccounts();
-      } else {
-        showToast(data.error || 'Lỗi khi xóa tất cả tài khoản!');
-      }
-    } catch (e) {
-      showToast('Lỗi khi gửi yêu cầu xóa tất cả tài khoản!');
-    }
+  // Xóa toàn bộ tài khoản người dùng (In-app safety confirmation)
+  const handleDeleteAllAccounts = () => {
+    setConfirmDialog({
+      title: 'Cảnh báo nguy cấp: Xóa hết tài khoản',
+      message: 'Toàn bộ tài khoản học sinh và thầy/cô giáo sẽ bị xóa khỏi hệ thống. Chỉ duy nhất Quản trị viên tối cao Mạc Khánh Duy được giữ lại.',
+      confirmLabel: 'Xóa hết tài khoản',
+      tone: 'danger',
+      onConfirm: async () => {
+        try {
+          const res = await fetch('/api/admin/accounts/delete-all', {
+            method: 'POST',
+            headers: adminHeaders(),
+          });
+          const data = await res.json();
+          if (data.success) {
+            showToast('🗑️ Đã xóa sạch toàn bộ tài khoản người dùng, chỉ giữ lại Mạc Khánh Duy!');
+            fetchAccounts();
+          } else {
+            showToast(data.error || 'Lỗi khi xóa tất cả tài khoản!');
+          }
+        } catch {
+          showToast('Lỗi khi gửi yêu cầu xóa tất cả tài khoản!');
+        }
+      },
+    });
   };
 
   const handleUpdatePlan = async (accountId: string, plan: 'free' | 'plus' | 'premium') => {
     try {
       const res = await fetch('/api/admin/accounts/update-plan', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders(),
         body: JSON.stringify({ accountId, plan }),
       });
       const data = await res.json();
@@ -599,29 +762,151 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
         setAccounts((prev) =>
           prev.map((acc) => (acc.id === accountId ? { ...acc, plan } : acc))
         );
-        showToast(`Đã nâng cấp tài khoản sang ${plan.toUpperCase()} thành công!`);
+        showToast(`👑 Đã cập nhật gói cước tài khoản sang ${plan.toUpperCase()}!`);
+      } else {
+        showToast(data.error || 'Không thể cập nhật gói cước!');
       }
-    } catch (e) {
+    } catch {
       showToast('Có lỗi xảy ra khi cập nhật gói!');
     }
   };
 
-  const handleToggleStatus = async (accountId: string, _currentStatus: 'active' | 'locked') => {
+  // Ban / Unban (Khóa / Mở khóa tài khoản) với hộp thoại xác nhận
+  const handleToggleStatus = (account: UserAccount) => {
+    if (account.id === 'admin-mac-khanh-duy') {
+      showToast('🛡️ Không thể khóa tài khoản Quản trị viên tối cao!');
+      return;
+    }
+    const willLock = account.status !== 'locked';
+    setConfirmDialog({
+      title: willLock ? 'Xác nhận tạm khóa tài khoản' : 'Xác nhận mở khóa tài khoản',
+      message: willLock
+        ? `Tài khoản "${account.name}" sẽ bị tạm khóa quyền đăng nhập và tự động đăng xuất khỏi các thiết bị đang hoạt động.`
+        : `Tài khoản "${account.name}" sẽ được khôi phục quyền đăng nhập và hoạt động bình thường trở lại.`,
+      confirmLabel: willLock ? 'Khóa tài khoản' : 'Mở khóa ngay',
+      tone: willLock ? 'danger' : 'primary',
+      onConfirm: async () => {
+        try {
+          const nextStatus = willLock ? 'locked' : 'active';
+          const res = await fetch('/api/admin/accounts/toggle-status', {
+            method: 'POST',
+            headers: adminHeaders(),
+            body: JSON.stringify({ accountId: account.id, status: nextStatus }),
+          });
+          const data = await res.json();
+          if (data.success) {
+            setAccounts((prev) =>
+              prev.map((acc) =>
+                acc.id === account.id
+                  ? {
+                      ...acc,
+                      status: data.status,
+                      isOnline: data.status === 'locked' ? false : acc.isOnline,
+                      lastActive: data.status === 'locked' ? 'Đã bị khóa' : acc.lastActive,
+                    }
+                  : acc
+              )
+            );
+            showToast(
+              data.status === 'locked'
+                ? `🔒 Đã khóa tài khoản "${account.name}"!`
+                : `🔓 Đã mở khóa tài khoản "${account.name}"!`
+            );
+          } else {
+            showToast(data.error || 'Không thể thay đổi trạng thái!');
+          }
+        } catch {
+          showToast('Có lỗi xảy ra khi cập nhật trạng thái!');
+        }
+      },
+    });
+  };
+
+  const openEditModal = (account: UserAccount) => {
+    setEditingAccount(account);
+    setEditName(account.name || '');
+    setEditPhone(account.phone === 'Chưa cập nhật' ? '' : account.phone || '');
+    setEditEmail(account.email || account.emailOrPhone || '');
+    setEditSchool(account.school || '');
+    setEditGradeOrSubject(account.subject || account.grade || '');
+    setEditRole(account.role);
+    setEditPlan(account.plan);
+    setEditXp(Number(account.xp || 0));
+  };
+
+  const handleSaveEditAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAccount || !editName.trim() || savingEdit) return;
+    setSavingEdit(true);
     try {
-      const res = await fetch('/api/admin/accounts/toggle-status', {
+      const res = await fetch('/api/admin/accounts/update', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accountId, status: 'active' }),
+        headers: adminHeaders(),
+        body: JSON.stringify({
+          accountId: editingAccount.id,
+          name: editName.trim(),
+          phone: editPhone.trim(),
+          email: editEmail.trim(),
+          school: editSchool.trim(),
+          gradeOrSubject: editGradeOrSubject.trim(),
+          role: editRole,
+          plan: editPlan,
+          xp: Math.max(0, Math.floor(Number(editXp) || 0)),
+        }),
       });
       const data = await res.json();
       if (data.success) {
+        const up = data.updated;
         setAccounts((prev) =>
-          prev.map((acc) => (acc.id === accountId ? { ...acc, status: 'active' } : acc))
+          prev.map((acc) =>
+            acc.id === editingAccount.id
+              ? {
+                  ...acc,
+                  name: up.name,
+                  phone: up.phone || 'Chưa cập nhật',
+                  email: up.email || acc.email,
+                  emailOrPhone: up.email || acc.emailOrPhone,
+                  school: up.school,
+                  role: up.role,
+                  plan: up.plan,
+                  xp: up.xp,
+                  level: up.level,
+                  subject: up.role === 'teacher' ? up.gradeOrSubject || 'Giáo viên' : undefined,
+                  grade: up.role === 'student' ? up.gradeOrSubject || 'Lớp 9' : undefined,
+                }
+              : acc
+          )
         );
-        showToast('Tài khoản đang hoạt động bình thường!');
+        showToast(`✅ Đã cập nhật hồ sơ & XP cho "${up.name}"!`);
+        setEditingAccount(null);
+      } else {
+        showToast(data.error || 'Lỗi khi lưu chỉnh sửa tài khoản!');
       }
-    } catch (e) {
-      showToast('Có lỗi xảy ra khi cập nhật trạng thái!');
+    } catch {
+      showToast('Không thể kết nối máy chủ để cập nhật tài khoản!');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const openActivityModal = async (account: UserAccount) => {
+    setActivityAccount(account);
+    setActivityData(null);
+    setLoadingActivity(true);
+    try {
+      const res = await fetch(`/api/admin/accounts/${encodeURIComponent(account.id)}/activity`, {
+        headers: { 'x-max10-master-code': MASTER_SECURITY_CODE },
+      });
+      const data = await res.json();
+      if (data.success) {
+        setActivityData(data.details);
+      } else {
+        showToast(data.error || 'Không tải được chi tiết hoạt động!');
+      }
+    } catch {
+      showToast('Lỗi khi tải lịch sử hoạt động!');
+    } finally {
+      setLoadingActivity(false);
     }
   };
 
@@ -632,84 +917,120 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
     try {
       const res = await fetch('/api/admin/accounts/add', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders(),
         body: JSON.stringify({
           name: newName,
           role: newRole,
           emailOrPhone: newEmailOrPhone,
+          phone: newPhone,
           school: newSchool,
           gradeOrSubject: newGradeOrSubject,
           plan: newPlan,
+          xp: Math.max(0, Math.floor(Number(newXp) || 0)),
         }),
       });
       const data = await res.json();
       if (data.success) {
-        showToast(`Đã tạo tài khoản ${newName} thành công!`);
+        showToast(`✅ Đã tạo tài khoản "${newName}" thành công!`);
         setShowAddModal(false);
         setNewName('');
         setNewEmailOrPhone('');
+        setNewPhone('');
+        setNewGradeOrSubject('');
+        setNewXp(0);
         fetchAccounts();
+      } else {
+        showToast(data.error || 'Lỗi khi tạo tài khoản!');
       }
-    } catch (e) {
+    } catch {
       showToast('Lỗi khi tạo tài khoản!');
     }
   };
 
-  const handleExportData = () => {
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [
-        'ID,Họ và Tên,Vai trò,Gói cước,Trường học,Bộ môn/Lớp,Email/SĐT,Trạng thái',
-        ...accounts.map(
-          (a) =>
-            `"${a.id}","${a.name}","${a.role === 'teacher' ? 'Thầy Cô' : 'Học sinh'}","${a.plan}","${
-              a.school || ''
-            }","${a.subject || a.grade || ''}","${a.email || a.emailOrPhone || a.phone || ''}","${
-              a.status
-            }"`
-        ),
-      ].join('\n');
+  const escapeCsvCell = (value: unknown) => {
+    const str = String(value ?? '').replace(/"/g, '""');
+    return `"${str}"`;
+  };
 
-    const encodedUri = encodeURI(csvContent);
+  const handleExportData = () => {
+    const headers = [
+      'ID',
+      'Họ và Tên',
+      'Vai trò',
+      'Gói cước',
+      'Cấp độ (Level)',
+      'XP',
+      'Trường học',
+      'Lớp / Bộ môn',
+      'Email',
+      'Số điện thoại',
+      'Trạng thái',
+      'Truy cập gần nhất',
+    ];
+    const rows = accounts.map((a) => {
+      const roleLabel =
+        a.role === 'admin' ? 'Quản trị viên' : a.role === 'teacher' ? 'Thầy/Cô Giáo' : 'Học Sinh';
+      const statusLabel = a.status === 'locked' ? 'Bị khóa' : 'Hoạt động';
+      return [
+        a.id,
+        a.name,
+        roleLabel,
+        String(a.plan || 'free').toUpperCase(),
+        a.level || calculateLevel(Number(a.xp || 0)).level,
+        Number(a.xp || 0),
+        a.school || '',
+        a.subject || a.grade || '',
+        a.email || a.emailOrPhone || '',
+        a.phone || '',
+        statusLabel,
+        a.lastActive || '',
+      ]
+        .map(escapeCsvCell)
+        .join(',');
+    });
+
+    const csvBody = '\uFEFF' + [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Danh_Sach_Tai_Khoan_Max10_${Date.now()}.csv`);
+    link.href = url;
+    link.download = `Danh_Sach_Tai_Khoan_Max10_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    showToast('Đã xuất danh sách tài khoản ra file CSV!');
+    URL.revokeObjectURL(url);
+    showToast('📊 Đã xuất danh sách tài khoản ra file Excel/CSV chuẩn UTF-8!');
   };
 
   // Filter accounts
   const filteredAccounts = accounts.filter((acc) => {
-    // Search
     const q = searchQuery.toLowerCase().trim();
     const matchSearch =
       !q ||
       acc.name.toLowerCase().includes(q) ||
+      acc.id.toLowerCase().includes(q) ||
       (acc.email && acc.email.toLowerCase().includes(q)) ||
       (acc.emailOrPhone && acc.emailOrPhone.toLowerCase().includes(q)) ||
-      (acc.phone && acc.phone.includes(q)) ||
+      (acc.phone && acc.phone.toLowerCase().includes(q)) ||
       (acc.school && acc.school.toLowerCase().includes(q)) ||
       (acc.subject && acc.subject.toLowerCase().includes(q)) ||
       (acc.grade && acc.grade.toLowerCase().includes(q));
 
     if (!matchSearch) return false;
-
-    // Role
     if (roleFilter === 'teacher' && acc.role !== 'teacher') return false;
     if (roleFilter === 'student' && acc.role !== 'student') return false;
     if (roleFilter === 'upgraded' && acc.plan === 'free') return false;
-
-    // Plan
     if (planFilter !== 'all' && acc.plan !== planFilter) return false;
-
+    if (statusFilter !== 'all' && acc.status !== statusFilter) return false;
     return true;
   });
 
+  // Always compute exact live KPI counters from loaded merged accounts
   const teacherCount = accounts.filter((a) => a.role === 'teacher').length;
   const studentCount = accounts.filter((a) => a.role === 'student').length;
   const upgradedCount = accounts.filter((a) => a.plan === 'plus' || a.plan === 'premium').length;
+  const onlineCount = accounts.filter((a) => a.isOnline).length;
+  const lockedCount = accounts.filter((a) => a.status === 'locked').length;
 
   // User Requirement: "link tôi xuất bản chỉ có Mạc Khánh Duy mới làm quản trị viên còn những người khác khi vào link thì chỉ làm học sinh hoặc thầy cô khi bấm vào link tôi gửi"
   const isMacKhanhDuy = isAdminUnlocked;
@@ -1497,504 +1818,629 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
         </div>
       )}
 
-      {/* TAB 3: ACCOUNTS TABLE FOR MAC KHANH DUY */}
+      {/* TAB 3: MODERN SAAS ADMIN ACCOUNTS DASHBOARD */}
       {activeCenterTab === 'accounts' && isMacKhanhDuy && (
-        <div className="space-y-6 animate-in fade-in">
-          {/* Header Bar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-zinc-800">
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider mb-2">
+        <div
+          className={`rounded-3xl p-4 sm:p-6 border space-y-5 animate-in fade-in ${
+            isDark
+              ? 'bg-zinc-950/70 border-zinc-800/90'
+              : 'bg-slate-50/90 border-slate-200/90'
+          }`}
+        >
+          {/* Top Header & Primary Toolbar */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-zinc-800">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold uppercase tracking-wider">
                 <Sliders className="w-3.5 h-3.5" />
-                <span>Bộ Điều Khiển Trung Tâm Max10 AI</span>
+                <span>Admin Control Center • Max10 AI</span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black flex items-center gap-2.5">
-                <span>Quản Lý Tất Cả Tài Khoản Học Sinh & Thầy/Cô Giáo</span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold">
-                  {accounts.length} Tài khoản
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  Quản Lý &amp; Kiểm Soát Tài Khoản
+                </h2>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-bold tabular-nums">
+                  {accounts.length} tài khoản
                 </span>
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">
-                Bảng điều khiển trực tiếp cho phép kiểm tra danh sách, thông tin liên hệ, gói cước, trạng thái hoạt động và nâng cấp gói tức thì cho bất kỳ học sinh hay giáo viên nào.
+              </div>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
+                Theo dõi toàn bộ tài khoản đã đăng ký, trạng thái online, vai trò, XP/Level, nâng cấp gói cước và kiểm soát quyền truy cập theo thời gian thực.
               </p>
             </div>
 
-            {/* User requirement banner: Bỏ toàn bộ tài khoản giả - Chỉ duy nhất Mạc Khánh Duy là Quản trị viên */}
-            <div className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-amber-500/10 to-teal-500/10 border border-emerald-500/30 flex items-center gap-3 text-xs font-bold text-slate-800 dark:text-zinc-200 shadow-2xs">
-              <ShieldCheck className="w-5 h-5 text-emerald-500 shrink-0" />
-              <span>
-                <strong>Hệ thống xác thực:</strong> Đã loại bỏ 100% tài khoản giả lập khỏi thanh điều khiển Max10. Chỉ duy nhất Quản trị viên tối cao <strong>Mạc Khánh Duy</strong> (Gmail: <code className="text-emerald-600 dark:text-emerald-400 font-mono">mackhanhduy992012@gmail.com</code> - SĐT: 0778901259) nắm toàn quyền điều hành hệ thống.
-              </span>
-            </div>
-
-            {/* Action Controls */}
-            <div className="flex items-center gap-2 flex-wrap">
+            {/* Primary & Safety Toolbar Actions */}
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
               <button
                 type="button"
                 onClick={fetchAccounts}
-                className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isDark
-                    ? 'bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-300'
+                    ? 'bg-zinc-900 border-zinc-700 hover:bg-zinc-800 text-zinc-200'
                     : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700 shadow-2xs'
                 }`}
-                title="Tải lại danh sách"
+                title="Làm mới danh sách tài khoản"
               >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleResetAllAccounts}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 transition-colors cursor-pointer shadow-2xs"
-                title="Reset tất cả tài khoản của mọi người về cấu hình mặc định"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
-                <span>Reset Mọi Người</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDeleteAllAccounts}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 transition-colors cursor-pointer shadow-2xs"
-                title="Xóa tất cả tài khoản người dùng (chỉ giữ lại Quản trị viên Mạc Khánh Duy)"
-              >
-                <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                <span>Xóa Hết Tài Khoản</span>
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <span>Làm mới</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleExportData}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isDark
-                    ? 'bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-300'
-                    : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700 shadow-2xs'
+                    ? 'bg-zinc-900 border-zinc-700 hover:bg-zinc-800 text-emerald-300'
+                    : 'bg-white border-slate-200 hover:bg-emerald-50 text-emerald-700 shadow-2xs'
                 }`}
-                title="Xuất file Excel CSV"
+                title="Xuất danh sách ra Excel / CSV (UTF-8)"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Xuất CSV</span>
+                <span>Xuất danh sách (Excel/CSV)</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowAddModal(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-md cursor-pointer transition-all active:scale-95"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-sm cursor-pointer transition-all active:scale-95 whitespace-nowrap shrink-0"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Thêm Tài Khoản Mới</span>
+                <Plus className="w-4 h-4" />
+                <span>+ Tạo tài khoản mới</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleResetAllAccounts}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  isDark
+                    ? 'border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300'
+                    : 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
+                }`}
+                title="Reset tất cả tài khoản về mặc định"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset mọi người</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDeleteAllAccounts}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  isDark
+                    ? 'border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300'
+                    : 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700'
+                }`}
+                title="Xóa tất cả tài khoản người dùng (trừ Quản trị viên)"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Xóa hết</span>
               </button>
             </div>
-      </div>
+          </div>
 
-      {/* Overview Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
-        {/* Card 1: Total */}
-        <div
-          className={`p-3.5 rounded-2xl border transition-all ${
-            isDark ? 'bg-zinc-850/80 border-zinc-800' : 'bg-white border-slate-200 shadow-2xs'
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400 mb-1.5">
-            <span className="text-[11px] font-bold uppercase">Tổng Tài Khoản</span>
-            <Users className="w-4 h-4 text-blue-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-            {accounts.length}
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">
-            Đang hoạt động trên hệ thống
-          </p>
-        </div>
-
-        {/* Card 2: Teachers */}
-        <div
-          className={`p-3.5 rounded-2xl border transition-all ${
-            isDark ? 'bg-zinc-850/80 border-zinc-800' : 'bg-white border-slate-200 shadow-2xs'
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400 mb-1.5">
-            <span className="text-[11px] font-bold uppercase">Thầy/Cô Giáo</span>
-            <GraduationCap className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">
-            {teacherCount}
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">
-            Giáo viên các bộ môn THCS
-          </p>
-        </div>
-
-        {/* Card 3: Students */}
-        <div
-          className={`p-3.5 rounded-2xl border transition-all ${
-            isDark ? 'bg-zinc-850/80 border-zinc-800' : 'bg-white border-slate-200 shadow-2xs'
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400 mb-1.5">
-            <span className="text-[11px] font-bold uppercase">Học Sinh</span>
-            <BookOpen className="w-4 h-4 text-indigo-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-400">
-            {studentCount}
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">
-            Lớp 6, 7, 8, 9 & Luyện thi vào 10
-          </p>
-        </div>
-
-        {/* Card 4: Upgraded */}
-        <div
-          className={`p-3.5 rounded-2xl border transition-all ${
-            isDark ? 'bg-zinc-850/80 border-zinc-800' : 'bg-white border-slate-200 shadow-2xs'
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400 mb-1.5">
-            <span className="text-[11px] font-bold uppercase">Plus & Premium</span>
-            <Crown className="w-4 h-4 text-purple-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-purple-600 dark:text-purple-400">
-            {upgradedCount}
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">
-            Đã kích hoạt tốc độ VIP
-          </p>
-        </div>
-
-        {/* Card 5: Holiday Discount */}
-        <div
-          className={`p-3.5 rounded-2xl border transition-all col-span-2 sm:col-span-4 lg:col-span-1 ${
-            isDark
-              ? 'bg-rose-950/20 border-rose-800/40'
-              : 'bg-rose-50/50 border-rose-200 shadow-2xs'
-          }`}
-        >
-          <div className="flex items-center justify-between text-rose-600 dark:text-rose-400 mb-1.5">
-            <span className="text-[11px] font-bold uppercase flex items-center gap-1">
-              <BadgePercent className="w-3.5 h-3.5" />
-              <span>Ưu Đãi Ngày Lễ</span>
-            </span>
-            <Sparkles className="w-4 h-4 text-rose-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-rose-600 dark:text-rose-400">
-            -20%
-          </div>
-          <p className="text-[10px] text-rose-700 dark:text-rose-300 font-semibold mt-0.5">
-            Áp dụng 20/10 • 20/11 • 8/3
-          </p>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div
-        className={`p-3.5 rounded-2xl border flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 ${
-          isDark ? 'bg-zinc-850/80 border-zinc-800' : 'bg-slate-50 border-slate-200'
-        }`}
-      >
-        {/* Search input */}
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm theo tên học sinh, thầy cô, trường, SĐT, email..."
-            className={`w-full pl-9 pr-4 py-2 rounded-xl text-xs font-semibold border outline-hidden transition-all ${
-              isDark
-                ? 'bg-zinc-800 border-zinc-700 text-white placeholder-zinc-500 focus:border-emerald-500'
-                : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-emerald-500'
-            }`}
-          />
-        </div>
-
-        {/* Role Filter Tabs */}
-        <div className="flex items-center gap-1 bg-black/10 dark:bg-white/10 p-1 rounded-xl overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setRoleFilter('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              roleFilter === 'all'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-zinc-300 hover:text-black dark:hover:text-white'
-            }`}
-          >
-            Tất cả ({accounts.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setRoleFilter('teacher')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              roleFilter === 'teacher'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-zinc-300 hover:text-black dark:hover:text-white'
-            }`}
-          >
-            Thầy/Cô ({teacherCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setRoleFilter('student')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              roleFilter === 'student'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-zinc-300 hover:text-black dark:hover:text-white'
-            }`}
-          >
-            Học sinh ({studentCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setRoleFilter('upgraded')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              roleFilter === 'upgraded'
-                ? 'bg-purple-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-zinc-300 hover:text-black dark:hover:text-white'
-            }`}
-          >
-            Plus & VIP ({upgradedCount})
-          </button>
-        </div>
-
-        {/* Plan Filter dropdown */}
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-bold text-slate-500 dark:text-zinc-400 whitespace-nowrap">
-            Gói:
-          </span>
-          <select
-            value={planFilter}
-            onChange={(e) => setPlanFilter(e.target.value)}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border outline-hidden ${
-              isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-white border-slate-300 text-slate-800'
-            }`}
-          >
-            <option value="all">Tất cả gói cước</option>
-            <option value="free">Miễn phí (Free)</option>
-            <option value="plus">Gói Plus (80k - 100k)</option>
-            <option value="premium">Gói Premium (400k - 500k)</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Main Accounts Table */}
-      <div
-        className={`rounded-2xl border overflow-hidden shadow-xs ${
-          isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-slate-200'
-        }`}
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead
-              className={`border-b text-[11px] font-black uppercase tracking-wider ${
-                isDark ? 'bg-zinc-850 border-zinc-800 text-zinc-400' : 'bg-slate-100 border-slate-200 text-slate-600'
+          {/* 5 KPI Stat Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3.5">
+            {/* Card 1: Total Accounts */}
+            <div
+              className={`p-4 rounded-2xl border transition-all ${
+                isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-slate-200/90 shadow-xs'
               }`}
             >
-              <tr>
-                <th className="py-3 px-4">Tài khoản & Họ tên</th>
-                <th className="py-3 px-4">Vai trò</th>
-                <th className="py-3 px-4">Trường học / Môn học</th>
-                <th className="py-3 px-4">Liên hệ (Email/SĐT)</th>
-                <th className="py-3 px-4">Gói cước hiện tại</th>
-                <th className="py-3 px-4">Trạng thái</th>
-                <th className="py-3 px-4 text-right">Điều khiển & Nâng cấp</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-zinc-850">
-              {filteredAccounts.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400">
-                    Không tìm thấy tài khoản nào phù hợp với điều kiện tìm kiếm.
-                  </td>
-                </tr>
-              ) : (
-                filteredAccounts.map((account, index) => {
-                  const isTeacher = account.role === 'teacher';
-                  const isPlus = account.plan === 'plus';
-                  const isPremium = account.plan === 'premium';
+              <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400 mb-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide">Tổng Tài Khoản</span>
+                <span className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                  <Users className="w-4 h-4" />
+                </span>
+              </div>
+              <div className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
+                {accounts.length}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 tabular-nums">
+                {onlineCount} đang online{lockedCount > 0 ? ` · ${lockedCount} bị khóa` : ''}
+              </p>
+            </div>
 
-                  return (
-                    <tr
-                      key={`${account.id}-${account.role}-${index}`}
-                      className={`hover:bg-slate-50/70 dark:hover:bg-zinc-850/50 transition-colors ${
-                        account.status === 'locked' ? 'opacity-60 bg-rose-500/5' : ''
-                      }`}
-                    >
-                      {/* Name & Avatar */}
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <img
-                            src={
-                              account.avatar ||
-                              `https://api.dicebear.com/7.x/${
-                                isTeacher ? 'personas' : 'avataaars'
-                              }/svg?seed=${encodeURIComponent(account.name)}`
-                            }
-                            alt={account.name}
-                            className="w-9 h-9 rounded-xl object-cover bg-slate-200 dark:bg-zinc-800 shrink-0 border"
-                          />
-                          <div>
-                            <div className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
-                              <span>{account.name}</span>
-                              {isPremium && (
-                                <span title="Gói VIP Premium">
-                                  <Crown className="w-3.5 h-3.5 text-purple-500 shrink-0" />
-                                </span>
-                              )}
-                              {isPlus && (
-                                <span title="Gói Plus">
-                                  <Zap className="w-3.5 h-3.5 text-emerald-500 fill-emerald-500 shrink-0" />
-                                </span>
-                              )}
+            {/* Card 2: Teachers */}
+            <div
+              className={`p-4 rounded-2xl border transition-all ${
+                isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-slate-200/90 shadow-xs'
+              }`}
+            >
+              <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400 mb-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide">Thầy/Cô Giáo</span>
+                <span className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <GraduationCap className="w-4 h-4" />
+                </span>
+              </div>
+              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {teacherCount}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
+                Giáo viên các bộ môn THCS
+              </p>
+            </div>
+
+            {/* Card 3: Students */}
+            <div
+              className={`p-4 rounded-2xl border transition-all ${
+                isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-slate-200/90 shadow-xs'
+              }`}
+            >
+              <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400 mb-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide">Học Sinh</span>
+                <span className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                  <BookOpen className="w-4 h-4" />
+                </span>
+              </div>
+              <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 tabular-nums">
+                {studentCount}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
+                Lớp 6, 7, 8, 9 &amp; Ôn thi 10
+              </p>
+            </div>
+
+            {/* Card 4: Plus & Premium */}
+            <div
+              className={`p-4 rounded-2xl border transition-all ${
+                isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-slate-200/90 shadow-xs'
+              }`}
+            >
+              <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400 mb-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide">Plus &amp; Premium</span>
+                <span className="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                  <Crown className="w-4 h-4" />
+                </span>
+              </div>
+              <div className="text-2xl font-black text-purple-600 dark:text-purple-400 tabular-nums">
+                {upgradedCount}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
+                Đã kích hoạt tốc độ VIP
+              </p>
+            </div>
+
+            {/* Card 5: Holiday Discount */}
+            <div
+              className={`p-4 rounded-2xl border transition-all col-span-2 sm:col-span-4 lg:col-span-1 ${
+                isDark
+                  ? 'bg-rose-950/25 border-rose-800/40'
+                  : 'bg-rose-50/70 border-rose-200/90 shadow-xs'
+              }`}
+            >
+              <div className="flex items-center justify-between text-rose-600 dark:text-rose-400 mb-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide flex items-center gap-1">
+                  <BadgePercent className="w-3.5 h-3.5" />
+                  <span>Ưu Đãi Ngày Lễ</span>
+                </span>
+                <Sparkles className="w-4 h-4 text-rose-500" />
+              </div>
+              <div className="text-2xl font-black text-rose-600 dark:text-rose-400 tabular-nums">
+                -20%
+              </div>
+              <p className="text-[11px] text-rose-700 dark:text-rose-300 font-semibold mt-1">
+                Áp dụng 20/10 • 20/11 • 8/3
+              </p>
+            </div>
+          </div>
+
+          {/* Search & Filter Toolbar */}
+          <div
+            className={`p-3.5 rounded-2xl border flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 ${
+              isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-slate-200/90 shadow-xs'
+            }`}
+          >
+            <div className="relative flex-1 min-w-[240px]">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm kiếm theo tên, ID, trường học, SĐT, email..."
+                className={`w-full pl-10 pr-4 py-2 rounded-xl text-xs font-medium border outline-hidden transition-all ${
+                  isDark
+                    ? 'bg-zinc-800 border-zinc-700 text-white placeholder-zinc-500 focus:border-indigo-500'
+                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-indigo-500'
+                }`}
+              />
+            </div>
+
+            {/* Role Quick Tabs */}
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-xl overflow-x-auto">
+              <button
+                type="button"
+                onClick={() => setRoleFilter('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap tabular-nums ${
+                  roleFilter === 'all'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Tất cả ({accounts.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleFilter('teacher')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap tabular-nums ${
+                  roleFilter === 'teacher'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Thầy/Cô ({teacherCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleFilter('student')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap tabular-nums ${
+                  roleFilter === 'student'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Học sinh ({studentCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleFilter('upgraded')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap tabular-nums ${
+                  roleFilter === 'upgraded'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Plus &amp; VIP ({upgradedCount})
+              </button>
+            </div>
+
+            {/* Plan & Status Selectors */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={planFilter}
+                onChange={(e) => setPlanFilter(e.target.value)}
+                aria-label="Lọc theo gói cước"
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border outline-hidden cursor-pointer ${
+                  isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <option value="all">Gói: Tất cả</option>
+                <option value="free">Miễn phí (Free)</option>
+                <option value="plus">Gói Plus</option>
+                <option value="premium">Gói Premium</option>
+              </select>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                aria-label="Lọc theo trạng thái"
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border outline-hidden cursor-pointer ${
+                  isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <option value="all">Trạng thái: Tất cả</option>
+                <option value="active">Đang hoạt động</option>
+                <option value="locked">Bị khóa ({lockedCount})</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Spacious SaaS Accounts Table */}
+          <div
+            className={`rounded-2xl border overflow-hidden ${
+              isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-slate-200/90 shadow-xs'
+            }`}
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1160px] text-left text-xs border-collapse">
+                <thead
+                  className={`border-b text-[11px] font-bold uppercase tracking-wider ${
+                    isDark ? 'bg-zinc-800/70 border-zinc-800 text-zinc-400' : 'bg-slate-50 border-slate-200 text-slate-500'
+                  }`}
+                >
+                  <tr>
+                    <th className="py-3.5 px-4 min-w-[260px]">Tài khoản &amp; Họ tên</th>
+                    <th className="py-3.5 px-4 min-w-[155px]">Vai trò</th>
+                    <th className="py-3.5 px-4 min-w-[175px]">Trường học / Lớp &amp; Môn</th>
+                    <th className="py-3.5 px-4 min-w-[195px]">Liên hệ (Email / SĐT)</th>
+                    <th className="py-3.5 px-4 min-w-[130px]">Gói cước hiện tại</th>
+                    <th className="py-3.5 px-4 min-w-[125px]">Trạng thái</th>
+                    <th className="py-3.5 px-4 text-right min-w-[310px]">Điều khiển &amp; Nâng cấp</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/80">
+                  {loading && accounts.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-10 text-center text-slate-400">
+                        Đang tải danh sách tài khoản từ hệ thống...
+                      </td>
+                    </tr>
+                  ) : filteredAccounts.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-10 text-center text-slate-400">
+                        Không tìm thấy tài khoản nào phù hợp với bộ lọc hiện tại.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredAccounts.map((account, index) => {
+                      const isSuperAdmin = account.id === 'admin-mac-khanh-duy';
+                      const isAdmin = account.role === 'admin' || isSuperAdmin;
+                      const isTeacher = account.role === 'teacher';
+                      const isPlus = account.plan === 'plus';
+                      const isPremium = account.plan === 'premium';
+                      const isLocked = account.status === 'locked';
+                      const xpValue = Number(account.xp || 0);
+                      const levelValue = account.level || calculateLevel(xpValue).level;
+
+                      return (
+                        <tr
+                          key={`${account.id}-${index}`}
+                          className={`transition-colors ${
+                            isLocked
+                              ? 'bg-rose-500/[0.04] hover:bg-rose-500/[0.07]'
+                              : 'hover:bg-slate-50/80 dark:hover:bg-zinc-800/40'
+                          }`}
+                        >
+                          {/* Avatar + Name + ID + Real Online/Offline Dot + Level/XP */}
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="relative shrink-0">
+                                <img
+                                  src={
+                                    account.avatar ||
+                                    `https://api.dicebear.com/7.x/${
+                                      isTeacher || isAdmin ? 'personas' : 'avataaars'
+                                    }/svg?seed=${encodeURIComponent(account.name)}`
+                                  }
+                                  alt={account.name}
+                                  className="w-10 h-10 rounded-full object-cover bg-slate-100 dark:bg-zinc-800 ring-2 ring-slate-200 dark:ring-zinc-700"
+                                />
+                                <span
+                                  title={account.isOnline ? 'Đang online' : 'Ngoại tuyến'}
+                                  className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ring-2 ${
+                                    isDark ? 'ring-zinc-900' : 'ring-white'
+                                  } ${
+                                    isLocked
+                                      ? 'bg-rose-500'
+                                      : account.isOnline
+                                      ? 'bg-emerald-500'
+                                      : 'bg-slate-400'
+                                  }`}
+                                />
+                              </div>
+
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-bold text-sm text-slate-900 dark:text-white truncate max-w-[190px]">
+                                    {account.name}
+                                  </span>
+                                  {isPremium && (
+                                    <Crown className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                                  )}
+                                  {isPlus && (
+                                    <Zap className="w-3.5 h-3.5 text-emerald-500 fill-emerald-500 shrink-0" />
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-zinc-400">
+                                  <span className="font-mono truncate max-w-[120px]" title={account.id}>
+                                    {account.id}
+                                  </span>
+                                  <span>•</span>
+                                  <span
+                                    className={`inline-flex items-center gap-1 font-medium whitespace-nowrap ${
+                                      isLocked
+                                        ? 'text-rose-500'
+                                        : account.isOnline
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-slate-500 dark:text-zinc-400'
+                                    }`}
+                                  >
+                                    {isLocked
+                                      ? 'Bị khóa'
+                                      : account.isOnline
+                                      ? 'Đang online'
+                                      : `Ngoại tuyến · ${account.lastActive || 'Chưa rõ'}`}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                                  Lv.{levelValue} • {xpValue.toLocaleString('vi-VN')} XP
+                                </div>
+                              </div>
                             </div>
-                            <span className="text-[10px] font-mono text-slate-400 dark:text-zinc-500">
-                              ID: {account.id} • {account.lastActive || 'Hoạt động'}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
+                          </td>
 
-                      {/* Role */}
-                      <td className="py-3 px-4">
-                        {account.role === 'admin' ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 shadow-2xs">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                            <span>Khách Trải Nghiệm (Đã Reset)</span>
-                          </span>
-                        ) : isTeacher ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                            <GraduationCap className="w-3 h-3 text-emerald-600" />
-                            <span>Thầy/Cô Giáo</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
-                            <BookOpen className="w-3 h-3 text-blue-600" />
-                            <span>Học Sinh</span>
-                          </span>
-                        )}
-                      </td>
+                          {/* Distinct Role Badges */}
+                          <td className="py-3.5 px-4">
+                            {isAdmin ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/40 whitespace-nowrap">
+                                <ShieldCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                <span>Quản trị viên (Admin)</span>
+                              </span>
+                            ) : isTeacher ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+                                <GraduationCap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <span>Thầy/Cô Giáo</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/30 whitespace-nowrap">
+                                <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                                <span>Học Sinh</span>
+                              </span>
+                            )}
+                          </td>
 
-                      {/* School & Subject/Grade */}
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-700 dark:text-zinc-300">
-                          {account.school || 'THCS'}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-                          {account.subject || account.grade || 'Toàn khoa'}
-                        </div>
-                      </td>
+                          {/* School & Grade/Subject */}
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold text-slate-800 dark:text-zinc-200 truncate max-w-[175px]">
+                              {account.school || 'THCS Max10'}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate max-w-[175px]">
+                              {account.subject || account.grade || 'Toàn khoa'}
+                            </div>
+                          </td>
 
-                      {/* Contact */}
-                      <td className="py-3 px-4">
-                        <div className="font-mono text-slate-700 dark:text-zinc-300 text-[11px]">
-                          {account.email || account.emailOrPhone || `${account.name.toLowerCase()}@max10.edu.vn`}
-                        </div>
-                        <div className="font-mono text-slate-500 dark:text-zinc-400 text-[10px]">
-                          SĐT: {account.phone || '0778901259'}
-                        </div>
-                      </td>
+                          {/* Contact Info */}
+                          <td className="py-3.5 px-4">
+                            <div className="font-mono text-slate-700 dark:text-zinc-300 text-[11px] truncate max-w-[190px]">
+                              {account.email || account.emailOrPhone || 'Chưa cập nhật'}
+                            </div>
+                            <div className="font-mono text-slate-500 dark:text-zinc-400 text-[11px] mt-0.5 tabular-nums">
+                              SĐT: {account.phone || 'Chưa cập nhật'}
+                            </div>
+                          </td>
 
-                      {/* Current Plan */}
-                      <td className="py-3 px-4">
-                        {isPremium ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-2xs">
-                            <Crown className="w-3 h-3" />
-                            <span>PREMIUM</span>
-                          </span>
-                        ) : isPlus ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-2xs">
-                            <Zap className="w-3 h-3 fill-white" />
-                            <span>PLUS</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400">
-                            Miễn Phí
-                          </span>
-                        )}
-                      </td>
+                          {/* Plan Badge with Crown / Zap */}
+                          <td className="py-3.5 px-4">
+                            {isPremium ? (
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 text-white shadow-xs whitespace-nowrap">
+                                <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                <span>PREMIUM</span>
+                              </span>
+                            ) : isPlus ? (
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs whitespace-nowrap">
+                                <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
+                                <span>PLUS</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 whitespace-nowrap">
+                                Free
+                              </span>
+                            )}
+                          </td>
 
-                      {/* Status */}
-                      <td className="py-3 px-4">
-                        {account.status === 'active' ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Hoạt động</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-500">
-                            <Lock className="w-3.5 h-3.5" />
-                            <span>Tạm khóa</span>
-                          </span>
-                        )}
-                      </td>
+                          {/* Status Badge */}
+                          <td className="py-3.5 px-4">
+                            {isLocked ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/35 whitespace-nowrap">
+                                <Lock className="w-3 h-3 shrink-0" />
+                                <span>Bị khóa</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                <span>Hoạt động</span>
+                              </span>
+                            )}
+                          </td>
 
-                      {/* Actions */}
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-1.5 justify-end">
-                          {account.role === 'admin' && false ? (
-                            null
-                          ) : (
-                            <>
-                              {/* Upgrade to Plus */}
+                          {/* Controls & Actions */}
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="inline-flex items-center gap-1.5 justify-end flex-nowrap">
                               <button
                                 type="button"
                                 onClick={() => handleUpdatePlan(account.id, isPlus ? 'free' : 'plus')}
-                                className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                                  isPlus
-                                    ? 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border-slate-300'
-                                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500 hover:text-white'
+                                disabled={isSuperAdmin}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 ${
+                                  isSuperAdmin
+                                    ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-zinc-800 text-slate-400 border-slate-200 dark:border-zinc-700'
+                                    : isPlus
+                                    ? 'cursor-pointer bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-300 dark:border-zinc-700 hover:bg-slate-200'
+                                    : 'cursor-pointer bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-600 hover:text-white'
                                 }`}
-                                title="Nâng cấp hoặc chuyển về Plus"
+                                title={isPlus ? 'Hạ về gói Miễn phí' : 'Nâng lên gói Plus'}
                               >
                                 {isPlus ? 'Hạ Free' : 'Lên Plus'}
                               </button>
 
-                              {/* Upgrade to Premium */}
                               <button
                                 type="button"
                                 onClick={() => handleUpdatePlan(account.id, isPremium ? 'free' : 'premium')}
-                                className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                                  isPremium
-                                    ? 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border-slate-300'
-                                    : 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30 hover:bg-purple-600 hover:text-white'
+                                disabled={isSuperAdmin}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 ${
+                                  isSuperAdmin
+                                    ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-zinc-800 text-slate-400 border-slate-200 dark:border-zinc-700'
+                                    : isPremium
+                                    ? 'cursor-pointer bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-300 dark:border-zinc-700 hover:bg-slate-200'
+                                    : 'cursor-pointer bg-purple-500/12 text-purple-700 dark:text-purple-300 border-purple-500/30 hover:bg-purple-600 hover:text-white'
                                 }`}
-                                title="Nâng cấp thẳng lên Premium VIP"
+                                title={isPremium ? 'Hạ về gói Miễn phí' : 'Nâng lên gói Premium'}
                               >
                                 {isPremium ? 'Hạ Free' : 'Lên Premium'}
                               </button>
 
-                              {/* Tài khoản luôn ở trạng thái mở */}
-
-                              {/* Reset Account */}
+                              {/* View Activity Details */}
                               <button
                                 type="button"
-                                onClick={() => handleResetAccount(account.id, account.name)}
-                                className="p-1.5 rounded-lg border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/15 transition-colors cursor-pointer"
-                                title={`Reset tài khoản ${account.name} về mặc định`}
+                                onClick={() => openActivityModal(account)}
+                                className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                                  isDark
+                                    ? 'border-zinc-700 text-sky-400 hover:bg-sky-500/15'
+                                    : 'border-slate-200 text-sky-600 hover:bg-sky-50'
+                                }`}
+                                title="Xem chi tiết hoạt động, lịch sử đăng nhập & thanh toán"
                               >
-                                <RotateCcw className="w-3.5 h-3.5" />
+                                <Activity className="w-3.5 h-3.5" />
+                              </button>
+
+                              {/* Edit Info, Role & XP */}
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(account)}
+                                className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                                  isDark
+                                    ? 'border-zinc-700 text-indigo-400 hover:bg-indigo-500/15'
+                                    : 'border-slate-200 text-indigo-600 hover:bg-indigo-50'
+                                }`}
+                                title="Chỉnh sửa thông tin, đổi vai trò & điểm XP"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+
+                              {/* Lock / Unlock Account */}
+                              <button
+                                type="button"
+                                disabled={isSuperAdmin}
+                                onClick={() => handleToggleStatus(account)}
+                                className={`p-1.5 rounded-lg border transition-colors shrink-0 ${
+                                  isSuperAdmin
+                                    ? 'opacity-35 cursor-not-allowed border-slate-200 dark:border-zinc-700 text-slate-400'
+                                    : isLocked
+                                    ? 'cursor-pointer border-emerald-500/40 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'
+                                    : 'cursor-pointer border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/15'
+                                }`}
+                                title={isLocked ? `Mở khóa tài khoản ${account.name}` : `Tạm khóa tài khoản ${account.name}`}
+                              >
+                                {isLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                              </button>
+
+                              {/* Reset Password & Defaults */}
+                              <button
+                                type="button"
+                                disabled={isSuperAdmin}
+                                onClick={() => handleResetAccount(account.id, account.name)}
+                                className={`p-1.5 rounded-lg border transition-colors shrink-0 ${
+                                  isSuperAdmin
+                                    ? 'opacity-35 cursor-not-allowed border-slate-200 dark:border-zinc-700 text-slate-400'
+                                    : 'cursor-pointer border-amber-500/35 text-amber-600 dark:text-amber-400 hover:bg-amber-500/15'
+                                }`}
+                                title={`Reset mật khẩu & gói cước cho ${account.name}`}
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
                               </button>
 
                               {/* Delete Account */}
                               <button
                                 type="button"
+                                disabled={isSuperAdmin}
                                 onClick={() => handleDeleteAccount(account.id, account.name)}
-                                className="p-1.5 rounded-lg border border-rose-500/30 text-rose-500 hover:bg-rose-500/15 transition-colors cursor-pointer"
+                                className={`p-1.5 rounded-lg border transition-colors shrink-0 ${
+                                  isSuperAdmin
+                                    ? 'opacity-35 cursor-not-allowed border-slate-200 dark:border-zinc-700 text-slate-400'
+                                    : 'cursor-pointer border-rose-500/35 text-rose-500 hover:bg-rose-500/15'
+                                }`}
                                 title={`Xóa vĩnh viễn tài khoản ${account.name}`}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
-  )}
+      )}
 
       {/* TAB 4: HỆ THỐNG BẢO MẬT CHỐNG HACK & TỰ ĐỘNG BAN XÓA TÀI KHOẢN VĨNH VIỄN */}
       {activeCenterTab === 'security' && (
@@ -2517,8 +2963,8 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-zinc-800 mb-4">
               <h3 className="text-lg font-black flex items-center gap-2">
-                <Plus className="w-5 h-5 text-emerald-500" />
-                <span>Thêm Tài Khoản Giáo Viên / Học Sinh Mới</span>
+                <Plus className="w-5 h-5 text-indigo-500" />
+                <span>Tạo Tài Khoản Mới</span>
               </h3>
               <button
                 type="button"
@@ -2537,7 +2983,7 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
                   required
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Ví dụ: Thầy Lê Văn Hùng, Nguyễn Minh Khang..."
+                  placeholder="Ví dụ: Nguyễn Minh Khang, Thầy Lê Văn Hùng..."
                   className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
                     isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
@@ -2554,8 +3000,9 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
                       isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
                     }`}
                   >
-                    <option value="teacher">Thầy/Cô Giáo</option>
                     <option value="student">Học Sinh</option>
+                    <option value="teacher">Thầy/Cô Giáo</option>
+                    <option value="admin">Quản trị viên (Admin)</option>
                   </select>
                 </div>
 
@@ -2569,20 +3016,20 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
                     }`}
                   >
                     <option value="free">Miễn phí (Free)</option>
-                    <option value="plus">Gói Plus (80k - 100k)</option>
-                    <option value="premium">Gói Premium (400k - 500k)</option>
+                    <option value="plus">Gói Plus</option>
+                    <option value="premium">Gói Premium</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold mb-1">Email hoặc SĐT:</label>
+                  <label className="block font-bold mb-1">Email:</label>
                   <input
                     type="text"
                     value={newEmailOrPhone}
                     onChange={(e) => setNewEmailOrPhone(e.target.value)}
-                    placeholder="hung.le@gmail.com hoặc 0912..."
+                    placeholder="khang.nguyen@gmail.com"
                     className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
                       isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
                     }`}
@@ -2590,8 +3037,23 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
                 </div>
 
                 <div>
+                  <label className="block font-bold mb-1">Số điện thoại:</label>
+                  <input
+                    type="text"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="0912345678"
+                    className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
+                      isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
                   <label className="block font-bold mb-1">
-                    {newRole === 'teacher' ? 'Môn giảng dạy:' : 'Khối lớp:'}
+                    {newRole === 'teacher' ? 'Môn giảng dạy:' : newRole === 'admin' ? 'Phòng ban:' : 'Khối lớp:'}
                   </label>
                   <input
                     type="text"
@@ -2599,6 +3061,19 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
                     onChange={(e) => setNewGradeOrSubject(e.target.value)}
                     placeholder={newRole === 'teacher' ? 'Ví dụ: Toán học' : 'Ví dụ: Lớp 9A1'}
                     className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
+                      isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1">Điểm XP ban đầu:</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newXp}
+                    onChange={(e) => setNewXp(Number(e.target.value))}
+                    className={`w-full px-3 py-2 rounded-xl border outline-hidden tabular-nums ${
                       isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
                     }`}
                   />
@@ -2628,12 +3103,392 @@ export const Max10ControlCenter: React.FC<Max10ControlCenterProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-md cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md cursor-pointer"
                 >
                   Tạo Tài Khoản Ngay
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Chỉnh Sửa Thông Tin, Vai Trò & XP/Level */}
+      {editingAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div
+            className={`w-full max-w-lg rounded-3xl p-6 shadow-2xl border ${
+              isDark ? 'bg-zinc-900 border-zinc-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-zinc-800 mb-4">
+              <div>
+                <h3 className="text-lg font-black flex items-center gap-2">
+                  <Pencil className="w-4 h-4 text-indigo-500" />
+                  <span>Chỉnh Sửa Tài Khoản</span>
+                </h3>
+                <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+                  ID: {editingAccount.id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingAccount(null)}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditAccount} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Họ và Tên:</label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
+                    isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
+                  }`}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Email:</label>
+                  <input
+                    type="text"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
+                      isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Số điện thoại:</label>
+                  <input
+                    type="text"
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    placeholder="0912..."
+                    className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
+                      isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Vai trò hệ thống:</label>
+                  <select
+                    value={editRole}
+                    disabled={editingAccount.id === 'admin-mac-khanh-duy'}
+                    onChange={(e) => setEditRole(e.target.value as any)}
+                    className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
+                      isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  >
+                    <option value="student">Học Sinh</option>
+                    <option value="teacher">Thầy/Cô Giáo</option>
+                    <option value="admin">Quản trị viên (Admin)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1">Gói cước:</label>
+                  <select
+                    value={editPlan}
+                    disabled={editingAccount.id === 'admin-mac-khanh-duy'}
+                    onChange={(e) => setEditPlan(e.target.value as any)}
+                    className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
+                      isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  >
+                    <option value="free">Miễn phí (Free)</option>
+                    <option value="plus">Gói Plus</option>
+                    <option value="premium">Gói Premium</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Trường học:</label>
+                  <input
+                    type="text"
+                    value={editSchool}
+                    onChange={(e) => setEditSchool(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
+                      isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">
+                    {editRole === 'teacher' ? 'Môn giảng dạy:' : 'Khối / Lớp học:'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editGradeOrSubject}
+                    onChange={(e) => setEditGradeOrSubject(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl border outline-hidden ${
+                      isDark ? 'bg-zinc-800 border-zinc-700 text-white' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-indigo-700 dark:text-indigo-300">
+                    Điểm kinh nghiệm (XP) &amp; Cấp bậc:
+                  </label>
+                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-600 text-white tabular-nums">
+                    Cấp {calculateLevel(editXp).level} • {calculateLevel(editXp).title}
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={editXp}
+                  onChange={(e) => setEditXp(Math.max(0, Number(e.target.value) || 0))}
+                  className={`w-full px-3 py-2 rounded-xl border outline-hidden tabular-nums font-bold ${
+                    isDark ? 'bg-zinc-900 border-zinc-700 text-white' : 'bg-white border-indigo-200 text-slate-900'
+                  }`}
+                />
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-200 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingAccount(null)}
+                  className="px-4 py-2 rounded-xl border text-xs font-bold hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold shadow-md cursor-pointer"
+                >
+                  {savingEdit ? 'Đang lưu...' : 'Lưu Thay Đổi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Xem Chi Tiết Hoạt Động Người Dùng */}
+      {activityAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div
+            className={`w-full max-w-2xl max-h-[88vh] flex flex-col rounded-3xl shadow-2xl border overflow-hidden ${
+              isDark ? 'bg-zinc-900 border-zinc-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-zinc-800">
+              <div className="flex items-center gap-3">
+                <img
+                  src={
+                    activityAccount.avatar ||
+                    `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(activityAccount.name)}`
+                  }
+                  alt={activityAccount.name}
+                  className="w-11 h-11 rounded-full object-cover ring-2 ring-indigo-500/40"
+                />
+                <div>
+                  <h3 className="text-base font-black">{activityAccount.name}</h3>
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+                    ID: {activityAccount.id} · {activityAccount.email || activityAccount.emailOrPhone}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivityAccount(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5 text-xs">
+              {loadingActivity ? (
+                <div className="py-12 text-center text-slate-400">
+                  Đang tải lịch sử hoạt động, XP &amp; biên lai thanh toán...
+                </div>
+              ) : (
+                <>
+                  {/* Quick Overview KPIs */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className={`p-3 rounded-2xl border ${isDark ? 'bg-zinc-800/60 border-zinc-700' : 'bg-slate-50 border-slate-200'}`}>
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Cấp bậc &amp; XP</div>
+                      <div className="text-base font-black text-indigo-600 dark:text-indigo-400 mt-1 tabular-nums">
+                        Lv.{activityData?.level ?? activityAccount.level ?? 1}
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        {Number(activityData?.xp ?? activityAccount.xp ?? 0).toLocaleString('vi-VN')} XP
+                      </div>
+                    </div>
+
+                    <div className={`p-3 rounded-2xl border ${isDark ? 'bg-zinc-800/60 border-zinc-700' : 'bg-slate-50 border-slate-200'}`}>
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Tin nhắn</div>
+                      <div className="text-base font-black text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
+                        {(activityData?.statsSummary?.communityMessages || 0) +
+                          (activityData?.statsSummary?.directMessages || 0)}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Nhóm &amp; Chat 1-1
+                      </div>
+                    </div>
+
+                    <div className={`p-3 rounded-2xl border ${isDark ? 'bg-zinc-800/60 border-zinc-700' : 'bg-slate-50 border-slate-200'}`}>
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Thi đấu 1v1</div>
+                      <div className="text-base font-black text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
+                        {activityData?.statsSummary?.duelWins || 0} thắng
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        / {activityData?.statsSummary?.duelPlayed || 0} trận
+                      </div>
+                    </div>
+
+                    <div className={`p-3 rounded-2xl border ${isDark ? 'bg-zinc-800/60 border-zinc-700' : 'bg-slate-50 border-slate-200'}`}>
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Gói &amp; Trạng thái</div>
+                      <div className="text-sm font-black uppercase text-purple-600 dark:text-purple-400 mt-1">
+                        {activityAccount.plan}
+                      </div>
+                      <div className={`text-[11px] font-bold ${activityAccount.status === 'locked' ? 'text-rose-500' : 'text-emerald-500'}`}>
+                        {activityAccount.status === 'locked' ? 'Đang bị khóa' : 'Đang hoạt động'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Login History */}
+                  <div className="space-y-2">
+                    <h4 className="font-extrabold text-sm flex items-center gap-1.5">
+                      <Clock className="w-4 h-4 text-sky-500" />
+                      <span>Lịch sử đăng nhập gần đây ({activityData?.loginHistory?.length || 0})</span>
+                    </h4>
+                    {!activityData?.loginHistory?.length ? (
+                      <p className="text-slate-400 py-3 px-4 rounded-xl border border-dashed border-slate-300 dark:border-zinc-700">
+                        Chưa ghi nhận phiên đăng nhập nào trên hệ thống.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                        {activityData.loginHistory.map((log: any) => (
+                          <div
+                            key={log.id}
+                            className={`flex items-center justify-between px-3 py-2 rounded-xl border ${
+                              isDark ? 'bg-zinc-800/50 border-zinc-800' : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            <span className="font-semibold">
+                              Đăng nhập qua <span className="uppercase text-indigo-500">{log.provider || 'Max10'}</span>
+                            </span>
+                            <span className="font-mono text-[11px] text-slate-500">{log.timeStr}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Payment Receipts */}
+                  <div className="space-y-2">
+                    <h4 className="font-extrabold text-sm flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-purple-500" />
+                      <span>Lịch sử thanh toán &amp; nâng cấp ({activityData?.receipts?.length || 0})</span>
+                    </h4>
+                    {!activityData?.receipts?.length ? (
+                      <p className="text-slate-400 py-3 px-4 rounded-xl border border-dashed border-slate-300 dark:border-zinc-700">
+                        Chưa có giao dịch nâng cấp gói cước nào được ghi nhận cho tài khoản này.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                        {activityData.receipts.map((r: any, idx: number) => (
+                          <div
+                            key={r.id || idx}
+                            className={`flex items-center justify-between px-3 py-2 rounded-xl border ${
+                              isDark ? 'bg-zinc-800/50 border-zinc-800' : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            <div>
+                              <span className="font-bold uppercase text-purple-600 dark:text-purple-400">
+                                {r.plan || r.targetPlan || 'VIP'}
+                              </span>
+                              <span className="text-slate-500 ml-2">{r.note || r.method || 'VietQR'}</span>
+                            </div>
+                            <span className="font-bold text-emerald-600 tabular-nums">
+                              {Number(r.amount || 0).toLocaleString('vi-VN')}đ
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Hộp Thoại Xác Nhận An Toàn (Thay thế window.confirm) */}
+      {confirmDialog && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in">
+          <div
+            className={`w-full max-w-md rounded-3xl p-6 shadow-2xl border space-y-4 ${
+              isDark ? 'bg-zinc-900 border-zinc-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  confirmDialog.tone === 'danger'
+                    ? 'bg-rose-500/15 text-rose-500'
+                    : confirmDialog.tone === 'warning'
+                    ? 'bg-amber-500/15 text-amber-500'
+                    : 'bg-indigo-500/15 text-indigo-500'
+                }`}
+              >
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-black">{confirmDialog.title}</h3>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+                  {confirmDialog.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-zinc-800">
+              <button
+                type="button"
+                disabled={confirmBusy}
+                onClick={() => setConfirmDialog(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-zinc-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={confirmBusy}
+                onClick={runConfirmedAction}
+                className={`px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm cursor-pointer disabled:opacity-60 ${
+                  confirmDialog.tone === 'danger'
+                    ? 'bg-rose-600 hover:bg-rose-500'
+                    : confirmDialog.tone === 'warning'
+                    ? 'bg-amber-600 hover:bg-amber-500'
+                    : 'bg-indigo-600 hover:bg-indigo-500'
+                }`}
+              >
+                {confirmBusy ? 'Đang xử lý...' : confirmDialog.confirmLabel}
+              </button>
+            </div>
           </div>
         </div>
       )}

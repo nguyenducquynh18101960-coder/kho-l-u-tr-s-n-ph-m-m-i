@@ -53,8 +53,11 @@ import type { SubscriptionPlan } from './PricingUpgradeModal';
 import {
   SPIN_MUSIC_CATALOG,
   SpinMusicTrack,
+  LyricsLanguage,
   STORAGE_KEY_SELECTED_SPIN_TRACK,
+  STORAGE_KEY_SPIN_LYRICS_LANG,
   getPresetStepMs,
+  getTrackLyrics,
   playPresetSynthTick,
 } from './XpSpinMusicCatalog';
 import { MusicLibraryModal } from './MusicLibraryModal';
@@ -501,6 +504,14 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
   const [musicMutedByUser, setMusicMutedByUser] = useState<boolean>(false);
   const [vocalLyricsEnabled, setVocalLyricsEnabled] = useState<boolean>(false);
+  const [lyricsLanguage, setLyricsLanguage] = useState<LyricsLanguage>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_SPIN_LYRICS_LANG);
+      return saved === 'en' ? 'en' : 'vi';
+    } catch {
+      return 'vi';
+    }
+  });
   const [lyricLineIdx, setLyricLineIdx] = useState<number>(0);
   const [customMusicUrl, setCustomMusicUrl] = useState<string | null>(null);
   const [customMusicName, setCustomMusicName] = useState<string>('');
@@ -543,6 +554,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const synthCtxRef = useRef<AudioContext | null>(null);
   const customMusicUrlRef = useRef<string | null>(null);
   const vocalLyricsRef = useRef<boolean>(false);
+  const lyricsLanguageRef = useRef<LyricsLanguage>(lyricsLanguage);
 
   const activeCountry = useMemo(
     () => getCountryByCode(selectedCountryCode),
@@ -652,19 +664,39 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     }
   }, [vocalLyricsEnabled]);
 
-  const speakLyricLine = (line: string) => {
+  useEffect(() => {
+    lyricsLanguageRef.current = lyricsLanguage;
+    try {
+      localStorage.setItem(STORAGE_KEY_SPIN_LYRICS_LANG, lyricsLanguage);
+    } catch {}
+  }, [lyricsLanguage]);
+
+  const speakLyricLine = (line: string, langOverride?: LyricsLanguage) => {
     if (!vocalLyricsRef.current || typeof window === 'undefined' || !('speechSynthesis' in window)) {
       return;
     }
+    const targetLang = langOverride ?? lyricsLanguageRef.current;
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(line);
-      utter.lang = 'vi-VN';
+      utter.lang = targetLang === 'en' ? 'en-US' : 'vi-VN';
       utter.rate = 0.96;
       utter.pitch = 1.05;
       utter.volume = 0.85;
       window.speechSynthesis.speak(utter);
     } catch {}
+  };
+
+  const handleChangeLyricsLanguage = (lang: LyricsLanguage) => {
+    setLyricsLanguage(lang);
+    lyricsLanguageRef.current = lang;
+    if (vocalLyricsRef.current && musicEnabled && activeTrackId !== 'custom-file') {
+      const lines = getTrackLyrics(activeCatalogTrack, lang);
+      const currentLine = lines[lyricLineIdx % lines.length];
+      if (currentLine) {
+        speakLyricLine(currentLine, lang);
+      }
+    }
   };
 
   const stopSynthLoop = () => {
@@ -694,17 +726,19 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     const targetTrack = trackOverride || activeCatalogTrack;
     let step = 0;
     setLyricLineIdx(0);
-    if (targetTrack.lyrics[0]) {
-      speakLyricLine(targetTrack.lyrics[0]);
+    const initialLines = getTrackLyrics(targetTrack, lyricsLanguageRef.current);
+    if (initialLines[0]) {
+      speakLyricLine(initialLines[0], lyricsLanguageRef.current);
     }
 
     const playStep = () => {
       if (!synthCtxRef.current || synthCtxRef.current.state === 'closed') return;
       playPresetSynthTick(synthCtxRef.current, targetTrack.preset, step, targetTrack);
-      if (step > 0 && step % 16 === 0 && targetTrack.lyrics.length > 0) {
-        const nextLine = Math.floor(step / 16) % targetTrack.lyrics.length;
+      const activeLines = getTrackLyrics(targetTrack, lyricsLanguageRef.current);
+      if (step > 0 && step % 16 === 0 && activeLines.length > 0) {
+        const nextLine = Math.floor(step / 16) % activeLines.length;
         setLyricLineIdx(nextLine);
-        speakLyricLine(targetTrack.lyrics[nextLine]);
+        speakLyricLine(activeLines[nextLine], lyricsLanguageRef.current);
       }
       step += 1;
     };
@@ -1804,23 +1838,63 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </p>
 
                 {activeTrackId !== 'custom-file' && (
-                  <div className="px-3 py-2 rounded-xl bg-slate-950/80 border border-white/10 flex items-center justify-between gap-2">
-                    <p className="text-[11px] italic text-sky-200 truncate flex-1">
-                      ♪ {activeCatalogTrack.lyrics[lyricLineIdx % activeCatalogTrack.lyrics.length]}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setVocalLyricsEnabled((v) => !v)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer border ${
-                        vocalLyricsEnabled
-                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                          : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
-                      }`}
-                      title="Bật/tắt giọng đọc lời bài hát theo nhạc"
-                    >
-                      <Mic className="w-3 h-3 shrink-0" />
-                      <span>{vocalLyricsEnabled ? 'Đang hát lời' : 'Đọc lời'}</span>
-                    </button>
+                  <div className="px-3 py-2 rounded-xl bg-slate-950/80 border border-white/10 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] italic text-sky-200 truncate flex-1">
+                        ♪{' '}
+                        {
+                          getTrackLyrics(activeCatalogTrack, lyricsLanguage)[
+                            lyricLineIdx % getTrackLyrics(activeCatalogTrack, lyricsLanguage).length
+                          ]
+                        }
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setVocalLyricsEnabled((v) => !v)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer border ${
+                          vocalLyricsEnabled
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                            : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                        }`}
+                        title="Bật/tắt giọng đọc lời bài hát theo nhạc"
+                      >
+                        <Mic className="w-3 h-3 shrink-0" />
+                        <span>{vocalLyricsEnabled ? 'Đang hát lời' : 'Đọc lời'}</span>
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/5">
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        Ngôn ngữ lời nhạc:
+                      </span>
+                      <div
+                        className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-900 border border-slate-800"
+                        role="group"
+                        aria-label="Chọn ngôn ngữ lời bài hát"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleChangeLyricsLanguage('vi')}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                            lyricsLanguage === 'vi'
+                              ? 'bg-emerald-400 text-slate-950'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          Tiếng Việt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleChangeLyricsLanguage('en')}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                            lyricsLanguage === 'en'
+                              ? 'bg-sky-400 text-slate-950'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          English
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2324,6 +2398,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         activeTrackId={activeTrackId}
         customMusicName={customMusicName}
         isMusicPlaying={musicEnabled}
+        lyricsLanguage={lyricsLanguage}
+        onChangeLyricsLanguage={handleChangeLyricsLanguage}
         onSelectTrack={handleSelectCatalogTrack}
         onUploadCustomFile={handleUploadCustomMusicFile}
         onOpenPricing={onOpenPricing}

@@ -265,6 +265,7 @@ async function startServer() {
   app.get("/sw.js", (_req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Service-Worker-Allowed", "/");
     const swPath = path.resolve(process.cwd(), "public", "sw.js");
     if (fs.existsSync(swPath)) {
@@ -7873,6 +7874,23 @@ Yêu cầu kịch bản video gồm:
       updatedAt: number;
       author: string;
     } | null;
+    accountOverrides?: Record<
+      string,
+      {
+        plan?: string;
+        status?: "active" | "locked" | "deleted";
+        role?: "student" | "teacher" | "admin";
+        name?: string;
+        phone?: string;
+        email?: string;
+        school?: string;
+        gradeOrSubject?: string;
+        xp?: number;
+        level?: number;
+        passwordResetAt?: number;
+        updatedAt?: number;
+      }
+    >;
   }
 
   const scrubSensitiveContactText = (val?: string): string | undefined => {
@@ -8733,50 +8751,92 @@ Yêu cầu kịch bản video gồm:
       teachingClasses,
       schoolName,
       studentClass,
+      grade,
+      xp,
+      level,
     } = req.body;
-    if (!name || !name.trim()) {
+    if (!name || !String(name).trim()) {
       return res.status(400).json({ success: false, error: "Name is required" });
     }
 
     const db = loadSocialDb();
-    const userId = id || `user-${Date.now()}`;
+    const userId = String(id || `user-${Date.now()}`).trim();
     const existingIndex = db.users.findIndex((u) => u.id === userId);
-    const cleanSlug = name
+    const existingUser = existingIndex >= 0 ? db.users[existingIndex] : null;
+    const override = db.accountOverrides?.[userId];
+
+    // Enforce admin account lock (never lock super admin)
+    if (
+      userId !== "admin-mac-khanh-duy" &&
+      (override?.status === "locked" || existingUser?.status === "locked")
+    ) {
+      return res.status(403).json({
+        success: false,
+        locked: true,
+        error: "Tài khoản này đã bị Quản trị viên tạm khóa quyền truy cập.",
+      });
+    }
+
+    const cleanSlug = String(name)
       .trim()
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]/g, "");
 
+    const resolvedXp =
+      typeof override?.xp === "number"
+        ? override.xp
+        : typeof xp === "number" && Number.isFinite(xp)
+        ? Math.max(0, Math.floor(xp))
+        : Number(existingUser?.xp || 0);
+    const resolvedLevel =
+      typeof override?.level === "number"
+        ? override.level
+        : typeof level === "number" && Number.isFinite(level)
+        ? Math.max(1, Math.floor(level))
+        : Number(existingUser?.level || 1);
+
     const userObj = {
       id: userId,
-      name: name.trim(),
-      email: (email && String(email).trim()) || `${cleanSlug || "user"}@max10.edu.vn`,
-      phone: phone ? String(phone).trim() : undefined,
-      avatar: avatar || "",
+      name: override?.name || String(name).trim(),
+      email:
+        override?.email ||
+        (email && String(email).trim()) ||
+        existingUser?.email ||
+        `${cleanSlug || "user"}@max10.edu.vn`,
+      phone: override?.phone || (phone ? String(phone).trim() : existingUser?.phone),
+      avatar: avatar || existingUser?.avatar || "",
       provider,
-      role,
+      role: override?.role || role || existingUser?.role || "student",
       gender,
       dob,
-      plan: plan || "free",
+      plan: override?.plan || existingUser?.plan || plan || "free",
+      status: override?.status === "locked" ? "locked" : "active",
       presenceStatus: presenceStatus || "online",
       isVerifiedTeacher: Boolean(isVerifiedTeacher),
       teacherTitle,
       teacherRoleType,
-      teachingSubject,
+      teachingSubject:
+        override?.role === "teacher" && override?.gradeOrSubject
+          ? override.gradeOrSubject
+          : teachingSubject,
       homeroomClass,
       teachingClasses,
-      schoolName,
-      studentClass,
+      schoolName: override?.school || schoolName || existingUser?.schoolName,
+      studentClass:
+        override?.role !== "teacher" && override?.gradeOrSubject
+          ? override.gradeOrSubject
+          : studentClass || grade || existingUser?.studentClass,
+      xp: resolvedXp,
+      level: resolvedLevel,
       lastActive: Date.now(),
       createdAt:
-        existingIndex >= 0 && db.users[existingIndex]?.createdAt
-          ? db.users[existingIndex].createdAt
-          : new Date().toLocaleDateString("vi-VN"),
+        existingUser?.createdAt || new Date().toLocaleDateString("vi-VN"),
     };
 
     if (existingIndex >= 0) {
-      db.users[existingIndex] = { ...db.users[existingIndex], ...userObj };
+      db.users[existingIndex] = { ...existingUser, ...userObj };
     } else {
       db.users.push(userObj);
     }
@@ -8813,11 +8873,21 @@ Yêu cầu kịch bản video gồm:
     let forceLogout = false;
     let locked = false;
     let vipGift = null;
+    let latestUser: any = null;
 
     if (userId) {
       const user = (db.users || []).find((u: any) => u && u.id === userId);
+      const override = db.accountOverrides?.[userId];
       const nowMs = Date.now();
-      if (user) {
+      const isUserLocked =
+        userId !== "admin-mac-khanh-duy" &&
+        (override?.status === "locked" || user?.status === "locked");
+
+      if (isUserLocked) {
+        locked = true;
+      }
+
+      if (user && !isUserLocked) {
         const prevActive = Number(user.lastActive || 0);
         user.lastActive = nowMs;
         if (!user.presenceStatus || user.presenceStatus === "offline") {
@@ -8828,11 +8898,23 @@ Yêu cầu kịch bản video gồm:
         }
       }
 
+      if (user || override) {
+        latestUser = {
+          name: override?.name || user?.name,
+          role: override?.role || user?.role,
+          plan: override?.plan || user?.plan,
+          xp: typeof override?.xp === "number" ? override.xp : user?.xp,
+          level: typeof override?.level === "number" ? override.level : user?.level,
+          schoolName: override?.school || user?.schoolName,
+          phone: override?.phone || user?.phone,
+          passwordResetAt: override?.passwordResetAt || user?.passwordResetAt,
+        };
+      }
+
       const forcedTs = Number(db.forcedLogoutAt?.[userId] || 0);
       if (forcedTs > 0 && forcedTs > sessionStartedAt && userId !== "admin-mac-khanh-duy") {
         forceLogout = true;
       }
-      locked = false;
       if (db.vipGifts && db.vipGifts[userId]) {
         vipGift = db.vipGifts[userId];
       }
@@ -8843,6 +8925,7 @@ Yêu cầu kịch bản video gồm:
       forceLogout,
       locked,
       vipGift,
+      latestUser,
       pinnedBanner: db.pinnedSystemBanner || null,
       serverTime: Date.now(),
     });
@@ -10556,146 +10639,259 @@ Yêu cầu:
     role: "admin",
     plan: "premium",
     status: "active",
+    xp: 999999,
+    level: 2412,
     avatar: "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
     joinedAt: "13/10/2026",
     lecturesCount: 25,
     questionsCount: 150,
     videosCount: 20,
+    isOnline: true,
+    lastActiveMs: Date.now(),
     lastActive: "Đang online",
     isSuperAdmin: true,
   };
 
-  // Bỏ toàn bộ tài khoản giả - Chỉ duy nhất Mạc Khánh Duy là Quản trị viên
-  const SEED_TEACHERS: any[] = [];
-  const SEED_STUDENTS: any[] = [];
+  // Helper matching src/types/achievements.ts calculateLevel()
+  const computeLevelFromXp = (xpVal: number): number => {
+    const safeXp = Math.max(0, Math.floor(Number.isFinite(xpVal) ? xpVal : 0));
+    if (safeXp < 100) return 1;
+    if (safeXp < 250) return 2;
+    if (safeXp < 500) return 3;
+    if (safeXp < 800) return 4;
+    if (safeXp < 1200) return 5;
+    return Math.min(2412, 6 + Math.floor((safeXp - 1200) / 400));
+  };
 
-  // Persistent in-memory overrides for account plans/status
-  const accountOverrides = new Map<string, { plan?: string; status?: string }>();
+  const isAdminControlAuthorized = (req: express.Request): boolean => {
+    const headerCode = String(req.headers["x-max10-master-code"] || "").trim();
+    return headerCode.length > 0 && headerCode === MASTER_SECURITY_CODE;
+  };
+
+  // Persistent account overrides stored in social_system_db.json (plus legacy Map mirror)
+  const accountOverrides = new Map<
+    string,
+    {
+      plan?: string;
+      status?: "active" | "locked" | "deleted";
+      role?: "student" | "teacher" | "admin";
+      name?: string;
+      phone?: string;
+      email?: string;
+      school?: string;
+      gradeOrSubject?: string;
+      xp?: number;
+      level?: number;
+      passwordResetAt?: number;
+      updatedAt?: number;
+    }
+  >();
+
+  const formatLastActiveDisplay = (lastMs: number, presenceStatus?: string) => {
+    const now = Date.now();
+    const isOnline = Boolean(lastMs > 0 && now - lastMs < 120000 && presenceStatus !== "offline");
+    const lastActive = isOnline
+      ? "Đang online"
+      : lastMs > 0
+      ? `${formatVietnamTime(lastMs)} · ${formatVietnamDate(lastMs)}`
+      : "Chưa hoạt động";
+    return { isOnline, lastActive, lastActiveMs: lastMs };
+  };
+
+  const toEmailSlug = (rawName: string) =>
+    String(rawName || "user")
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]/g, "") || "user";
+
+  const isLegacyPlaceholderId = (id?: string): boolean => {
+    const s = String(id || "");
+    return !s || s.startsWith("mock") || s.startsWith("fake") || s.startsWith("std-") || s === "gv-thuy" || s === "user-quynh";
+  };
 
   app.get("/api/admin/accounts", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({
+        success: false,
+        error: "Yêu cầu xác thực quyền Quản trị viên để xem danh sách tài khoản!",
+      });
+    }
     try {
       const teacherData = getTeacherSystemData();
       const socialData = loadSocialDb();
+      const persistedOverrides = socialData.accountOverrides || {};
 
-      // Deduplicated Map for accounts to guarantee strictly unique keys
-      const allTeachersMap = new Map<string, any>();
-      (teacherData.teachers || [])
-        .filter(
-          (t) =>
-            t.id !== "admin-mac-khanh-duy" &&
-            t.id !== SUPER_ADMIN_ACCOUNT.id &&
-            !t.id.startsWith("mock") &&
-            !t.id.startsWith("fake") &&
-            t.id !== "gv-thuy"
-        )
-        .forEach((t) => {
-          allTeachersMap.set(t.id, {
-            id: t.id,
-            name: t.name,
-            emailOrPhone: t.emailOrPhone,
-            phone: t.emailOrPhone.match(/^[0-9]+$/) ? t.emailOrPhone : "0778901259",
-            school: t.school || "THCS Nguyễn Du",
-            department: t.department || "Tổ Bộ môn",
-            subject: t.subject || "Toán học",
-            role: "teacher",
-            plan: "premium",
-            status: "active",
-            avatar: (t as any).avatar || `https://api.dicebear.com/7.x/personas/svg?seed=${encodeURIComponent(t.name)}`,
-            joinedAt: t.createdAt ? new Date(t.createdAt).toLocaleDateString("vi-VN") : "01/10/2026",
-            lecturesCount: (teacherData.lectures || []).filter((l) => l.teacherId === t.id).length || 5,
-            videosCount: 3,
-            lastActive: "Đang online",
-          });
-        });
-
-      const allStudentsMap = new Map<string, any>();
-      (socialData.users || [])
-        .filter(
-          (u) =>
-            u.id !== "admin-mac-khanh-duy" &&
-            u.id !== SUPER_ADMIN_ACCOUNT.id &&
-            !u.id.startsWith("std-") &&
-            !u.id.startsWith("mock") &&
-            !u.id.startsWith("fake") &&
-            u.id !== "user-quynh"
-        )
-        .forEach((u) => {
-          if (u.role === "teacher") {
-            allTeachersMap.set(u.id, {
-              id: u.id,
-              name: u.name,
-              email: u.email,
-              emailOrPhone: u.email || `${u.name.toLowerCase().replace(/\s+/g, '')}@max10.edu.vn`,
-              phone: u.phone || "Chưa cập nhật",
-              school: u.schoolName || u.school || "THCS Max10",
-              subject: u.teachingSubject || u.subject || "Giáo viên",
-              role: "teacher",
-              plan: u.plan || "free",
-              status: "active",
-              avatar: u.avatar || `https://api.dicebear.com/7.x/personas/svg?seed=${encodeURIComponent(u.name)}`,
-              joinedAt: u.createdAt || "Hôm nay",
-              lecturesCount: 0,
-              videosCount: 0,
-              lastActive: "Đang hoạt động",
-            });
-          } else {
-            allStudentsMap.set(u.id, {
-              id: u.id,
-              name: u.name,
-              email: u.email || `${u.name.toLowerCase().replace(/\s+/g, '')}@max10.edu.vn`,
-              phone: u.phone || "Chưa cập nhật",
-              school: u.schoolName || u.school || "THCS Max10",
-              grade: u.studentClass ? `Lớp ${u.studentClass}` : u.grade || "Lớp 9",
-              role: "student",
-              plan: u.plan || "free",
-              status: "active",
-              avatar: u.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(u.name)}`,
-              joinedAt: u.createdAt || "Hôm nay",
-              questionsCount: 0,
-              videosCount: 0,
-              lastActive: "Đang hoạt động",
-            });
-          }
-        });
-
-      // Apply overrides (always keep account unlocked/active)
-      const teachers = Array.from(allTeachersMap.values()).map((t) => {
-        const override = accountOverrides.get(t.id);
-        return {
-          ...t,
-          plan: override?.plan || t.plan,
-          status: override?.status === "locked" ? "active" : override?.status || t.status,
-        };
-      });
-
-      const students = Array.from(allStudentsMap.values()).map((s) => {
-        const override = accountOverrides.get(s.id);
-        return {
-          ...s,
-          plan: override?.plan || s.plan,
-          status: override?.status === "locked" ? "active" : override?.status || s.status,
-        };
-      });
-
-      // Deduplicate all accounts strictly by unique ID to prevent any duplicate key errors
       const accountMap = new Map<string, any>();
-      accountMap.set(SUPER_ADMIN_ACCOUNT.id, SUPER_ADMIN_ACCOUNT);
-      for (const t of teachers) {
-        if (!accountMap.has(t.id)) {
-          accountMap.set(t.id, t);
-        }
-      }
-      for (const s of students) {
-        if (!accountMap.has(s.id)) {
-          accountMap.set(s.id, s);
-        }
-      }
+
+      // 1. Always keep Super Admin first
+      const superOv = persistedOverrides[SUPER_ADMIN_ACCOUNT.id];
+      const superXp = typeof superOv?.xp === "number" ? superOv.xp : SUPER_ADMIN_ACCOUNT.xp;
+      accountMap.set(SUPER_ADMIN_ACCOUNT.id, {
+        ...SUPER_ADMIN_ACCOUNT,
+        name: superOv?.name || SUPER_ADMIN_ACCOUNT.name,
+        phone: superOv?.phone || SUPER_ADMIN_ACCOUNT.phone,
+        school: superOv?.school || SUPER_ADMIN_ACCOUNT.school,
+        xp: superXp,
+        level: computeLevelFromXp(superXp),
+        isOnline: true,
+        lastActiveMs: Date.now(),
+        lastActive: "Đang online",
+      });
+
+      const liveUsersById = new Map<string, any>();
+      (socialData.users || []).forEach((u: any) => {
+        if (u?.id) liveUsersById.set(u.id, u);
+      });
+
+      // 2. Load Teachers from teacher_system_db.json
+      (teacherData.teachers || []).forEach((t: any) => {
+        if (!t?.id || t.id === SUPER_ADMIN_ACCOUNT.id || isLegacyPlaceholderId(t.id)) return;
+        const liveU = liveUsersById.get(t.id);
+        const ov = persistedOverrides[t.id] || accountOverrides.get(t.id);
+        if (ov?.status === "deleted") return;
+
+        const lastMs = Number(liveU?.lastActive || (t.createdAt ? new Date(t.createdAt).getTime() : 0) || 0);
+        const presence = formatLastActiveDisplay(lastMs, liveU?.presenceStatus);
+        const xpVal = typeof ov?.xp === "number" ? ov.xp : Number(liveU?.xp || (t as any).xp || 0);
+        const resolvedRole = (ov?.role || liveU?.role || "teacher") as "student" | "teacher" | "admin";
+        const resolvedName = ov?.name || t.name || liveU?.name || "Giáo viên Max10";
+        const resolvedEmail =
+          ov?.email ||
+          liveU?.email ||
+          (t.emailOrPhone && String(t.emailOrPhone).includes("@") ? t.emailOrPhone : undefined) ||
+          `${toEmailSlug(resolvedName)}@max10.edu.vn`;
+        const resolvedPhone =
+          ov?.phone ||
+          liveU?.phone ||
+          (t.emailOrPhone && /^[0-9+\s]+$/.test(String(t.emailOrPhone)) ? String(t.emailOrPhone) : undefined) ||
+          "Chưa cập nhật";
+
+        accountMap.set(t.id, {
+          id: t.id,
+          name: resolvedName,
+          email: resolvedEmail,
+          emailOrPhone: t.emailOrPhone || resolvedEmail || resolvedPhone,
+          phone: resolvedPhone,
+          school: ov?.school || t.school || liveU?.schoolName || "THCS Nguyễn Du",
+          department: t.department || "Tổ Bộ môn",
+          subject: resolvedRole === "teacher" ? (ov?.gradeOrSubject || t.subject || liveU?.teachingSubject || "Toán học") : undefined,
+          grade: resolvedRole === "student" ? (ov?.gradeOrSubject || liveU?.studentClass || "Lớp 9") : undefined,
+          role: resolvedRole,
+          plan: (ov?.plan || liveU?.plan || (t as any).plan || "free") as "free" | "plus" | "premium",
+          status: ov?.status === "locked" || liveU?.status === "locked" ? "locked" : "active",
+          xp: xpVal,
+          level: typeof ov?.level === "number" ? ov.level : computeLevelFromXp(xpVal),
+          avatar:
+            (t as any).avatar ||
+            liveU?.avatar ||
+            `https://api.dicebear.com/7.x/personas/svg?seed=${encodeURIComponent(resolvedName)}`,
+          joinedAt: t.createdAt ? new Date(t.createdAt).toLocaleDateString("vi-VN") : "01/10/2026",
+          lecturesCount: (teacherData.lectures || []).filter((l) => l.teacherId === t.id).length || 0,
+          questionsCount: 0,
+          videosCount: Number(liveU?.videosCount || 0),
+          passwordResetAt: ov?.passwordResetAt || liveU?.passwordResetAt,
+          ...presence,
+        });
+      });
+
+      // 3. Load all users (students & synced teachers) from social_system_db.json
+      (socialData.users || []).forEach((u: any) => {
+        if (!u?.id || u.id === SUPER_ADMIN_ACCOUNT.id || isLegacyPlaceholderId(u.id)) return;
+        const ov = persistedOverrides[u.id] || accountOverrides.get(u.id);
+        if (ov?.status === "deleted") return;
+
+        // If already added from teachers, only enrich missing fields unless role/override changed
+        const existing = accountMap.get(u.id);
+        const lastMs = Number(u.lastActive || 0);
+        const presence = formatLastActiveDisplay(lastMs, u.presenceStatus);
+        const xpVal = typeof ov?.xp === "number" ? ov.xp : Number(u.xp ?? existing?.xp ?? 0);
+        const resolvedRole = (ov?.role || u.role || existing?.role || "student") as "student" | "teacher" | "admin";
+        const resolvedName = ov?.name || u.name || existing?.name || "Thành viên Max10";
+        const resolvedEmail = ov?.email || u.email || existing?.email || `${toEmailSlug(resolvedName)}@max10.edu.vn`;
+        const resolvedPhone = ov?.phone || u.phone || existing?.phone || "Chưa cập nhật";
+        const resolvedGrade =
+          resolvedRole === "student"
+            ? ov?.gradeOrSubject || (u.studentClass ? `Lớp ${String(u.studentClass).replace(/^Lớp\s*/i, "")}` : u.grade || existing?.grade || "Lớp 9")
+            : undefined;
+        const resolvedSubject =
+          resolvedRole === "teacher"
+            ? ov?.gradeOrSubject || u.teachingSubject || u.subject || existing?.subject || "Giáo viên"
+            : resolvedRole === "admin"
+            ? ov?.gradeOrSubject || "Quản trị hệ thống"
+            : undefined;
+
+        accountMap.set(u.id, {
+          ...(existing || {}),
+          id: u.id,
+          name: resolvedName,
+          email: resolvedEmail,
+          emailOrPhone: resolvedEmail || resolvedPhone || `${toEmailSlug(resolvedName)}@max10.edu.vn`,
+          phone: resolvedPhone,
+          school: ov?.school || u.schoolName || u.school || existing?.school || "THCS Max10",
+          subject: resolvedSubject,
+          grade: resolvedGrade,
+          role: resolvedRole,
+          plan: (ov?.plan || u.plan || existing?.plan || "free") as "free" | "plus" | "premium",
+          status: ov?.status === "locked" || u.status === "locked" ? "locked" : "active",
+          xp: xpVal,
+          level: typeof ov?.level === "number" ? ov.level : computeLevelFromXp(xpVal),
+          avatar:
+            u.avatar ||
+            existing?.avatar ||
+            `https://api.dicebear.com/7.x/${resolvedRole === "teacher" ? "personas" : "avataaars"}/svg?seed=${encodeURIComponent(resolvedName)}`,
+          joinedAt: u.createdAt || existing?.joinedAt || "Hôm nay",
+          lecturesCount: existing?.lecturesCount ?? 0,
+          questionsCount: Number(u.questionsCount ?? existing?.questionsCount ?? 0),
+          videosCount: Number(u.videosCount ?? existing?.videosCount ?? 0),
+          passwordResetAt: ov?.passwordResetAt || u.passwordResetAt,
+          ...presence,
+        });
+      });
+
+      // 4. Also merge any real registered class teachers not yet in users/teachers
+      (socialData.registeredClasses || []).forEach((cls: any) => {
+        const tid = String(cls?.teacherId || "").trim();
+        if (!tid || tid === SUPER_ADMIN_ACCOUNT.id || isLegacyPlaceholderId(tid) || accountMap.has(tid)) return;
+        const ov = persistedOverrides[tid];
+        if (ov?.status === "deleted") return;
+        const tName = ov?.name || cls.teacherName || "Giáo viên Max10";
+        const tEmail = ov?.email || cls.teacherEmail || `${toEmailSlug(tName)}@max10.edu.vn`;
+        const xpVal = typeof ov?.xp === "number" ? ov.xp : 0;
+        accountMap.set(tid, {
+          id: tid,
+          name: tName,
+          email: tEmail,
+          emailOrPhone: tEmail,
+          phone: ov?.phone || cls.teacherPhone || "Chưa cập nhật",
+          school: ov?.school || cls.schoolName || "THCS Max10",
+          subject: ov?.gradeOrSubject || cls.subject || "Giáo viên",
+          role: (ov?.role || "teacher") as "teacher" | "student" | "admin",
+          plan: (ov?.plan || "free") as "free" | "plus" | "premium",
+          status: ov?.status === "locked" ? "locked" : "active",
+          xp: xpVal,
+          level: computeLevelFromXp(xpVal),
+          avatar: cls.teacherAvatar || `https://api.dicebear.com/7.x/personas/svg?seed=${encodeURIComponent(tName)}`,
+          joinedAt: cls.createdAt || "Hôm nay",
+          lecturesCount: 0,
+          questionsCount: 0,
+          videosCount: 0,
+          isOnline: false,
+          lastActiveMs: 0,
+          lastActive: "Ngoại tuyến",
+        });
+      });
 
       const allAccounts = Array.from(accountMap.values());
+      const totalTeachers = allAccounts.filter((a) => a.role === "teacher").length;
+      const totalStudents = allAccounts.filter((a) => a.role === "student").length;
+      const totalAdmins = allAccounts.filter((a) => a.role === "admin").length;
       const totalPlus = allAccounts.filter((a) => a.plan === "plus").length;
       const totalPremium = allAccounts.filter((a) => a.plan === "premium").length;
+      const totalLocked = allAccounts.filter((a) => a.status === "locked").length;
+      const totalOnline = allAccounts.filter((a) => a.isOnline).length;
 
-      // Read payment history if exists
       let payments: any[] = [];
       try {
         if (fs.existsSync(PAYMENT_HISTORY_PATH)) {
@@ -10708,11 +10904,14 @@ Yêu cầu:
         accounts: allAccounts,
         stats: {
           totalAccounts: allAccounts.length,
-          totalTeachers: teachers.length,
-          totalStudents: students.length,
+          totalTeachers,
+          totalStudents,
+          totalAdmins,
           totalPlus,
           totalPremium,
           totalFree: allAccounts.filter((a) => a.plan === "free").length,
+          totalLocked,
+          totalOnline,
           totalReceipts: payments.length,
           totalRevenue: totalPlus * 80000 + totalPremium * 400000,
           discount20Active: true,
@@ -10725,13 +10924,29 @@ Yêu cầu:
     }
   });
 
-  // Admin update account plan
+  // Admin update account plan (persisted)
   app.post("/api/admin/accounts/update-plan", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({ success: false, error: "Không có quyền Quản trị viên!" });
+    }
     try {
-      const { accountId, plan } = req.body;
+      const { accountId, plan } = req.body || {};
       if (!accountId || !["free", "plus", "premium"].includes(plan)) {
         return res.status(400).json({ success: false, error: "Invalid accountId or plan" });
       }
+      const socialData = loadSocialDb();
+      if (!socialData.accountOverrides) socialData.accountOverrides = {};
+      socialData.accountOverrides[accountId] = {
+        ...(socialData.accountOverrides[accountId] || {}),
+        plan,
+        updatedAt: Date.now(),
+      };
+      const uIdx = (socialData.users || []).findIndex((u: any) => u.id === accountId);
+      if (uIdx >= 0) {
+        socialData.users[uIdx].plan = plan;
+      }
+      saveSocialDb(socialData);
+
       const existing = accountOverrides.get(accountId) || {};
       accountOverrides.set(accountId, { ...existing, plan });
       res.json({ success: true, accountId, plan });
@@ -10740,16 +10955,280 @@ Yêu cầu:
     }
   });
 
-  // Admin toggle account status (account locking disabled -> always keep active)
+  // Admin toggle account status (Ban / Unban persisted)
   app.post("/api/admin/accounts/toggle-status", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({ success: false, error: "Không có quyền Quản trị viên!" });
+    }
     try {
-      const { accountId } = req.body;
+      const { accountId, status } = req.body || {};
       if (!accountId) {
-        return res.status(400).json({ success: false, error: "Invalid accountId" });
+        return res.status(400).json({ success: false, error: "Thiếu accountId" });
       }
+      if (accountId === "admin-mac-khanh-duy" || accountId === SUPER_ADMIN_ACCOUNT.id) {
+        return res.status(400).json({
+          success: false,
+          error: "Không thể khóa tài khoản Quản trị viên tối cao Mạc Khánh Duy!",
+        });
+      }
+
+      const socialData = loadSocialDb();
+      if (!socialData.accountOverrides) socialData.accountOverrides = {};
+      const currentOv = socialData.accountOverrides[accountId];
+      const uIdx = (socialData.users || []).findIndex((u: any) => u.id === accountId);
+      const currentStatus =
+        currentOv?.status === "locked" || (uIdx >= 0 && socialData.users[uIdx]?.status === "locked")
+          ? "locked"
+          : "active";
+
+      const nextStatus: "active" | "locked" =
+        status === "active" || status === "locked"
+          ? status
+          : currentStatus === "locked"
+          ? "active"
+          : "locked";
+
+      socialData.accountOverrides[accountId] = {
+        ...(currentOv || {}),
+        status: nextStatus,
+        updatedAt: Date.now(),
+      };
+      if (uIdx >= 0) {
+        socialData.users[uIdx].status = nextStatus;
+        if (nextStatus === "locked") {
+          socialData.users[uIdx].presenceStatus = "offline";
+        }
+      }
+      if (nextStatus === "locked") {
+        if (!socialData.forcedLogoutAt) socialData.forcedLogoutAt = {};
+        socialData.forcedLogoutAt[accountId] = Date.now();
+      }
+      saveSocialDb(socialData);
+
       const existing = accountOverrides.get(accountId) || {};
-      accountOverrides.set(accountId, { ...existing, status: "active" });
-      res.json({ success: true, accountId, status: "active" });
+      accountOverrides.set(accountId, { ...existing, status: nextStatus });
+
+      res.json({ success: true, accountId, status: nextStatus });
+    } catch (e: any) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // Admin Edit account profile, role, plan & XP/Level (persisted)
+  app.post("/api/admin/accounts/update", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({ success: false, error: "Không có quyền Quản trị viên!" });
+    }
+    try {
+      const { accountId, name, phone, email, school, gradeOrSubject, role, plan, xp } = req.body || {};
+      if (!accountId || !String(name || "").trim()) {
+        return res.status(400).json({ success: false, error: "Thiếu mã tài khoản hoặc họ tên!" });
+      }
+      const isSuperAdminTarget = accountId === "admin-mac-khanh-duy" || accountId === SUPER_ADMIN_ACCOUNT.id;
+      const validRole: "student" | "teacher" | "admin" = isSuperAdminTarget
+        ? "admin"
+        : ["student", "teacher", "admin"].includes(role)
+        ? role
+        : "student";
+      const validPlan: "free" | "plus" | "premium" = isSuperAdminTarget
+        ? "premium"
+        : ["free", "plus", "premium"].includes(plan)
+        ? plan
+        : "free";
+      const safeXp = Math.max(0, Math.min(1000000000, Math.floor(Number(xp) || 0)));
+      const computedLevel = computeLevelFromXp(safeXp);
+      const cleanName = String(name).trim().slice(0, 80);
+      const cleanPhone = phone ? String(phone).trim().slice(0, 24) : undefined;
+      const cleanEmail = email ? String(email).trim().slice(0, 120) : undefined;
+      const cleanSchool = school ? String(school).trim().slice(0, 120) : "THCS Max10";
+      const cleanGradeOrSubject = gradeOrSubject ? String(gradeOrSubject).trim().slice(0, 80) : undefined;
+
+      const socialData = loadSocialDb();
+      if (!socialData.accountOverrides) socialData.accountOverrides = {};
+      socialData.accountOverrides[accountId] = {
+        ...(socialData.accountOverrides[accountId] || {}),
+        name: cleanName,
+        phone: cleanPhone,
+        email: cleanEmail,
+        school: cleanSchool,
+        gradeOrSubject: cleanGradeOrSubject,
+        role: validRole,
+        plan: validPlan,
+        xp: safeXp,
+        level: computedLevel,
+        updatedAt: Date.now(),
+      };
+
+      const uIdx = (socialData.users || []).findIndex((u: any) => u.id === accountId);
+      if (uIdx >= 0) {
+        socialData.users[uIdx] = {
+          ...socialData.users[uIdx],
+          name: cleanName,
+          ...(cleanPhone ? { phone: cleanPhone } : {}),
+          ...(cleanEmail ? { email: cleanEmail } : {}),
+          schoolName: cleanSchool,
+          role: validRole,
+          plan: validPlan,
+          xp: safeXp,
+          level: computedLevel,
+          ...(validRole === "teacher"
+            ? { teachingSubject: cleanGradeOrSubject || socialData.users[uIdx].teachingSubject }
+            : { studentClass: cleanGradeOrSubject || socialData.users[uIdx].studentClass }),
+        };
+      } else if (!isSuperAdminTarget) {
+        socialData.users.push({
+          id: accountId,
+          name: cleanName,
+          email: cleanEmail || `${toEmailSlug(cleanName)}@max10.edu.vn`,
+          phone: cleanPhone,
+          provider: "admin",
+          role: validRole,
+          plan: validPlan,
+          status: "active",
+          schoolName: cleanSchool,
+          xp: safeXp,
+          level: computedLevel,
+          ...(validRole === "teacher"
+            ? { teachingSubject: cleanGradeOrSubject || "Toán học" }
+            : { studentClass: cleanGradeOrSubject || "Lớp 9" }),
+          createdAt: new Date().toLocaleDateString("vi-VN"),
+          lastActive: Date.now(),
+        });
+      }
+      saveSocialDb(socialData);
+
+      // Keep teacher_system_db synced when role is teacher or was previously teacher
+      const teacherData = getTeacherSystemData();
+      const tIdx = (teacherData.teachers || []).findIndex((t) => t.id === accountId);
+      if (validRole === "teacher" && !isSuperAdminTarget) {
+        const teacherPatch = {
+          id: accountId,
+          name: cleanName,
+          emailOrPhone: cleanEmail || cleanPhone || `${toEmailSlug(cleanName)}@max10.edu.vn`,
+          school: cleanSchool,
+          department: "Tổ Bộ Môn",
+          subject: cleanGradeOrSubject || "Toán học",
+          title: "Giáo viên",
+          bio: "Giáo viên tại Max10 AI",
+          avatarText: cleanName.slice(0, 2).toUpperCase(),
+          badgeColor: "from-emerald-500 to-teal-600",
+          createdAt: tIdx >= 0 ? teacherData.teachers[tIdx].createdAt : new Date().toISOString(),
+        };
+        if (tIdx >= 0) {
+          teacherData.teachers[tIdx] = { ...teacherData.teachers[tIdx], ...teacherPatch };
+        } else {
+          teacherData.teachers.push(teacherPatch);
+        }
+        saveTeacherSystemData(teacherData);
+      } else if (tIdx >= 0) {
+        teacherData.teachers.splice(tIdx, 1);
+        saveTeacherSystemData(teacherData);
+      }
+
+      const prevMem = accountOverrides.get(accountId) || {};
+      accountOverrides.set(accountId, { ...prevMem, plan: validPlan });
+
+      res.json({
+        success: true,
+        accountId,
+        updated: {
+          name: cleanName,
+          phone: cleanPhone,
+          email: cleanEmail,
+          school: cleanSchool,
+          gradeOrSubject: cleanGradeOrSubject,
+          role: validRole,
+          plan: validPlan,
+          xp: safeXp,
+          level: computedLevel,
+        },
+      });
+    } catch (e: any) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // Admin get detailed activity logs, study stats, and billing receipts for a specific account
+  app.get("/api/admin/accounts/:id/activity", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({ success: false, error: "Không có quyền Quản trị viên!" });
+    }
+    try {
+      const targetId = decodeURIComponent(req.params.id || "").trim();
+      const socialData = loadSocialDb();
+      const teacherData = getTeacherSystemData();
+      const override = socialData.accountOverrides?.[targetId];
+
+      const userRecord =
+        targetId === SUPER_ADMIN_ACCOUNT.id
+          ? SUPER_ADMIN_ACCOUNT
+          : (socialData.users || []).find((u: any) => u.id === targetId) ||
+            (teacherData.teachers || []).find((t: any) => t.id === targetId);
+
+      const loginHistory = (socialData.loginLogs || [])
+        .filter((l: any) => l.userId === targetId)
+        .slice(0, 20);
+
+      let communityMsgs = 0;
+      Object.values(socialData.groupMessages || {}).forEach((msgs: any) => {
+        if (Array.isArray(msgs)) {
+          communityMsgs += msgs.filter((m: any) => m?.senderId === targetId).length;
+        }
+      });
+      const directMsgs = (socialData.directMessages || []).filter(
+        (m: any) => m?.senderId === targetId
+      ).length;
+      const duelChallenges = (socialData.challenges || []).filter(
+        (c: any) => c && (c.challengerId === targetId || c.opponentId === targetId)
+      );
+      const duelWins = duelChallenges.filter((c: any) => c.winnerId === targetId).length;
+      const lecturesCount = (teacherData.lectures || []).filter((l) => l.teacherId === targetId).length;
+
+      let receipts: any[] = [];
+      try {
+        if (fs.existsSync(PAYMENT_HISTORY_PATH)) {
+          const allPayments = JSON.parse(fs.readFileSync(PAYMENT_HISTORY_PATH, "utf-8"));
+          if (Array.isArray(allPayments)) {
+            const targetNameLower = String(override?.name || userRecord?.name || "").toLowerCase();
+            const targetEmailLower = String(override?.email || userRecord?.email || "").toLowerCase();
+            receipts = allPayments
+              .filter(
+                (p: any) =>
+                  p &&
+                  (p.userId === targetId ||
+                    (targetEmailLower && String(p.email || "").toLowerCase() === targetEmailLower) ||
+                    (targetNameLower && String(p.userName || p.name || "").toLowerCase().includes(targetNameLower)))
+              )
+              .slice(0, 15);
+          }
+        }
+      } catch {}
+
+      const xpVal = typeof override?.xp === "number" ? override.xp : Number(userRecord?.xp || 0);
+      res.json({
+        success: true,
+        details: {
+          accountId: targetId,
+          xp: xpVal,
+          level: typeof override?.level === "number" ? override.level : computeLevelFromXp(xpVal),
+          status:
+            targetId === SUPER_ADMIN_ACCOUNT.id
+              ? "active"
+              : override?.status === "locked" || userRecord?.status === "locked"
+              ? "locked"
+              : "active",
+          passwordResetAt: override?.passwordResetAt || userRecord?.passwordResetAt || null,
+          loginHistory,
+          receipts,
+          statsSummary: {
+            communityMessages: communityMsgs,
+            directMessages: directMsgs,
+            duelPlayed: duelChallenges.length,
+            duelWins,
+            lecturesCount,
+          },
+        },
+      });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e.message });
     }
@@ -10757,29 +11236,66 @@ Yêu cầu:
 
   // Admin create manual account
   app.post("/api/admin/accounts/add", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({ success: false, error: "Không có quyền Quản trị viên!" });
+    }
     try {
-      const { name, role, emailOrPhone, gradeOrSubject, plan = "free", school = "THCS Nguyễn Du" } = req.body;
-      if (!name || !name.trim()) {
+      const {
+        name,
+        role = "student",
+        emailOrPhone,
+        phone,
+        gradeOrSubject,
+        plan = "free",
+        school = "THCS Nguyễn Du",
+        xp = 0,
+      } = req.body || {};
+      if (!name || !String(name).trim()) {
         return res.status(400).json({ success: false, error: "Tên tài khoản không được để trống" });
       }
-      const newId = `${role === "teacher" ? "gv" : "hs"}-${Date.now()}`;
-      const isTeacher = role === "teacher";
+      const validRole: "student" | "teacher" | "admin" = ["student", "teacher", "admin"].includes(role)
+        ? role
+        : "student";
+      const validPlan: "free" | "plus" | "premium" = ["free", "plus", "premium"].includes(plan)
+        ? plan
+        : "free";
+      const isTeacher = validRole === "teacher";
+      const prefix = validRole === "teacher" ? "gv" : validRole === "admin" ? "adm" : "hs";
+      const newId = `${prefix}-${Date.now()}`;
+      const cleanName = String(name).trim().slice(0, 80);
+      const rawContact = String(emailOrPhone || "").trim();
+      const resolvedEmail = rawContact.includes("@")
+        ? rawContact
+        : `${toEmailSlug(cleanName)}@max10.edu.vn`;
+      const resolvedPhone = phone
+        ? String(phone).trim()
+        : /^[0-9+\s]{8,15}$/.test(rawContact)
+        ? rawContact
+        : "Chưa cập nhật";
+      const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+      const computedLevel = computeLevelFromXp(safeXp);
+
       const newAccount = {
         id: newId,
-        name: name.trim(),
-        emailOrPhone: emailOrPhone || `${name.trim().toLowerCase().replace(/\s+/g, '')}@max10.edu.vn`,
-        phone: emailOrPhone?.match(/^[0-9]+$/) ? emailOrPhone : "0778901259",
-        school,
+        name: cleanName,
+        email: resolvedEmail,
+        emailOrPhone: rawContact || resolvedEmail,
+        phone: resolvedPhone,
+        school: String(school || "THCS Nguyễn Du").trim(),
         subject: isTeacher ? gradeOrSubject || "Toán học" : undefined,
-        grade: !isTeacher ? gradeOrSubject || "Lớp 9" : undefined,
-        role: isTeacher ? "teacher" : "student",
-        plan,
+        grade: validRole === "student" ? gradeOrSubject || "Lớp 9" : undefined,
+        role: validRole,
+        plan: validPlan,
         status: "active",
-        avatar: `https://api.dicebear.com/7.x/${isTeacher ? "personas" : "avataaars"}/svg?seed=${encodeURIComponent(name)}`,
+        xp: safeXp,
+        level: computedLevel,
+        avatar: `https://api.dicebear.com/7.x/${isTeacher ? "personas" : "avataaars"}/svg?seed=${encodeURIComponent(cleanName)}`,
         joinedAt: new Date().toLocaleDateString("vi-VN"),
-        lecturesCount: isTeacher ? 1 : undefined,
-        questionsCount: !isTeacher ? 1 : undefined,
+        lecturesCount: isTeacher ? 1 : 0,
+        questionsCount: validRole === "student" ? 0 : 0,
         videosCount: 0,
+        isOnline: false,
+        lastActiveMs: Date.now(),
         lastActive: "Vừa tạo",
       };
 
@@ -10799,51 +11315,67 @@ Yêu cầu:
           createdAt: new Date().toISOString(),
         });
         saveTeacherSystemData(teacherData);
-      } else {
-        const socialData = loadSocialDb();
-        socialData.users.push({
-          id: newId,
-          name: newAccount.name,
-          email: newAccount.emailOrPhone,
-          avatar: newAccount.avatar,
-          provider: "admin",
-          role: "student",
-          grade: newAccount.grade,
-          createdAt: newAccount.joinedAt,
-        });
-        saveSocialDb(socialData);
       }
 
-      accountOverrides.set(newId, { plan, status: "active" });
+      const socialData = loadSocialDb();
+      socialData.users.push({
+        id: newId,
+        name: newAccount.name,
+        email: newAccount.email,
+        phone: resolvedPhone !== "Chưa cập nhật" ? resolvedPhone : undefined,
+        avatar: newAccount.avatar,
+        provider: "admin",
+        role: validRole,
+        plan: validPlan,
+        status: "active",
+        schoolName: newAccount.school,
+        studentClass: newAccount.grade,
+        teachingSubject: newAccount.subject,
+        xp: safeXp,
+        level: computedLevel,
+        createdAt: newAccount.joinedAt,
+        lastActive: Date.now(),
+      });
+      if (!socialData.accountOverrides) socialData.accountOverrides = {};
+      socialData.accountOverrides[newId] = {
+        plan: validPlan,
+        status: "active",
+        role: validRole,
+        xp: safeXp,
+        level: computedLevel,
+        updatedAt: Date.now(),
+      };
+      saveSocialDb(socialData);
+
+      accountOverrides.set(newId, { plan: validPlan, status: "active" });
       res.json({ success: true, account: newAccount });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e.message });
     }
   });
 
-  // Admin Xóa Tài Khoản (User requirement: có thể xóa tài khoản và reset tài khoản của mọi người)
+  // Admin Xóa Tài Khoản (Protected)
   app.post("/api/admin/accounts/delete", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({ success: false, error: "Không có quyền Quản trị viên!" });
+    }
     try {
-      const { accountId } = req.body;
+      const { accountId } = req.body || {};
       if (!accountId) {
         return res.status(400).json({ success: false, error: "Thiếu ID tài khoản cần xóa" });
       }
 
-      // USER REQUIREMENT: "còn ảnh thứ 3 thì reset lại không cho làm quản trị viên cho làm khách"
-      // Cho phép xóa và reset tài khoản Mạc Khánh Duy về làm khách
       if (
         accountId === "admin-mac-khanh-duy" ||
         accountId === SUPER_ADMIN_ACCOUNT.id ||
-        accountId.toLowerCase().includes("mac-khanh-duy")
+        String(accountId).toLowerCase().includes("mac-khanh-duy")
       ) {
-        accountOverrides.set(accountId, { status: "deleted", plan: "free" });
-        return res.json({
-          success: true,
-          message: "Đã xóa quyền quản trị viên của tài khoản này, chuyển sang vai trò Khách!",
+        return res.status(400).json({
+          success: false,
+          error: "Không thể xóa tài khoản Quản trị viên tối cao Mạc Khánh Duy!",
         });
       }
 
-      // Xóa khỏi teachers nếu có
       const teacherData = getTeacherSystemData();
       const initialTeacherCount = teacherData.teachers.length;
       teacherData.teachers = teacherData.teachers.filter((t) => t.id !== accountId);
@@ -10851,15 +11383,16 @@ Yêu cầu:
         saveTeacherSystemData(teacherData);
       }
 
-      // Xóa khỏi social users nếu có
       const socialData = loadSocialDb();
-      const initialUserCount = socialData.users.length;
-      socialData.users = socialData.users.filter((u) => u.id !== accountId);
-      if (socialData.users.length !== initialUserCount) {
-        saveSocialDb(socialData);
+      socialData.users = (socialData.users || []).filter((u) => u.id !== accountId);
+      socialData.registeredClasses = (socialData.registeredClasses || []).filter(
+        (c: any) => c.teacherId !== accountId
+      );
+      if (socialData.accountOverrides) {
+        delete socialData.accountOverrides[accountId];
       }
+      saveSocialDb(socialData);
 
-      // Xóa khỏi accountOverrides
       accountOverrides.delete(accountId);
 
       res.json({ success: true, message: `Đã xóa vĩnh viễn tài khoản ID: ${accountId}` });
@@ -10868,36 +11401,68 @@ Yêu cầu:
     }
   });
 
-  // Admin Reset Tài Khoản (User requirement: reset tài khoản của mọi người về mặc định)
+  // Admin Reset Tài Khoản & Mật khẩu về mặc định
   app.post("/api/admin/accounts/reset", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({ success: false, error: "Không có quyền Quản trị viên!" });
+    }
     try {
-      const { accountId } = req.body;
+      const { accountId } = req.body || {};
       if (!accountId) {
         return res.status(400).json({ success: false, error: "Thiếu ID tài khoản cần reset" });
       }
 
-      // USER REQUIREMENT: "còn ảnh thứ 3 thì reset không cho làm quản trị viên cho làm khách"
       if (accountId === "admin-mac-khanh-duy" || accountId === SUPER_ADMIN_ACCOUNT.id) {
-        accountOverrides.set(accountId, { plan: "free", status: "active" });
-        return res.json({ success: true, message: "Đã reset tài khoản Mạc Khánh Duy về làm Khách (Guest) bình thường!" });
+        return res.status(400).json({
+          success: false,
+          error: "Tài khoản Quản trị viên tối cao Mạc Khánh Duy được bảo vệ khỏi thao tác reset!",
+        });
       }
 
-      // Reset về gói free, trạng thái active
+      const resetTs = Date.now();
+      const socialData = loadSocialDb();
+      if (!socialData.accountOverrides) socialData.accountOverrides = {};
+      socialData.accountOverrides[accountId] = {
+        ...(socialData.accountOverrides[accountId] || {}),
+        plan: "free",
+        status: "active",
+        passwordResetAt: resetTs,
+        updatedAt: resetTs,
+      };
+      const uIdx = (socialData.users || []).findIndex((u: any) => u.id === accountId);
+      if (uIdx >= 0) {
+        socialData.users[uIdx].plan = "free";
+        socialData.users[uIdx].status = "active";
+        socialData.users[uIdx].passwordResetAt = resetTs;
+      }
+      saveSocialDb(socialData);
+
       accountOverrides.set(accountId, { plan: "free", status: "active" });
 
-      res.json({ success: true, message: `Đã reset tài khoản ${accountId} về gói Miễn Phí và trạng thái ban đầu thành công!` });
+      res.json({
+        success: true,
+        passwordResetAt: resetTs,
+        message: `Đã reset mật khẩu, gói cước (Miễn Phí) và trạng thái Hoạt động cho tài khoản ${accountId}!`,
+      });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e.message });
     }
   });
 
-  // Admin Reset TẤT CẢ Tài Khoản Của Mọi Người (User requirement: reset tài khoản của mọi người)
+  // Admin Reset TẤT CẢ Tài Khoản Người Dùng
   app.post("/api/admin/accounts/reset-all", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({ success: false, error: "Không có quyền Quản trị viên!" });
+    }
     try {
-      // Xóa toàn bộ overrides để đưa tất cả người dùng về mặc định
-      accountOverrides.clear();
+      const socialData = loadSocialDb();
+      socialData.accountOverrides = {};
+      socialData.users = (socialData.users || []).map((u: any) =>
+        u.id === "admin-mac-khanh-duy" ? u : { ...u, plan: "free", status: "active", passwordResetAt: Date.now() }
+      );
+      saveSocialDb(socialData);
 
-      // Đảm bảo Mạc Khánh Duy luôn là Premium & Active
+      accountOverrides.clear();
       accountOverrides.set("admin-mac-khanh-duy", { plan: "premium", status: "active" });
 
       res.json({
@@ -10909,24 +11474,26 @@ Yêu cầu:
     }
   });
 
-  // Admin XÓA TẤT CẢ Tài Khoản Người Dùng (User requirement: có thể xóa tài khoản và reset tài khoản của mọi người)
+  // Admin XÓA TẤT CẢ Tài Khoản Người Dùng (chỉ giữ lại Mạc Khánh Duy)
   app.post("/api/admin/accounts/delete-all", (req, res) => {
+    if (!isAdminControlAuthorized(req)) {
+      return res.status(403).json({ success: false, error: "Không có quyền Quản trị viên!" });
+    }
     try {
-      // Xóa tất cả trong teachers ngoại trừ Mạc Khánh Duy
       const teacherData = getTeacherSystemData();
       teacherData.teachers = (teacherData.teachers || []).filter(
         (t) => t.id === "admin-mac-khanh-duy" || (t.name && t.name.toLowerCase().includes("mạc khánh duy"))
       );
       saveTeacherSystemData(teacherData);
 
-      // Xóa tất cả trong social users ngoại trừ Mạc Khánh Duy
       const socialData = loadSocialDb();
       socialData.users = (socialData.users || []).filter(
         (u) => u.id === "admin-mac-khanh-duy" || (u.name && u.name.toLowerCase().includes("mạc khánh duy"))
       );
+      socialData.registeredClasses = [];
+      socialData.accountOverrides = {};
       saveSocialDb(socialData);
 
-      // Xóa sạch overrides chỉ giữ lại Mạc Khánh Duy
       accountOverrides.clear();
       accountOverrides.set("admin-mac-khanh-duy", { plan: "premium", status: "active" });
 
@@ -10957,6 +11524,7 @@ Yêu cầu:
     try {
       const db = loadSocialDb();
       const teacherData = getTeacherSystemData();
+      const persistedOverrides = db.accountOverrides || {};
       const now = Date.now();
 
       const liveUsersById = new Map<string, any>();
@@ -10981,18 +11549,19 @@ Yêu cầu:
       ];
 
       (teacherData.teachers || []).forEach((t: any) => {
-        if (!t?.id || t.id === SUPER_ADMIN_ACCOUNT.id || t.id.startsWith("mock") || t.id === "gv-thuy") return;
+        if (!t?.id || t.id === SUPER_ADMIN_ACCOUNT.id || isLegacyPlaceholderId(t.id)) return;
         const liveU = liveUsersById.get(t.id);
-        const override = accountOverrides.get(t.id);
+        const override = persistedOverrides[t.id] || accountOverrides.get(t.id);
+        if (override?.status === "deleted") return;
         const lastMs = Number(liveU?.lastActive || 0);
         const isOnline = Boolean(lastMs > 0 && now - lastMs < 120000 && liveU?.presenceStatus !== "offline");
         enrichedAccounts.push({
           id: t.id,
-          name: t.name,
-          emailOrPhone: t.emailOrPhone,
-          role: "teacher",
+          name: override?.name || t.name,
+          emailOrPhone: override?.email || t.emailOrPhone,
+          role: override?.role || "teacher",
           plan: override?.plan || liveU?.plan || "premium",
-          status: override?.status === "locked" ? "active" : override?.status || "active",
+          status: override?.status === "locked" ? "locked" : "active",
           avatar: (t as any).avatar || liveU?.avatar || "",
           isOnline,
           lastActiveMs: lastMs,
@@ -11009,24 +11578,22 @@ Yêu cầu:
         if (
           !u?.id ||
           u.id === SUPER_ADMIN_ACCOUNT.id ||
-          u.id.startsWith("mock") ||
-          u.id.startsWith("fake") ||
-          u.id.startsWith("std-") ||
-          u.id === "user-quynh" ||
+          isLegacyPlaceholderId(u.id) ||
           enrichedAccounts.some((a) => a.id === u.id)
         ) {
           return;
         }
-        const override = accountOverrides.get(u.id);
+        const override = persistedOverrides[u.id] || accountOverrides.get(u.id);
+        if (override?.status === "deleted") return;
         const lastMs = Number(u.lastActive || 0);
         const isOnline = Boolean(lastMs > 0 && now - lastMs < 120000 && u.presenceStatus !== "offline");
         enrichedAccounts.push({
           id: u.id,
-          name: u.name,
-          emailOrPhone: u.email || u.phone || "Tài khoản nội bộ",
-          role: u.role === "teacher" ? "teacher" : "student",
+          name: override?.name || u.name,
+          emailOrPhone: override?.email || u.email || u.phone || "Tài khoản nội bộ",
+          role: override?.role || (u.role === "teacher" ? "teacher" : u.role === "admin" ? "admin" : "student"),
           plan: override?.plan || u.plan || "free",
-          status: override?.status === "locked" ? "active" : override?.status || "active",
+          status: override?.status === "locked" || u.status === "locked" ? "locked" : "active",
           avatar: u.avatar || "",
           isOnline,
           lastActiveMs: lastMs,
@@ -11815,10 +12382,19 @@ Yêu cầu:
       typeof __filename !== "undefined" &&
       (__filename.endsWith(".cjs") || __filename.includes("dist")));
 
+  const httpServer = http.createServer(app);
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: {
+          server: httpServer,
+          path: "/vite-hmr",
+        },
+        watch: process.env.DISABLE_HMR === "true" ? null : undefined,
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -11840,9 +12416,19 @@ Yêu cầu:
     });
   }
 
-  const httpServer = http.createServer(app);
-  const wss = new WebSocketServer({ server: httpServer, path: "/ws/groups" });
+  const wss = new WebSocketServer({ noServer: true });
   const wsMeta = new Map<WebSocket, { groupId?: string; userId?: string }>();
+
+  httpServer.on("upgrade", (request, socket, head) => {
+    try {
+      const reqUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+      if (reqUrl.pathname === "/ws/groups") {
+        wss.handleUpgrade(request, socket, head, (ws) => {
+          wss.emit("connection", ws, request);
+        });
+      }
+    } catch {}
+  });
 
   broadcastGroupEvent = (groupId: string, payload: unknown) => {
     const serialized = JSON.stringify(payload);
