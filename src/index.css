@@ -639,4 +639,39 @@
   }
 }
 
+@keyframes stampSlamIn {
+  0% {
+    transform: scale(2.2) rotate(-18deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(0.92) rotate(-7deg);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(1.06) rotate(-10deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-8deg);
+    opacity: 1;
+  }
+}
+
+@keyframes passportImpactShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-4px, 3px, 0) rotate(-0.6deg); }
+  45% { transform: translate3d(4px, -3px, 0) rotate(0.6deg); }
+  70% { transform: translate3d(-2px, 2px, 0); }
+}
+
+.animate-stamp-slam {
+  animation: stampSlamIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-passport-shake {
+  animation: passportImpactShake 0.42s ease-out;
+}
+
+
 

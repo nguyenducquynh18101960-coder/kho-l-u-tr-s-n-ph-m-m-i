@@ -845,7 +845,6 @@ export function App() {
           generatedImages: Array.isArray(data.generatedImages) ? data.generatedImages : undefined,
           generatedVideo: data.generatedVideo,
           deepThinkingContent: data.thinking || data.deepThinkingContent,
-          groundingSources: Array.isArray(data.groundingSources) ? data.groundingSources : undefined,
           buddyMeta: buddyInUse
             ? {
                 id: buddyInUse.id,
@@ -2453,6 +2452,12 @@ export function App() {
                 isDark={isDark}
                 userName={currentUser?.name || userName}
                 onNavigateToTab={setActiveTab}
+                isAdmin={isAdmin}
+                subscriptionPlan={subscriptionPlan}
+                onOpenPricing={(plan) => {
+                  setPricingInitialState({ initialPlan: plan || 'plus', initialStep: 'checkout' });
+                  setShowPricingModal(true);
+                }}
               />
             </div>
           )}
@@ -2645,6 +2650,13 @@ export function App() {
         onClose={() => setShowXpSpinModal(false)}
         isDark={isDark}
         userName={currentUser?.name || userName}
+        isAdmin={isAdmin}
+        subscriptionPlan={subscriptionPlan}
+        onOpenPricing={(plan) => {
+          setShowXpSpinModal(false);
+          setPricingInitialState({ initialPlan: plan || 'plus', initialStep: 'checkout' });
+          setShowPricingModal(true);
+        }}
       />
 
       {/* 13. XP Milestone & Level 2412 (MAX) Fireworks + Halo Celebration */}

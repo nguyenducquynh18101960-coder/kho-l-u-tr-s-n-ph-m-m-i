@@ -41,7 +41,6 @@ import {
   ClipboardPaste,
   FileText,
   Shapes,
-  Globe,
 } from 'lucide-react';
 import { downloadMediaImage, isSvgImageUrl } from '../../utils/downloadImage';
 import { GradeLevel, ChatMessage } from '../../types';
@@ -2041,7 +2040,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                               : 'max-w-md';
                             const formatLabel =
                               imgItem.isWebSearchPhoto || imgItem.style === 'web_search_photo'
-                                ? 'Ảnh thực tế · Google Search'
+                                ? 'Ảnh thực tế'
                                 : imgItem.style === 'mindmap' || imgItem.diagramCategory === 'mindmap'
                                 ? 'Sơ đồ tư duy · Vector SVG'
                                 : imgItem.diagramCategory === 'geometry'
@@ -2179,47 +2178,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                       )}
                                     </div>
                                   )}
-                                  {imgItem.sourceUrl && (
-                                    <a
-                                      href={imgItem.sourceUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 font-semibold transition-colors shrink-0"
-                                    >
-                                      <Globe className="w-3 h-3" />
-                                      <span>Xem nguồn gốc</span>
-                                      <ExternalLink className="w-2.5 h-2.5" />
-                                    </a>
-                                  )}
                                 </div>
                               </div>
                             );
                           });
                         })()}
-
-                        {Array.isArray(msg.groundingSources) && msg.groundingSources.length > 0 && (
-                          <div className="mt-3 p-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 dark:bg-emerald-500/10">
-                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mb-1.5">
-                              <Globe className="w-3.5 h-3.5 shrink-0" />
-                              <span>Nguồn tham khảo Google Search</span>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {msg.groundingSources.slice(0, 6).map((src, srcIdx) => (
-                                <a
-                                  key={`${msg.id}-src-${srcIdx}`}
-                                  href={src.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/10 text-[11px] font-medium text-slate-700 dark:text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors max-w-[260px]"
-                                  title={src.url}
-                                >
-                                  <span className="truncate">{src.title}</span>
-                                  <ExternalLink className="w-3 h-3 shrink-0 opacity-70" />
-                                </a>
-                              ))}
-                            </div>
-                          </div>
-                        )}
 
                         {msg.generatedVideo && (
                           <ChatGPTVideoPlayer

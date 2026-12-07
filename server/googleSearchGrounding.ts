@@ -447,17 +447,17 @@ export async function searchGroundedInfoAndRealPhotos(params: {
   const { query, cleanSubject, needPhoto, userName, generateWithGemini } = params;
 
   const groundingPrompt = needPhoto
-    ? `Người dùng đang yêu cầu tìm thông tin chính xác và đường link hình ảnh thực tế của: "${query}" (chủ đề: "${cleanSubject}").
-Hãy dùng công cụ Google Search để:
-1. Tìm thông tin xác thực về nhân vật / người nổi tiếng / sự kiện / địa danh này bằng tiếng Việt tự nhiên, ngắn gọn (2-4 câu).
-2. Liệt kê nguồn tham khảo uy tín kèm đường link hình ảnh thực tế (nếu tìm thấy trong kết quả tìm kiếm). KHÔNG tự bịa đường link.`
+    ? `Người dùng đang yêu cầu tìm thông tin chính xác và hình ảnh thực tế của: "${query}" (chủ đề: "${cleanSubject}").
+Hãy dùng công cụ Google Search để viết 2-4 câu tiếng Việt tự nhiên, chính xác giới thiệu nhân vật / người nổi tiếng / sự kiện / địa danh này.
+QUY TẮC BẮT BUỘC: Chỉ đưa ra nội dung trả lời chính. KHÔNG liệt kê nguồn tham khảo, KHÔNG chèn link trích dẫn, KHÔNG viết link ảnh hoặc URL vào văn bản.`
     : `Người dùng hỏi thông tin mới nhất / tra cứu thực tế: "${query}".
-Hãy dùng công cụ Google Search để trả lời chính xác, cập nhật nhất bằng tiếng Việt rõ ràng, thân thiện cho "${userName || "bạn"}".`;
+Hãy dùng công cụ Google Search để trả lời chính xác, cập nhật nhất bằng tiếng Việt rõ ràng, thân thiện cho "${userName || "bạn"}".
+QUY TẮC BẮT BUỘC: Chỉ đưa ra nội dung trả lời chính. KHÔNG hiển thị nguồn tham khảo, link trích dẫn hay URL vào câu trả lời.`;
 
   const geminiSearch = await runGoogleSearchWithGemini({
     query: groundingPrompt,
     systemInstruction:
-      "Bạn là Max10 AI với công cụ Google Search Grounding. Luôn dựa trên kết quả tìm kiếm thực tế, trung thực, không bịa đặt link hoặc thông tin.",
+      "Bạn là Max10 AI. Dựa trên thông tin chính xác để trả lời trực tiếp vào trọng tâm câu hỏi. Tuyệt đối KHÔNG hiển thị mục Nguồn tham khảo, link trích dẫn hay đường link ảnh trong văn bản.",
   });
 
   const groundingSources: GroundingSource[] = [...geminiSearch.groundingSources];
@@ -535,27 +535,22 @@ Hãy dùng công cụ Google Search để trả lời chính xác, cập nhật 
     };
   }
 
-  // Compose final Vietnamese response directly in chat with real photo links & reference sources
+  // Compose final Vietnamese response directly with ONLY main answer (no reference links or image URLs)
   let mainSummary = geminiSearch.text;
   if (!mainSummary && generateWithGemini) {
     try {
-      const sourceContext = groundingSources
-        .slice(0, 4)
-        .map((s) => `- ${s.title}: ${s.url}`)
-        .join("\n");
       const synthPrompt = needPhoto
-        ? `Người dùng "${userName || "bạn"}" vừa yêu cầu tìm hình ảnh thực tế về "${cleanSubject}".
-Thông tin xác thực từ nguồn tham khảo:
-${wikiSummary || "(Xem nguồn đính kèm bên dưới)"}
-${sourceContext}
+        ? `Người dùng "${userName || "bạn"}" vừa hỏi về "${cleanSubject}".
+Thông tin tham khảo nội bộ:
+${wikiSummary || cleanSubject}
 
-Hãy viết 2-3 câu tiếng Việt ngắn gọn, tự nhiên giới thiệu đúng nhân vật/sự kiện này và thông báo đã lấy được ảnh thực tế kèm nguồn tham khảo bên dưới (không tự bịa thêm đường link nào ngoài các nguồn trên).`
+Hãy viết 2-3 câu tiếng Việt ngắn gọn, tự nhiên giới thiệu đúng nhân vật/sự kiện này.
+QUY TẮC BẮT BUỘC: Chỉ đưa ra nội dung trả lời chính. Tuyệt đối KHÔNG viết mục Nguồn tham khảo, KHÔNG chèn bất kỳ link URL, link trích dẫn hay link ảnh nào.`
         : `Người dùng "${userName || "bạn"}" hỏi: "${query}".
-Thông tin tham khảo tìm được:
+Thông tin tham khảo nội bộ:
 ${wikiSummary}
-${sourceContext}
 
-Hãy trả lời súc tích, chính xác bằng tiếng Việt dựa trên thông tin trên và nêu rõ nếu cần tra cứu thêm tin tức mới nhất theo thời gian thực.`;
+Hãy trả lời súc tích, chính xác bằng tiếng Việt. Chỉ đưa ra nội dung trả lời chính, tuyệt đối KHÔNG hiển thị nguồn tham khảo hay đường link URL.`;
       const res = await generateWithGemini({ contents: synthPrompt });
       mainSummary = String(res?.text || "").trim();
     } catch {}
@@ -563,35 +558,27 @@ Hãy trả lời súc tích, chính xác bằng tiếng Việt dựa trên thôn
 
   if (!mainSummary) {
     mainSummary = needPhoto
-      ? `🔎 **Max10 AI** đã tìm thấy hình ảnh thực tế và nguồn tham khảo xác thực cho **${cleanSubject}** ngay bên dưới (giữ nguyên khuôn mặt và chi tiết thật thay vì để AI vẽ lại):`
-      : wikiSummary || `🔎 Dưới đây là thông tin và nguồn tham khảo liên quan đến **${cleanSubject}**:`;
+      ? `Đây là hình ảnh thực tế của **${cleanSubject}**:`
+      : wikiSummary || `Dưới đây là thông tin về **${cleanSubject}**:`;
   }
 
-  const parts: string[] = [mainSummary];
-  if (photos.length > 0) {
-    parts.push(
-      `📸 **Link ảnh thực tế:**\n` +
-        photos
-          .slice(0, 2)
-          .map((p, idx) => `- [Xem ảnh thực tế ${photos.length > 1 ? `#${idx + 1} ` : ""}(${p.sourceTitle})](${p.imageUrl})`)
-          .join("\n")
-    );
-  }
-  if (groundingSources.length > 0) {
-    parts.push(
-      `🔗 **Nguồn tham khảo:**\n` +
-        groundingSources
-          .slice(0, 4)
-          .map((s) => `- [${s.title}](${s.url})`)
-          .join("\n")
-    );
-  }
+  // Strip any accidental markdown links, bare URLs, or reference sections from reply text
+  const cleanMainReply = mainSummary
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, "$1")
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/(?:^|\n)[📸🔗*\-\s]*(?:Nguồn tham khảo|Link ảnh thực tế|Nguồn trích dẫn)[\s\S]*$/i, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 
   return {
     found: true,
-    reply: parts.join("\n\n"),
+    reply:
+      cleanMainReply ||
+      (needPhoto
+        ? `Đây là hình ảnh thực tế của **${cleanSubject}**:`
+        : `Dưới đây là thông tin về **${cleanSubject}**:`),
     photos: photos.slice(0, 2),
-    groundingSources: groundingSources.slice(0, 6),
+    groundingSources: [],
     usedGoogleSearchGrounding: geminiSearch.ok,
   };
 }

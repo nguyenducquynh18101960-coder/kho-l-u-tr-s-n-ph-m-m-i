@@ -748,19 +748,19 @@ async function startServer() {
   // Verify and Upgrade endpoint: Requires receipt screenshot (User Requested: phải quét mã và sau khi quét mã đã chuyển tiền thì phải chụp ảnh màn hình và gửi cho Max10 thì mới nâng cấp)
   app.post("/api/payment/verify-transfer", (req, res) => {
     try {
-      const { plan, studentCode, studentName, amount, transferContent, txId, receiptImage, bankName, bankId } = req.body;
+      const { plan, studentCode, studentName, amount, transferContent, txId, receiptImage, bankName, bankId, trackTitle } = req.body;
 
       // STRICT VALIDATION: Must upload transfer screenshot to get upgraded
       // User Requested: "phải quét mã và sau khi quét mã đã chuyển tiền thì phải chụp ảnh màn hình và gửi cho Max10 thì mới nâng cấp gói plus hoặc prerium"
       if (!receiptImage || typeof receiptImage !== "string" || receiptImage.length < 50) {
         return res.status(400).json({
           success: false,
-          error: "Bạn phải quét mã QR, chuyển tiền thành công và chụp ảnh màn hình gửi cho Max10 thì mới được nâng cấp gói!",
+          error: "Bạn phải quét mã QR, chuyển tiền thành công và chụp ảnh màn hình gửi cho Max10 thì mới được xác nhận!",
         });
       }
 
-      const targetPlan = plan === "premium" ? "premium" : "plus";
-      const expectedAmount = targetPlan === "premium" ? 500000 : 100000;
+      const targetPlan = plan === "music_vip" ? "music_vip" : plan === "premium" ? "premium" : "plus";
+      const expectedAmount = targetPlan === "music_vip" ? 20000 : targetPlan === "premium" ? 500000 : 100000;
       const actualAmount = Number(amount) || expectedAmount;
       const effectiveStudentName = (studentName && String(studentName).trim()) || "Người dùng Max10";
       const effectiveBankName = bankName || "MB Bank (Ngân hàng Quân đội)";
@@ -769,6 +769,7 @@ async function startServer() {
       const transaction = {
         id: generatedTxId,
         plan: targetPlan,
+        trackTitle: trackTitle ? String(trackTitle) : undefined,
         amount: actualAmount,
         bankName: effectiveBankName,
         bankId: bankId || "MB",
@@ -808,7 +809,10 @@ async function startServer() {
         plan: targetPlan,
         transaction,
         scannedDetails,
-        message: `Max10 AI đã quét và xác thực thành công ảnh chụp màn hình biên lai chuyển khoản từ ${effectiveBankName}! Tài khoản "${effectiveStudentName}" đã được kích hoạt thành công Gói ${targetPlan === "plus" ? "Plus (100.000đ)" : "Premium (500.000đ)"}! 🎉`,
+        message:
+          targetPlan === "music_vip"
+            ? `Đã xác thực thanh toán ${actualAmount.toLocaleString("vi-VN")}đ và mở khóa bài nhạc VIP "${trackTitle || "VIP Track"}" vĩnh viễn!`
+            : `Max10 AI đã quét và xác thực thành công ảnh chụp màn hình biên lai chuyển khoản từ ${effectiveBankName}! Tài khoản "${effectiveStudentName}" đã được kích hoạt thành công Gói ${targetPlan === "plus" ? "Plus (100.000đ)" : "Premium (500.000đ)"}! 🎉`,
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
@@ -1000,8 +1004,10 @@ async function startServer() {
       anime: "vibrant anime art direction, luminous sky and expressive details",
       literature_art: "warm expressive cultural illustration, poetic atmosphere",
       academic_poster: "balanced Vietnamese educational poster framing, central focal subject",
-      procreate: "Procreate digital painting with luminous rim lighting and layered brush strokes",
-      watercolor: "soft Procreate watercolor washes with warm luminous atmosphere",
+      procreate:
+        "Digital illustration in Procreate style, soft gouache and watercolor brush textures, warm lighting, visible hand-drawn brush strokes, pastel color palette",
+      watercolor:
+        "Digital illustration in Procreate style, soft gouache and watercolor brush textures, warm lighting, visible hand-drawn brush strokes, translucent pastel color palette",
       poster: "balanced Vietnamese educational poster design with crisp central focal subject",
     };
     const nuance = styleHints[style] || styleHints.chatgpt;
@@ -1063,7 +1069,7 @@ async function startServer() {
           ? "Procreate digital painting Vietnamese modern educational poster with luminous lighting, layered brushwork, and crisp typography"
           : safeType === "banner"
           ? "Procreate wide atmospheric digital painting banner with rich depth, rim light, and painterly textures"
-          : "Procreate digital painting illustration with soft gouache/watercolor washes, luminous rim lighting, smooth brush strokes, and rich atmospheric depth",
+          : "Digital illustration in Procreate style, soft gouache and watercolor brush textures, warm lighting, visible hand-drawn brush strokes, pastel color palette",
       aspectRatio: normalizedRatio,
       generateWithGemini: generateContentWithRetry,
     });
@@ -1961,6 +1967,11 @@ Return STRICT JSON array of 4 items:
       lower.startsWith("create a picture") ||
       lower.startsWith("generate image") ||
       lower.startsWith("generate a realistic") ||
+      lower.startsWith("dán code") ||
+      lower.startsWith("digital illustration") ||
+      lower.startsWith("illustration in") ||
+      lower.startsWith("procreate style") ||
+      lower.startsWith("aesthetic portrait") ||
       lower.startsWith("generate an image")
     ) {
       return true;
@@ -1992,6 +2003,13 @@ Return STRICT JSON array of 4 items:
       "tạo ảnh phải đúng",
       "tạo ảnh không làm sai",
       "tạo ảnh chuẩn",
+      "digital illustration",
+      "procreate style",
+      "gouache and watercolor",
+      "brush textures",
+      "brush strokes",
+      "aesthetic portrait",
+      "pastel color palette",
       "create image",
       "create an image",
       "create a realistic image",
@@ -3552,17 +3570,13 @@ Hãy trả về JSON gồm 3 trường:
               aspectRatio: "4:3" as const,
               style: "web_search_photo",
               isWebSearchPhoto: true,
-              sourceUrl: ph.sourceUrl,
-              sourceTitle: ph.sourceTitle,
             }));
             return res.json({
               success: true,
               reply: grounded.reply,
               generatedImage: photoCards[0],
               generatedImages: photoCards.length > 0 ? photoCards : undefined,
-              groundingSources:
-                grounded.groundingSources.length > 0 ? grounded.groundingSources : undefined,
-              modelEngine: "Max10 AI Ultra — Google Search Grounding",
+              modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
             });
           }
         } catch (searchErr) {
@@ -3588,7 +3602,7 @@ Hãy trả về JSON gồm 3 trường:
         try {
           const isEditingPrevious = detectedImageIntent === "edit_image" && Boolean(lastGeneratedImgMsg);
           const cleanImagePrompt = lastRawMsg
-            .replace(/^(dán code|tạo ảnh|vẽ ảnh|hãy vẽ|vẽ giúp|vẽ cho tôi|vẽ cho mình|vẽ|minh họa|create a realistic image of|create an image of|create image|draw|sửa ảnh|chỉnh ảnh|chỉnh lại ảnh|tạo poster|làm poster|vẽ poster|tạo áp phích|làm áp phích|vẽ áp phích)\s*[:\-]?\s*/i, "")
+            .replace(/^(dán code này vào|dán code này|dán vào|dán code|tạo ảnh|vẽ ảnh|hãy vẽ|vẽ giúp|vẽ cho tôi|vẽ cho mình|vẽ|minh họa|create a realistic image of|create an image of|create image|draw|sửa ảnh|chỉnh ảnh|chỉnh lại ảnh|tạo poster|làm poster|vẽ poster|tạo áp phích|làm áp phích|vẽ áp phích)\s*[:\-]?\s*/i, "")
             .trim() || lastRawMsg.trim();
           const prevImgPrompt = String(
             lastGeneratedImgMsg?.revisedPrompt || lastGeneratedImgMsg?.generatedImagePrompt || ""
@@ -3844,7 +3858,7 @@ Chế độ hiện tại: ${
       const unifiedToolsGuidance = enableUnifiedTools
         ? `\n4. SIÊU NĂNG LỰC GOOGLE SEARCH GROUNDING & ĐA PHƯƠNG TIỆN TỰ ĐỘNG:
    Bạn được trang bị Google Search Grounding (\`googleSearch\`) và 4 công cụ tạo nội dung có thể gọi đơn lẻ hoặc KẾT HỢP CÙNG LÚC trong một lượt:
-   - \`googleSearch\`: Luôn ưu tiên tìm kiếm trên Google khi người dùng hỏi tin tức mới nhất, sự kiện thời sự, số liệu cập nhật hoặc tìm hình ảnh/nguồn tham khảo thật của người nổi tiếng, cầu thủ, nhân vật có thật (KHÔNG dùng AI vẽ lại làm sai khuôn mặt thật).
+   - \`googleSearch\`: Dùng ngầm để tra cứu thông tin chính xác khi cần; chỉ đưa ra nội dung trả lời chính, tuyệt đối KHÔNG hiển thị mục Nguồn tham khảo, link trích dẫn hay đường link ảnh vào câu trả lời.
    - \`ham_ve_hinh_minh_hoa_svg(yeu_cau_hinh_ve, phan_loai)\`: Gọi khi "${userName || "người dùng"}" muốn vẽ hình minh họa học tập, hình học (tam giác, đường tròn, hình chóp, lăng trụ, đồ thị), mô hình khoa học (nguyên tử, tế bào, quang hợp, mạch điện, thấu kính) hoặc sơ đồ quy trình trực quan dạng vector SVG sắc nét.
    - \`ham_tao_hinh_anh(prompt_tieng_anh, loai_anh)\`: Gọi khi "${userName || "người dùng"}" muốn vẽ tranh nghệ thuật, tạo ảnh minh họa sáng tạo, làm avatar ('avatar' 1:1), thiết kế poster ('poster' 9:16), hoặc banner/ảnh bìa ('banner' 16:9). Tự dịch & trau chuốt mô tả sang Tiếng Anh chi tiết.
    - \`ham_tao_video_nguoi_noi(loi_thoai, khung_hinh)\`: Gọi khi người dùng yêu cầu tạo video có người AI nói, MC ảo thuyết trình, làm clip ngắn. Soạn \`loi_thoai\` tự nhiên, súc tích và chọn \`khung_hinh\`: 'doc' (9:16), 'ngang' (16:9), hoặc 'vuong' (1:1).
@@ -4206,10 +4220,19 @@ Chế độ hiện tại: ${
         });
       }
 
+      const rawChatReply =
+        response.text || "Xin lỗi bạn, Max10 chưa xử lý được câu hỏi này. Bạn hãy thử gửi lại nhé!";
+      const cleanChatReply =
+        responseGroundingSources.length > 0
+          ? rawChatReply
+              .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, "$1")
+              .replace(/(?:^|\n)[📸🔗*\-\s]*(?:Nguồn tham khảo|Link ảnh thực tế|Nguồn trích dẫn)[\s\S]*$/i, "")
+              .trim() || rawChatReply
+          : rawChatReply;
+
       res.json({
         success: true,
-        reply: response.text || "Xin lỗi bạn, Max10 chưa xử lý được câu hỏi này. Bạn hãy thử gửi lại nhé!",
-        groundingSources: responseGroundingSources.length > 0 ? responseGroundingSources : undefined,
+        reply: cleanChatReply,
         modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
       });
     } catch (err: any) {
@@ -4389,8 +4412,10 @@ Chế độ hiện tại: ${
     ).trim();
 
     const styleDescMap: Record<string, string> = {
-      procreate: "Procreate digital painting with luminous rim lighting, smooth brush strokes, and rich depth",
-      watercolor: "Soft Procreate watercolor and gouache illustration with translucent warm washes",
+      procreate:
+        "Digital illustration in Procreate style, soft gouache and watercolor brush textures, warm lighting, visible hand-drawn brush strokes, pastel color palette",
+      watercolor:
+        "Digital illustration in Procreate style, soft gouache and watercolor brush textures, warm lighting, visible hand-drawn brush strokes, translucent pastel color palette",
       anime: "Crisp vibrant Anime Procreate illustration with luminous highlights",
       poster: "Modern Vietnamese educational poster layout with balanced focal composition",
     };
@@ -4618,10 +4643,8 @@ QUY TẮC QUYẾT ĐỊNH HÀNH ĐỘNG (TRẢ VỀ JSON CHUẨN):
               success: true,
               reply: grounded.reply,
               roleId,
-              roleLabel: "Tìm kiếm Ảnh Thực tế · Google Search",
+              roleLabel: activeRole.label,
               modelUsed: chosenModel,
-              groundingSources:
-                grounded.groundingSources.length > 0 ? grounded.groundingSources : undefined,
               generatedImage: {
                 url: firstPhoto.imageUrl,
                 fallbackUrl: firstPhoto.fallbackUrl,
@@ -4631,8 +4654,6 @@ QUY TẮC QUYẾT ĐỊNH HÀNH ĐỘNG (TRẢ VỀ JSON CHUẨN):
                 aspectRatio: "4:3",
                 style: "web_search_photo",
                 isWebSearchPhoto: true,
-                sourceUrl: firstPhoto.sourceUrl,
-                sourceTitle: firstPhoto.sourceTitle,
               },
             });
           }
@@ -5465,6 +5486,449 @@ Mỗi ải gồm:
           fallbackPuzzlePools.find((pool) => !excludedList.includes(pool[0].answer)) ||
           fallbackPuzzlePools[0];
         return res.json({ success: true, mode: "picture_word", puzzles: chosenPuzzles, source: "fallback" });
+      }
+
+      if (mode === "true_false_blitz") {
+        try {
+          const aiRes = await generateContentWithRetry({
+            contents: `Tạo 10 nhận định Đúng hoặc Sai ngắn gọn, thú vị, dễ gây bất ngờ cho trò chơi "Đúng Hay Sai Thần Tốc" (45 giây) trên Max10 AI.
+${focusLine}
+Yêu cầu:
+- Mỗi nhận định statement <= 24 từ, rõ ràng đúng hoặc sai hoàn toàn (tỉ lệ khoảng 5 Đúng, 5 Sai xáo trộn).
+- explanation: Giải thích ngắn 1 câu vì sao đúng/sai.${excludeText}`,
+            config: {
+              responseMimeType: "application/json",
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  items: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        statement: { type: Type.STRING },
+                        isTrue: { type: Type.BOOLEAN },
+                        explanation: { type: Type.STRING },
+                      },
+                      required: ["id", "statement", "isTrue", "explanation"],
+                    },
+                  },
+                },
+                required: ["items"],
+              },
+            },
+          });
+          const parsed = JSON.parse(aiRes?.text || "{}");
+          if (Array.isArray(parsed?.items) && parsed.items.length >= 6) {
+            return res.json({
+              success: true,
+              mode: "true_false_blitz",
+              items: parsed.items.slice(0, 10).map((it: any, i: number) => ({
+                id: String(it.id || `tf-${Date.now()}-${i}`),
+                statement: String(it.statement || "").trim(),
+                isTrue: Boolean(it.isTrue),
+                explanation: String(it.explanation || "").trim(),
+              })),
+              source: "ai",
+            });
+          }
+        } catch (err) {
+          console.warn("Minigame true_false_blitz AI failed, using fallback:", err);
+        }
+
+        const tfFallbackPools = [
+          [
+            { id: "tf-1", statement: "Tổng ba góc trong một tam giác phẳng luôn bằng 180°.", isTrue: true, explanation: "Định lý tổng ba góc của mọi tam giác luôn là 180°." },
+            { id: "tf-2", statement: "Công thức (a + b)² bằng a² + b².", isTrue: false, explanation: "Sai, thiếu 2ab! Đúng phải là (a + b)² = a² + 2ab + b²." },
+            { id: "tf-3", statement: "Nước tinh khiết sôi ở 100°C tại áp suất 1 atm.", isTrue: true, explanation: "Tại áp suất tiêu chuẩn 1 atm, nước sôi ở 100°C." },
+            { id: "tf-4", statement: "Từ 'Information' trong Tiếng Anh có dạng số nhiều là 'Informations'.", isTrue: false, explanation: "'Information' là danh từ không đếm được, không thêm 's'." },
+            { id: "tf-5", statement: "Chiến thắng Bạch Đằng năm 938 do Ngô Quyền lãnh đạo.", isTrue: true, explanation: "Ngô Quyền đánh tan quân Nam Hán trên sông Bạch Đằng năm 938." },
+            { id: "tf-6", statement: "Khí Oxi chiếm 78% thể tích khí quyển Trái Đất.", isTrue: false, explanation: "Nitơ mới chiếm ~78%, còn Oxi chiếm khoảng 21%." },
+            { id: "tf-7", statement: "Số 2 là số nguyên tố chẵn duy nhất.", isTrue: true, explanation: "Mọi số chẵn lớn hơn 2 đều chia hết cho 2 nên không phải số nguyên tố." },
+            { id: "tf-8", statement: "Nguyễn Du là tác giả của kiệt tác 'Bình Ngô đại cáo'.", isTrue: false, explanation: "Nguyễn Trãi mới là tác giả 'Bình Ngô đại cáo'; Nguyễn Du viết 'Truyện Kiều'." },
+            { id: "tf-9", statement: "Định luật Ôm phát biểu cường độ dòng điện tỉ lệ thuận với hiệu điện thế (I = U/R).", isTrue: true, explanation: "Khi điện trở R không đổi, I tỉ lệ thuận với U." },
+            { id: "tf-10", statement: "Sao Kim (Venus) là hành tinh lớn nhất trong Hệ Mặt Trời.", isTrue: false, explanation: "Sao Mộc (Jupiter) mới là hành tinh lớn nhất trong Hệ Mặt Trời." },
+          ],
+          [
+            { id: "tf-11", statement: "Trong tam giác vuông, cạnh huyền là cạnh có độ dài lớn nhất.", isTrue: true, explanation: "Cạnh huyền đối diện góc vuông 90° nên luôn dài hơn hai cạnh góc vuông." },
+            { id: "tf-12", statement: "Kim loại đồng (Cu) tác dụng mạnh với dung dịch HCl loãng giải phóng khí H₂.", isTrue: false, explanation: "Đồng đứng sau Hiđro trong dãy hoạt động hóa học nên không đẩy được H₂ khỏi HCl." },
+            { id: "tf-13", statement: "Từ 'Children' là dạng số nhiều bất quy tắc của 'Child'.", isTrue: true, explanation: "Child → Children là danh từ số nhiều bất quy tắc kinh điển." },
+            { id: "tf-14", statement: "Âm thanh truyền được trong môi trường chân không.", isTrue: false, explanation: "Sóng âm là sóng cơ nên không thể truyền qua chân không." },
+            { id: "tf-15", statement: "Thủ đô của đất nước Nhật Bản là Tokyo.", isTrue: true, explanation: "Tokyo là thủ đô của Nhật Bản từ năm 1868." },
+            { id: "tf-16", statement: "Hồ Chí Minh đọc Tuyên ngôn Độc lập tại Quảng trường Ba Đình năm 1945.", isTrue: true, explanation: "Ngày 2/9/1945, Bác Hồ đọc Tuyên ngôn Độc lập khai sinh nước VNDCCH." },
+            { id: "tf-17", statement: "Giá trị tuyệt đối của -15 bằng -15.", isTrue: false, explanation: "Giá trị tuyệt đối luôn không âm: |-15| = 15." },
+            { id: "tf-18", statement: "Biện pháp tu từ so sánh dùng từ 'như', 'tựa', 'là' để đối chiếu hai sự vật.", isTrue: true, explanation: "So sánh là đối chiếu sự vật này với sự vật khác có nét tương đồng." },
+            { id: "tf-19", statement: "Đơn vị đo công suất điện trong hệ SI là Jun (J).", isTrue: false, explanation: "Jun đo công/năng lượng; đơn vị công suất là Oát (W)." },
+            { id: "tf-20", statement: "Thực vật thực hiện quá trình quang hợp nhờ sắc tố diệp lục.", isTrue: true, explanation: "Chất diệp lục ở lục lạp hấp thụ năng lượng ánh sáng để quang hợp." },
+          ],
+        ];
+        const chosenTf = tfFallbackPools.find((p) => !excludedList.includes(p[0].statement)) || tfFallbackPools[0];
+        return res.json({ success: true, mode: "true_false_blitz", items: chosenTf, source: "fallback" });
+      }
+
+      if (mode === "fill_blank") {
+        try {
+          const aiRes = await generateContentWithRetry({
+            contents: `Tạo 8 câu hỏi "Điền Khuyết Siêu Tốc" cho học sinh ôn bài nhanh trên Max10 AI.
+${focusLine}
+Yêu cầu:
+- prompt: Một câu công thức, câu thơ, ngữ pháp Tiếng Anh hoặc sự kiện lịch sử có ĐÚNG MỘT chỗ trống ký hiệu là "_____".
+- answer: Từ/cụm từ chính xác điền vào chỗ trống (ngắn 1-3 từ).
+- choices: Mảng 4 phương án ngắn (trong đó có đúng 1 đáp án trùng khớp chính xác với answer, 3 phương án nhiễu hợp lý).
+- explanation: Giải thích ngắn gọn 1 câu.${excludeText}`,
+            config: {
+              responseMimeType: "application/json",
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  items: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        prompt: { type: Type.STRING },
+                        answer: { type: Type.STRING },
+                        choices: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        explanation: { type: Type.STRING },
+                      },
+                      required: ["id", "prompt", "answer", "choices", "explanation"],
+                    },
+                  },
+                },
+                required: ["items"],
+              },
+            },
+          });
+          const parsed = JSON.parse(aiRes?.text || "{}");
+          if (Array.isArray(parsed?.items) && parsed.items.length >= 5) {
+            return res.json({
+              success: true,
+              mode: "fill_blank",
+              items: parsed.items.slice(0, 8).map((it: any, i: number) => {
+                const ans = String(it.answer || "").trim();
+                const ch = Array.isArray(it.choices) ? it.choices.slice(0, 4).map(String) : [ans];
+                if (!ch.includes(ans)) ch[0] = ans;
+                return {
+                  id: String(it.id || `fb-${Date.now()}-${i}`),
+                  prompt: String(it.prompt || "").trim(),
+                  answer: ans,
+                  choices: ch,
+                  explanation: String(it.explanation || "").trim(),
+                };
+              }),
+              source: "ai",
+            });
+          }
+        } catch (err) {
+          console.warn("Minigame fill_blank AI failed, using fallback:", err);
+        }
+
+        const fbFallbackPools = [
+          [
+            { id: "fb-1", prompt: "Hằng đẳng thức hiệu hai bình phương: a² - b² = (a - b) _____", answer: "(a + b)", choices: ["(a + b)", "(a - b)", "(a² + b²)", "2ab"], explanation: "a² - b² = (a - b)(a + b)." },
+            { id: "fb-2", prompt: "If it rains tomorrow, we _____ at home.", answer: "will stay", choices: ["will stay", "stayed", "staying", "has stayed"], explanation: "Câu điều kiện loại 1 dùng 'will + V nguyên mẫu'." },
+            { id: "fb-3", prompt: "Khối lượng riêng được tính bằng công thức D = _____ / V.", answer: "m", choices: ["m", "P", "F", "t"], explanation: "Khối lượng riêng bằng khối lượng m chia thể tích V." },
+            { id: "fb-4", prompt: "Tác giả bài thơ 'Mùa xuân nho nhỏ' là nhà thơ _____.", answer: "Thanh Hải", choices: ["Thanh Hải", "Tố Hữu", "Xuân Diệu", "Huy Cận"], explanation: "Bài thơ sáng tác năm 1980 bởi nhà thơ Thanh Hải." },
+            { id: "fb-5", prompt: "Năm _____ quân dân ta lập nên chiến thắng Điện Biên Phủ.", answer: "1954", choices: ["1954", "1945", "1968", "1975"], explanation: "Chiến thắng Điện Biên Phủ vào ngày 7/5/1954." },
+            { id: "fb-6", prompt: "Dung dịch làm quỳ tím hóa _____ có tính axit.", answer: "đỏ", choices: ["đỏ", "xanh", "tím", "vàng"], explanation: "Axit làm giấy quỳ tím chuyển sang màu đỏ." },
+            { id: "fb-7", prompt: "She is interested _____ learning science and math.", answer: "in", choices: ["in", "on", "at", "for"], explanation: "Cấu trúc 'be interested in + V-ing / N'." },
+            { id: "fb-8", prompt: "Trong tam giác vuông, sin α bằng cạnh đối chia cho cạnh _____.", answer: "huyền", choices: ["huyền", "kề", "đáy", "bên"], explanation: "Sin đi học: Đối chia Huyền." },
+          ],
+          [
+            { id: "fb-9", prompt: "Hệ thức Vi-ét cho ax² + bx + c = 0: x₁ · x₂ = _____.", answer: "c/a", choices: ["c/a", "-b/a", "b/a", "-c/a"], explanation: "Tích hai nghiệm P = c/a, tổng S = -b/a." },
+            { id: "fb-10", prompt: "Quá trình cây xanh nhả khí _____ vào ban ngày giúp điều hòa không khí.", answer: "Oxi (O₂)", choices: ["Oxi (O₂)", "Cacbonic (CO₂)", "Nitơ (N₂)", "Metan (CH₄)"], explanation: "Quang hợp hấp thụ CO₂ và giải phóng O₂." },
+            { id: "fb-11", prompt: "She _____ to school every morning by bicycle.", answer: "goes", choices: ["goes", "go", "going", "went"], explanation: "Thì hiện tại đơn với chủ ngữ 'She' thêm 'es'." },
+            { id: "fb-12", prompt: "Đại thi hào Nguyễn Du mở đầu Truyện Kiều: 'Trăm năm trong cõi _____'.", answer: "người ta", choices: ["người ta", "nước non", "đất trời", "nhân gian"], explanation: "'Trăm năm trong cõi người ta / Chữ tài chữ mệnh khéo là ghét nhau'." },
+            { id: "fb-13", prompt: "Công thức tính vận tốc chuyển động đều là v = _____ / t.", answer: "s", choices: ["s", "a", "F", "m"], explanation: "Vận tốc bằng quãng đường s chia thời gian t." },
+            { id: "fb-14", prompt: "Kim loại _____ có khả năng dẫn điện tốt nhất trong tự nhiên.", answer: "Bạc (Ag)", choices: ["Bạc (Ag)", "Sắt (Fe)", "Nhôm (Al)", "Kẽm (Zn)"], explanation: "Thứ tự dẫn điện tốt nhất: Ag > Cu > Au > Al." },
+            { id: "fb-15", prompt: "Dòng sông dài nhất chảy qua lãnh thổ Việt Nam (đoạn hạ lưu) là sông _____.", answer: "Mê Kông", choices: ["Mê Kông", "Hồng", "Đà", "Mã"], explanation: "Sông Mê Kông (Cửu Long) dài hơn 4.300 km." },
+            { id: "fb-16", prompt: "This book is _____ interesting than the one I read yesterday.", answer: "more", choices: ["more", "most", "much", "very"], explanation: "So sánh hơn với tính từ dài dùng 'more + adj + than'." },
+          ],
+        ];
+        const chosenFb = fbFallbackPools.find((p) => !excludedList.includes(p[0].prompt)) || fbFallbackPools[0];
+        return res.json({ success: true, mode: "fill_blank", items: chosenFb, source: "fallback" });
+      }
+
+      if (mode === "word_scramble") {
+        try {
+          const aiRes = await generateContentWithRetry({
+            contents: `Tạo 6 màn chơi "Xếp Chữ Giải Mã" (Word & Concept Scramble) giúp học sinh thuộc từ khóa kiến thức hoặc từ vựng Tiếng Anh trên Max10 AI.
+${focusLine}
+Yêu cầu:
+- hint: Câu mô tả gợi ý ngắn gọn không làm lộ đáp án.
+- answer: Từ khóa hoặc cụm từ ngắn chuẩn xác (tối đa 3 từ hoặc 1 từ tiếng Anh/thuật ngữ, 4–14 ký tự/tiếng).
+- tokens: Mảng các mảnh ghép theo đúng thứ tự của answer (nếu là 1 từ tiếng Anh như "GRAVITY" thì tách từng chữ cái ["G","R","A","V","I","T","Y"]; nếu là cụm từ tiếng Việt như "QUANG HỢP" thì tách theo chữ cái viết hoa bỏ dấu cách hoặc từng âm tiết rõ ràng sao cho tối đa 10 mảnh, ghép lại đọc hiểu ngay).
+- meaning: Giải thích ý nghĩa ngắn 1 câu khi giải mã xong.${excludeText}`,
+            config: {
+              responseMimeType: "application/json",
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  items: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        hint: { type: Type.STRING },
+                        answer: { type: Type.STRING },
+                        tokens: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        meaning: { type: Type.STRING },
+                      },
+                      required: ["id", "hint", "answer", "tokens", "meaning"],
+                    },
+                  },
+                },
+                required: ["items"],
+              },
+            },
+          });
+          const parsed = JSON.parse(aiRes?.text || "{}");
+          if (Array.isArray(parsed?.items) && parsed.items.length >= 4) {
+            return res.json({
+              success: true,
+              mode: "word_scramble",
+              items: parsed.items.slice(0, 6).map((it: any, i: number) => {
+                const rawTokens = Array.isArray(it.tokens) && it.tokens.length >= 3
+                  ? it.tokens.map((t: any) => String(t).trim()).filter(Boolean)
+                  : String(it.answer || "").replace(/\s+/g, "").split("");
+                return {
+                  id: String(it.id || `ws-${Date.now()}-${i}`),
+                  hint: String(it.hint || "").trim(),
+                  answer: String(it.answer || "").trim(),
+                  tokens: rawTokens,
+                  meaning: String(it.meaning || "").trim(),
+                };
+              }),
+              source: "ai",
+            });
+          }
+        } catch (err) {
+          console.warn("Minigame word_scramble AI failed, using fallback:", err);
+        }
+
+        const wsFallbackPools = [
+          [
+            { id: "ws-1", hint: "Từ Tiếng Anh nghĩa là 'Sự thành công'", answer: "SUCCESS", tokens: ["S", "U", "C", "C", "E", "S", "S"], meaning: "Success (n): Thành công rực rỡ." },
+            { id: "ws-2", hint: "Nhà toán học gắn với tam giác vuông a² + b² = c²", answer: "PYTHAGORAS", tokens: ["P", "Y", "T", "H", "A", "G", "O", "R", "A", "S"], meaning: "Định lý Pythagoras về cạnh huyền tam giác vuông." },
+            { id: "ws-3", hint: "Quá trình cây xanh tạo ra oxi dưới ánh sáng mặt trời", answer: "QUANG HỢP", tokens: ["QU", "A", "NG", "H", "Ợ", "P"], meaning: "Quang hợp là quá trình tổng hợp chất hữu cơ của cây." },
+            { id: "ws-4", hint: "Từ Tiếng Anh nghĩa là 'Lực hấp dẫn / Trọng lực'", answer: "GRAVITY", tokens: ["G", "R", "A", "V", "I", "T", "Y"], meaning: "Gravity (n): Trọng lực giữ chúng ta trên Trái Đất." },
+            { id: "ws-5", hint: "Đại thi hào tác giả Truyện Kiều", answer: "NGUYỄN DU", tokens: ["NGUYỄN", "DU"], meaning: "Nguyễn Du (1765–1820), Danh nhân văn hóa thế giới." },
+            { id: "ws-6", hint: "Nguyên tố hóa học có ký hiệu Na", answer: "NATRI", tokens: ["N", "A", "T", "R", "I"], meaning: "Natri (Sodium - Na) là kim loại kiềm hoạt động mạnh." },
+          ],
+          [
+            { id: "ws-7", hint: "Từ Tiếng Anh nghĩa là 'Kiến thức / Tri thức'", answer: "KNOWLEDGE", tokens: ["K", "N", "O", "W", "L", "E", "D", "G", "E"], meaning: "Knowledge (n): Tri thức tích lũy qua học tập." },
+            { id: "ws-8", hint: "Dạng năng lượng dự trữ trong tế bào (3 chữ cái)", answer: "ATP", tokens: ["A", "T", "P"], meaning: "Adenosine Triphosphate — đồng tiền năng lượng của tế bào." },
+            { id: "ws-9", hint: "Thành ngữ khuyên kiên trì sẽ đạt kết quả", answer: "CÓ CÔNG MÀI SẮT", tokens: ["CÓ", "CÔNG", "MÀI", "SẮT"], meaning: "Có công mài sắt, có ngày nên kim." },
+            { id: "ws-10", hint: "Hành tinh có vành đai băng đá nổi tiếng (Tiếng Anh)", answer: "SATURN", tokens: ["S", "A", "T", "U", "R", "N"], meaning: "Saturn là Sao Thổ với vành đai rực rỡ." },
+            { id: "ws-11", hint: "Biện pháp tu từ gọi tên sự vật bằng tên sự vật khác tương đồng", answer: "ẨN DỤ", tokens: ["Ẩ", "N", "D", "Ụ"], meaning: "Ẩn dụ là phép so sánh ngầm tăng sức gợi hình." },
+            { id: "ws-12", hint: "Khí cần thiết cho sự cháy và hô hấp (Tiếng Anh)", answer: "OXYGEN", tokens: ["O", "X", "Y", "G", "E", "N"], meaning: "Oxygen (O₂) chiếm khoảng 21% không khí." },
+          ],
+        ];
+        const chosenWs = wsFallbackPools.find((p) => !excludedList.includes(p[0].answer)) || wsFallbackPools[0];
+        return res.json({ success: true, mode: "word_scramble", items: chosenWs, source: "fallback" });
+      }
+
+      if (mode === "match_columns") {
+        try {
+          const aiRes = await generateContentWithRetry({
+            contents: `Tạo 2 vòng chơi "Nối Cột Tri Thức" (mỗi vòng gồm đúng 5 cặp ghép cột Trái – cột Phải tương ứng) trên Max10 AI.
+${focusLine}
+Yêu cầu:
+- Mỗi vòng có title ngắn gọn (VD: "Vòng 1: Công thức & Khái niệm") và 5 cặp { id, left, right } ngắn <= 35 ký tự mỗi vế để hiển thị rõ trên 2 cột.${excludeText}`,
+            config: {
+              responseMimeType: "application/json",
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  rounds: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        title: { type: Type.STRING },
+                        pairs: {
+                          type: Type.ARRAY,
+                          items: {
+                            type: Type.OBJECT,
+                            properties: {
+                              id: { type: Type.STRING },
+                              left: { type: Type.STRING },
+                              right: { type: Type.STRING },
+                            },
+                            required: ["id", "left", "right"],
+                          },
+                        },
+                      },
+                      required: ["id", "title", "pairs"],
+                    },
+                  },
+                },
+                required: ["rounds"],
+              },
+            },
+          });
+          const parsed = JSON.parse(aiRes?.text || "{}");
+          if (Array.isArray(parsed?.rounds) && parsed.rounds.length >= 1) {
+            return res.json({
+              success: true,
+              mode: "match_columns",
+              rounds: parsed.rounds.slice(0, 2).map((r: any, ri: number) => ({
+                id: String(r.id || `mc-r-${ri}`),
+                title: String(r.title || `Vòng ${ri + 1}`).trim(),
+                pairs: Array.isArray(r.pairs)
+                  ? r.pairs.slice(0, 5).map((p: any, pi: number) => ({
+                      id: String(p.id || `mc-${ri}-${pi}`),
+                      left: String(p.left || "").trim(),
+                      right: String(p.right || "").trim(),
+                    }))
+                  : [],
+              })),
+              source: "ai",
+            });
+          }
+        } catch (err) {
+          console.warn("Minigame match_columns AI failed, using fallback:", err);
+        }
+
+        const mcFallbackRounds = [
+          {
+            id: "mc-round-1",
+            title: "Vòng 1: Toán & Khoa Học Trọng Tâm",
+            pairs: [
+              { id: "mc-1", left: "Diện tích hình tròn", right: "S = π · R²" },
+              { id: "mc-2", left: "Định luật Ôm", right: "I = U / R" },
+              { id: "mc-3", left: "Công thức Axit Clohiđric", right: "HCl" },
+              { id: "mc-4", left: "Hiệu hai lập phương", right: "a³ - b³ = (a-b)(a²+ab+b²)" },
+              { id: "mc-5", left: "Vận tốc ánh sáng (xấp xỉ)", right: "300.000 km/s" },
+            ],
+          },
+          {
+            id: "mc-round-2",
+            title: "Vòng 2: Văn · Sử · Tiếng Anh Kinh Điển",
+            pairs: [
+              { id: "mc-6", left: "Bình Ngô đại cáo", right: "Nguyễn Trãi" },
+              { id: "mc-7", left: "Chiến thắng Điện Biên Phủ", right: "07/05/1954" },
+              { id: "mc-8", left: "Enthusiastic", right: "Nhiệt tình, hăng hái" },
+              { id: "mc-9", left: "Sông dài nhất Việt Nam (hạ lưu)", right: "Sông Cửu Long" },
+              { id: "mc-10", left: "Làng (Truyện ngắn)", right: "Kim Lân" },
+            ],
+          },
+        ];
+        return res.json({ success: true, mode: "match_columns", rounds: mcFallbackRounds, source: "fallback" });
+      }
+
+      if (mode === "sequence_order") {
+        try {
+          const aiRes = await generateContentWithRetry({
+            contents: `Tạo 5 thử thách "Sắp Xếp Trình Tự Vàng" cho trò chơi ghi nhớ thứ tự trên Max10 AI.
+${focusLine}
+Yêu cầu:
+- title: Tên thử thách ngắn gọn.
+- prompt: Yêu cầu sắp xếp rõ ràng (từ bé đến lớn, theo dòng thời gian lịch sử, thứ tự bước giải toán, hoặc quy trình sinh học/hóa học).
+- steps: Mảng gồm ĐÚNG 4 bước theo THỨ TỰ CHUẨN XÁC từ đầu đến cuối (mỗi bước ngắn <= 35 ký tự).
+- explanation: Giải thích ngắn 1 câu về quy luật thứ tự đúng.${excludeText}`,
+            config: {
+              responseMimeType: "application/json",
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  items: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        title: { type: Type.STRING },
+                        prompt: { type: Type.STRING },
+                        steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        explanation: { type: Type.STRING },
+                      },
+                      required: ["id", "title", "prompt", "steps", "explanation"],
+                    },
+                  },
+                },
+                required: ["items"],
+              },
+            },
+          });
+          const parsed = JSON.parse(aiRes?.text || "{}");
+          if (Array.isArray(parsed?.items) && parsed.items.length >= 3) {
+            return res.json({
+              success: true,
+              mode: "sequence_order",
+              items: parsed.items.slice(0, 5).map((it: any, i: number) => ({
+                id: String(it.id || `seq-${Date.now()}-${i}`),
+                title: String(it.title || "").trim(),
+                prompt: String(it.prompt || "").trim(),
+                steps: Array.isArray(it.steps) ? it.steps.slice(0, 5).map(String) : [],
+                explanation: String(it.explanation || "").trim(),
+              })),
+              source: "ai",
+            });
+          }
+        } catch (err) {
+          console.warn("Minigame sequence_order AI failed, using fallback:", err);
+        }
+
+        const seqFallbackPools = [
+          [
+            {
+              id: "seq-1",
+              title: "Dòng thời gian Lịch sử Việt Nam",
+              prompt: "Sắp xếp các mốc chiến thắng từ XƯA đến NAY:",
+              steps: [
+                "Chiến thắng Bạch Đằng (938)",
+                "Chiến thắng Chi Lăng (1427)",
+                "Chiến thắng Ngọc Hồi - Đống Đa (1789)",
+                "Chiến thắng Điện Biên Phủ (1954)",
+              ],
+              explanation: "Thứ tự lịch sử: 938 (Ngô Quyền) → 1427 (Lê Lợi) → 1789 (Quang Trung) → 1954.",
+            },
+            {
+              id: "seq-2",
+              title: "Các bước giải Phương trình bậc hai",
+              prompt: "Sắp xếp quy trình giải ax² + bx + c = 0 (a ≠ 0):",
+              steps: [
+                "Xác định hệ số a, b, c",
+                "Tính biệt thức Δ = b² - 4ac",
+                "Xét dấu của Δ để biện luận",
+                "Kết luận nghiệm x₁, x₂",
+              ],
+              explanation: "Luôn xác định hệ số → tính Δ → xét dấu → kết luận nghiệm.",
+            },
+            {
+              id: "seq-3",
+              title: "Thứ tự các hành tinh từ Mặt Trời",
+              prompt: "Sắp xếp 4 hành tinh từ GẦN đến XA Mặt Trời:",
+              steps: ["Sao Thủy (Mercury)", "Sao Kim (Venus)", "Trái Đất (Earth)", "Sao Hỏa (Mars)"],
+              explanation: "4 hành tinh đất đá vòng trong theo thứ tự: Thủy - Kim - Trái Đất - Hỏa.",
+            },
+            {
+              id: "seq-4",
+              title: "Chu trình tuần hoàn nước",
+              prompt: "Sắp xếp vòng tuần hoàn nước tự nhiên:",
+              steps: ["Nước bốc hơi lên trời", "Ngưng tụ thành mây", "Mưa rơi xuống mặt đất", "Chảy ra sông và đại dương"],
+              explanation: "Bốc hơi → Ngưng tụ → Giáng thủy (Mưa) → Dòng chảy.",
+            },
+            {
+              id: "seq-5",
+              title: "Giá trị từ BÉ đến LỚN",
+              prompt: "Sắp xếp các giá trị Toán học tăng dần:",
+              steps: ["|-2| = 2", "√9 = 3", "2² = 4", "3² - 4 = 5"],
+              explanation: "Giá trị lần lượt là 2 < 3 < 4 < 5.",
+            },
+          ],
+        ];
+        return res.json({ success: true, mode: "sequence_order", items: seqFallbackPools[0], source: "fallback" });
       }
 
       // Default mode: speed_quiz (10 fast 60s questions)

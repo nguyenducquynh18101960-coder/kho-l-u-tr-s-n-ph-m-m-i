@@ -20,6 +20,12 @@ import {
   TrendingUp,
   ChevronRight,
   SkipForward,
+  CheckCircle2,
+  XCircle,
+  PenTool,
+  Shuffle,
+  GitCompareArrows,
+  ListOrdered,
 } from 'lucide-react';
 import { GradeLevel } from '../../types';
 import {
@@ -38,7 +44,15 @@ import { soundEffects } from '../../utils/soundEffects';
 import { addBonusXpSpins, loadBonusXpSpins } from './XpSpinScreen';
 import { PictureWordSvgFallback } from './PictureWordSvgFallback';
 
-export type MinigameMode = 'speed_quiz' | 'flashcard' | 'picture_word';
+export type MinigameMode =
+  | 'speed_quiz'
+  | 'flashcard'
+  | 'picture_word'
+  | 'true_false_blitz'
+  | 'fill_blank'
+  | 'word_scramble'
+  | 'match_columns'
+  | 'sequence_order';
 
 interface SpeedQuestion {
   id: string;
@@ -73,6 +87,49 @@ interface PicturePuzzle {
   acceptableAnswers: string[];
   emojiVisual: string;
   imagePrompt: string;
+}
+
+interface TrueFalseItem {
+  id: string;
+  statement: string;
+  isTrue: boolean;
+  explanation: string;
+}
+
+interface FillBlankItem {
+  id: string;
+  prompt: string;
+  answer: string;
+  choices: string[];
+  explanation: string;
+}
+
+interface WordScrambleItem {
+  id: string;
+  hint: string;
+  answer: string;
+  tokens: string[];
+  meaning: string;
+}
+
+interface ScramblePoolTile {
+  uid: string;
+  label: string;
+  used: boolean;
+}
+
+interface MatchColumnRound {
+  id: string;
+  title: string;
+  pairs: Array<{ id: string; left: string; right: string }>;
+}
+
+interface SequenceOrderItem {
+  id: string;
+  title: string;
+  prompt: string;
+  steps: string[];
+  explanation: string;
 }
 
 interface LeaderboardEntry {
@@ -113,7 +170,21 @@ const MODE_LABELS: Record<MinigameMode, string> = {
   speed_quiz: 'Đấu Trường Tốc Độ 60s',
   flashcard: 'Vua Lật Thẻ Ghi Nhớ',
   picture_word: 'Đuổi Hình Bắt Chữ',
+  true_false_blitz: 'Đúng Hay Sai 45s',
+  fill_blank: 'Điền Khuyết Siêu Tốc',
+  word_scramble: 'Xếp Chữ Giải Mã',
+  match_columns: 'Nối Cột Tri Thức',
+  sequence_order: 'Sắp Xếp Trình Tự Vàng',
 };
+
+function shuffleArray<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
 function normalizeViText(str: string): string {
   return (str || '')
@@ -196,6 +267,40 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
   const [puzzleImgFallback, setPuzzleImgFallback] = useState<Record<string, boolean>>({});
   const [loadingPuzzleImg, setLoadingPuzzleImg] = useState<boolean>(false);
 
+  // Mode 4: Đúng Hay Sai 45s
+  const [tfItems, setTfItems] = useState<TrueFalseItem[]>([]);
+  const [tfIdx, setTfIdx] = useState<number>(0);
+  const [tfChosen, setTfChosen] = useState<boolean | null>(null);
+  const [tfFeedback, setTfFeedback] = useState<{ isCorrect: boolean; text: string } | null>(null);
+
+  // Mode 5: Điền Khuyết Siêu Tốc
+  const [fbItems, setFbItems] = useState<FillBlankItem[]>([]);
+  const [fbIdx, setFbIdx] = useState<number>(0);
+  const [fbSelected, setFbSelected] = useState<string | null>(null);
+  const [fbFeedback, setFbFeedback] = useState<{ isCorrect: boolean; text: string } | null>(null);
+
+  // Mode 6: Xếp Chữ Giải Mã
+  const [wsItems, setWsItems] = useState<WordScrambleItem[]>([]);
+  const [wsIdx, setWsIdx] = useState<number>(0);
+  const [wsPool, setWsPool] = useState<ScramblePoolTile[]>([]);
+  const [wsPicked, setWsPicked] = useState<ScramblePoolTile[]>([]);
+  const [wsStatus, setWsStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
+
+  // Mode 7: Nối Cột Tri Thức
+  const [mcRounds, setMcRounds] = useState<MatchColumnRound[]>([]);
+  const [mcRoundIdx, setMcRoundIdx] = useState<number>(0);
+  const [mcRightList, setMcRightList] = useState<Array<{ id: string; text: string }>>([]);
+  const [mcSelectedLeft, setMcSelectedLeft] = useState<string | null>(null);
+  const [mcMatchedIds, setMcMatchedIds] = useState<string[]>([]);
+  const [mcWrongFlash, setMcWrongFlash] = useState<{ leftId: string; rightId: string } | null>(null);
+
+  // Mode 8: Sắp Xếp Trình Tự Vàng
+  const [seqItems, setSeqItems] = useState<SequenceOrderItem[]>([]);
+  const [seqIdx, setSeqIdx] = useState<number>(0);
+  const [seqShuffledSteps, setSeqShuffledSteps] = useState<string[]>([]);
+  const [seqPickedSteps, setSeqPickedSteps] = useState<string[]>([]);
+  const [seqFeedback, setSeqFeedback] = useState<{ isCorrect: boolean; text: string } | null>(null);
+
   // Leaderboard & Challenge Sharing
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState<boolean>(false);
@@ -255,9 +360,9 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
     soundEffects.setEnabled(soundEnabled);
   }, [soundEnabled]);
 
-  // Speed Quiz 60s countdown
+  // Countdown for speed_quiz (60s) & true_false_blitz (45s)
   useEffect(() => {
-    if (phase === 'playing' && activeMode === 'speed_quiz') {
+    if (phase === 'playing' && (activeMode === 'speed_quiz' || activeMode === 'true_false_blitz')) {
       speedTimerRef.current = window.setInterval(() => {
         setTimeLeft((prev) => {
           if (prev <= 1) {
@@ -276,10 +381,10 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
     }
   }, [phase, activeMode]);
 
-  // Trigger finish when time hits 0 in speed_quiz
+  // Trigger finish when time hits 0 in timed modes
   useEffect(() => {
-    if (phase === 'playing' && activeMode === 'speed_quiz' && timeLeft === 0) {
-      finishGameSession(score, maxCombo, correctCount, 'speed_quiz');
+    if (phase === 'playing' && (activeMode === 'speed_quiz' || activeMode === 'true_false_blitz') && timeLeft === 0) {
+      finishGameSession(score, maxCombo, correctCount, activeMode);
     }
   }, [timeLeft, phase, activeMode]);
 
@@ -381,12 +486,15 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
     let xpGain = 100;
     let qualifyBonusSpin = false;
 
-    if (mode === 'speed_quiz') {
+    if (mode === 'speed_quiz' || mode === 'true_false_blitz') {
       xpGain = Math.min(500, Math.max(100, 100 + Math.round(finalScore / 5)));
       qualifyBonusSpin = finalScore >= 600 || finalCorrect >= 5;
-    } else if (mode === 'flashcard') {
-      xpGain = Math.min(500, Math.max(120, 150 + Math.round(finalScore / 4)));
-      qualifyBonusSpin = finalScore >= 700 || finalMaxCombo >= 2;
+    } else if (mode === 'flashcard' || mode === 'match_columns') {
+      xpGain = Math.min(500, Math.max(120, 140 + Math.round(finalScore / 4)));
+      qualifyBonusSpin = finalScore >= 650 || finalMaxCombo >= 2;
+    } else if (mode === 'fill_blank' || mode === 'word_scramble' || mode === 'sequence_order') {
+      xpGain = Math.min(500, Math.max(110, 110 + finalCorrect * 65));
+      qualifyBonusSpin = finalCorrect >= 4 || finalScore >= 600;
     } else {
       xpGain = Math.min(500, Math.max(100, 100 + finalCorrect * 80));
       qualifyBonusSpin = finalCorrect >= 3;
@@ -562,6 +670,58 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
         setPuzzleAnswerInput('');
         setShowPuzzleHint(false);
         setPuzzleStatus('idle');
+      } else if (mode === 'true_false_blitz') {
+        const list: TrueFalseItem[] = data.items || [];
+        seenPromptsRef.current = [...seenPromptsRef.current, ...list.map((q) => q.statement)].slice(-30);
+        setTfItems(list);
+        setTfIdx(0);
+        setTimeLeft(45);
+        setTfChosen(null);
+        setTfFeedback(null);
+      } else if (mode === 'fill_blank') {
+        const list: FillBlankItem[] = (data.items || []).map((it: FillBlankItem) => ({
+          ...it,
+          choices: shuffleArray(it.choices || [it.answer]),
+        }));
+        seenPromptsRef.current = [...seenPromptsRef.current, ...list.map((q) => q.prompt)].slice(-30);
+        setFbItems(list);
+        setFbIdx(0);
+        setFbSelected(null);
+        setFbFeedback(null);
+      } else if (mode === 'word_scramble') {
+        const list: WordScrambleItem[] = data.items || [];
+        seenPromptsRef.current = [...seenPromptsRef.current, ...list.map((q) => q.answer)].slice(-30);
+        setWsItems(list);
+        setWsIdx(0);
+        const firstTokens = list[0]?.tokens || [];
+        setWsPool(
+          shuffleArray(
+            firstTokens.map((label, idx) => ({
+              uid: `ws-0-${idx}-${label}`,
+              label,
+              used: false,
+            }))
+          )
+        );
+        setWsPicked([]);
+        setWsStatus('idle');
+      } else if (mode === 'match_columns') {
+        const rounds: MatchColumnRound[] = data.rounds || [];
+        setMcRounds(rounds);
+        setMcRoundIdx(0);
+        const firstPairs = rounds[0]?.pairs || [];
+        setMcRightList(shuffleArray(firstPairs.map((p) => ({ id: p.id, text: p.right }))));
+        setMcSelectedLeft(null);
+        setMcMatchedIds([]);
+        setMcWrongFlash(null);
+      } else if (mode === 'sequence_order') {
+        const list: SequenceOrderItem[] = data.items || [];
+        seenPromptsRef.current = [...seenPromptsRef.current, ...list.map((q) => q.title)].slice(-30);
+        setSeqItems(list);
+        setSeqIdx(0);
+        setSeqShuffledSteps(shuffleArray(list[0]?.steps || []));
+        setSeqPickedSteps([]);
+        setSeqFeedback(null);
       }
 
       setPhase('playing');
@@ -762,6 +922,254 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
     }
   };
 
+  // Mode 4: Đúng Hay Sai 45s
+  const handleSelectTrueFalse = (choice: boolean) => {
+    if (tfChosen !== null || phase !== 'playing') return;
+    const item = tfItems[tfIdx];
+    if (!item) return;
+    setTfChosen(choice);
+    const isCorrect = choice === item.isTrue;
+    let nextScore = score;
+    let nextMaxCombo = maxCombo;
+    let nextCorrect = correctCount;
+
+    if (isCorrect) {
+      const nextCombo = combo + 1;
+      nextMaxCombo = Math.max(maxCombo, nextCombo);
+      const mult = nextCombo >= 5 ? 3 : nextCombo >= 3 ? 2 : 1;
+      const pts = 90 * mult;
+      nextScore = score + pts;
+      nextCorrect = correctCount + 1;
+      setCombo(nextCombo);
+      setMaxCombo(nextMaxCombo);
+      setScore(nextScore);
+      setCorrectCount(nextCorrect);
+      setTfFeedback({ isCorrect: true, text: `+${pts}đ${mult > 1 ? ` (Combo x${mult}!)` : ''} · ${item.explanation}` });
+      if (soundEnabled) soundEffects.playCorrect();
+      if (nextCombo >= 3 && nextCombo % 3 === 0) launchCanvasFireworks(1200);
+    } else {
+      setCombo(0);
+      setTfFeedback({ isCorrect: false, text: `Chưa đúng! ${item.explanation}` });
+      if (soundEnabled) soundEffects.playWrong();
+    }
+
+    speedAdvanceTimerRef.current = window.setTimeout(() => {
+      if (tfIdx + 1 < tfItems.length) {
+        setTfIdx((p) => p + 1);
+        setTfChosen(null);
+        setTfFeedback(null);
+      } else {
+        const bonus = timeLeft * 10;
+        const total = nextScore + bonus;
+        setScore(total);
+        finishGameSession(total, nextMaxCombo, nextCorrect, 'true_false_blitz');
+      }
+    }, 850);
+  };
+
+  // Mode 5: Điền Khuyết Siêu Tốc
+  const handleSelectFillBlank = (choice: string) => {
+    if (fbSelected !== null || phase !== 'playing') return;
+    const item = fbItems[fbIdx];
+    if (!item) return;
+    setFbSelected(choice);
+    const isCorrect = normalizeViText(choice) === normalizeViText(item.answer);
+    let nextScore = score;
+    let nextMaxCombo = maxCombo;
+    let nextCorrect = correctCount;
+
+    if (isCorrect) {
+      const nextCombo = combo + 1;
+      nextMaxCombo = Math.max(maxCombo, nextCombo);
+      const mult = nextCombo >= 4 ? 2 : 1;
+      const pts = 140 * mult;
+      nextScore = score + pts;
+      nextCorrect = correctCount + 1;
+      setCombo(nextCombo);
+      setMaxCombo(nextMaxCombo);
+      setScore(nextScore);
+      setCorrectCount(nextCorrect);
+      setFbFeedback({ isCorrect: true, text: `+${pts}đ · Chính xác! ${item.explanation}` });
+      if (soundEnabled) soundEffects.playCorrect();
+    } else {
+      setCombo(0);
+      setFbFeedback({ isCorrect: false, text: `Đáp án đúng là "${item.answer}". ${item.explanation}` });
+      if (soundEnabled) soundEffects.playWrong();
+    }
+
+    window.setTimeout(() => {
+      if (fbIdx + 1 < fbItems.length) {
+        setFbIdx((p) => p + 1);
+        setFbSelected(null);
+        setFbFeedback(null);
+      } else {
+        finishGameSession(nextScore, nextMaxCombo, nextCorrect, 'fill_blank');
+      }
+    }, 950);
+  };
+
+  // Mode 6: Xếp Chữ Giải Mã
+  const loadScrambleStage = (nextIndex: number, list: WordScrambleItem[]) => {
+    const tokens = list[nextIndex]?.tokens || [];
+    setWsIdx(nextIndex);
+    setWsPool(
+      shuffleArray(tokens.map((label, idx) => ({ uid: `ws-${nextIndex}-${idx}-${label}`, label, used: false })))
+    );
+    setWsPicked([]);
+    setWsStatus('idle');
+  };
+
+  const handlePickScrambleTile = (tile: ScramblePoolTile) => {
+    if (tile.used || wsStatus === 'correct' || phase !== 'playing') return;
+    const currentWs = wsItems[wsIdx];
+    if (!currentWs) return;
+    if (soundEnabled) soundEffects.playClick();
+
+    const nextPool = wsPool.map((t) => (t.uid === tile.uid ? { ...t, used: true } : t));
+    const nextPicked = [...wsPicked, tile];
+    setWsPool(nextPool);
+    setWsPicked(nextPicked);
+
+    if (nextPicked.length === currentWs.tokens.length) {
+      const assembled = nextPicked.map((t) => t.label).join('');
+      const target = currentWs.tokens.join('');
+      if (normalizeViText(assembled) === normalizeViText(target)) {
+        const nextCombo = combo + 1;
+        const nextMaxCombo = Math.max(maxCombo, nextCombo);
+        const pts = 180 * (nextCombo >= 3 ? 2 : 1);
+        const nextScore = score + pts;
+        const nextCorrect = correctCount + 1;
+        setCombo(nextCombo);
+        setMaxCombo(nextMaxCombo);
+        setScore(nextScore);
+        setCorrectCount(nextCorrect);
+        setWsStatus('correct');
+        if (soundEnabled) soundEffects.playCorrect();
+        window.setTimeout(() => {
+          if (wsIdx + 1 < wsItems.length) {
+            loadScrambleStage(wsIdx + 1, wsItems);
+          } else {
+            finishGameSession(nextScore, nextMaxCombo, nextCorrect, 'word_scramble');
+          }
+        }, 950);
+      } else {
+        setCombo(0);
+        setWsStatus('wrong');
+        if (soundEnabled) soundEffects.playWrong();
+      }
+    }
+  };
+
+  const handleReturnScrambleTile = (tile: ScramblePoolTile) => {
+    if (wsStatus === 'correct' || phase !== 'playing') return;
+    setWsPicked((prev) => prev.filter((t) => t.uid !== tile.uid));
+    setWsPool((prev) => prev.map((t) => (t.uid === tile.uid ? { ...t, used: false } : t)));
+    setWsStatus('idle');
+  };
+
+  const handleClearScramblePicked = () => {
+    if (wsStatus === 'correct') return;
+    setWsPicked([]);
+    setWsPool((prev) => prev.map((t) => ({ ...t, used: false })));
+    setWsStatus('idle');
+  };
+
+  // Mode 7: Nối Cột Tri Thức
+  const handleMatchRightPick = (rightId: string) => {
+    if (!mcSelectedLeft || mcMatchedIds.includes(rightId) || phase !== 'playing') return;
+    if (mcSelectedLeft === rightId) {
+      const nextCombo = combo + 1;
+      const nextMaxCombo = Math.max(maxCombo, nextCombo);
+      const pts = 120 * (nextCombo >= 3 ? 2 : 1);
+      const nextScore = score + pts;
+      const nextCorrect = correctCount + 1;
+      const nextMatched = [...mcMatchedIds, rightId];
+      setCombo(nextCombo);
+      setMaxCombo(nextMaxCombo);
+      setScore(nextScore);
+      setCorrectCount(nextCorrect);
+      setMcMatchedIds(nextMatched);
+      setMcSelectedLeft(null);
+      if (soundEnabled) soundEffects.playCorrect();
+
+      const activeRound = mcRounds[mcRoundIdx];
+      if (activeRound && nextMatched.length >= activeRound.pairs.length) {
+        window.setTimeout(() => {
+          if (mcRoundIdx + 1 < mcRounds.length) {
+            const nextRIdx = mcRoundIdx + 1;
+            setMcRoundIdx(nextRIdx);
+            setMcMatchedIds([]);
+            setMcSelectedLeft(null);
+            setMcRightList(shuffleArray(mcRounds[nextRIdx].pairs.map((p) => ({ id: p.id, text: p.right }))));
+          } else {
+            finishGameSession(nextScore, nextMaxCombo, nextCorrect, 'match_columns');
+          }
+        }, 700);
+      }
+    } else {
+      const badLeft = mcSelectedLeft;
+      setCombo(0);
+      setMcWrongFlash({ leftId: badLeft, rightId });
+      setMcSelectedLeft(null);
+      if (soundEnabled) soundEffects.playWrong();
+      window.setTimeout(() => setMcWrongFlash(null), 550);
+    }
+  };
+
+  // Mode 8: Sắp Xếp Trình Tự Vàng
+  const handlePickSequenceStep = (stepText: string) => {
+    if (seqFeedback || seqPickedSteps.includes(stepText) || phase !== 'playing') return;
+    if (soundEnabled) soundEffects.playClick();
+    setSeqPickedSteps((prev) => [...prev, stepText]);
+  };
+
+  const handleRemoveSequenceStep = (stepText: string) => {
+    if (seqFeedback || phase !== 'playing') return;
+    setSeqPickedSteps((prev) => prev.filter((s) => s !== stepText));
+  };
+
+  const handleSubmitSequenceOrder = () => {
+    const item = seqItems[seqIdx];
+    if (!item || seqFeedback || seqPickedSteps.length < item.steps.length) return;
+    const isCorrect = item.steps.every((s, idx) => seqPickedSteps[idx] === s);
+    let nextScore = score;
+    let nextMaxCombo = maxCombo;
+    let nextCorrect = correctCount;
+
+    if (isCorrect) {
+      const nextCombo = combo + 1;
+      nextMaxCombo = Math.max(maxCombo, nextCombo);
+      const pts = 200 * (nextCombo >= 3 ? 2 : 1);
+      nextScore = score + pts;
+      nextCorrect = correctCount + 1;
+      setCombo(nextCombo);
+      setMaxCombo(nextMaxCombo);
+      setScore(nextScore);
+      setCorrectCount(nextCorrect);
+      setSeqFeedback({ isCorrect: true, text: `+${pts}đ · Chuẩn xác! ${item.explanation}` });
+      if (soundEnabled) soundEffects.playCorrect();
+    } else {
+      setCombo(0);
+      setSeqFeedback({
+        isCorrect: false,
+        text: `Chưa đúng thứ tự! Đúng phải là: ${item.steps.join(' → ')}`,
+      });
+      if (soundEnabled) soundEffects.playWrong();
+    }
+
+    window.setTimeout(() => {
+      if (seqIdx + 1 < seqItems.length) {
+        const nextI = seqIdx + 1;
+        setSeqIdx(nextI);
+        setSeqShuffledSteps(shuffleArray(seqItems[nextI]?.steps || []));
+        setSeqPickedSteps([]);
+        setSeqFeedback(null);
+      } else {
+        finishGameSession(nextScore, nextMaxCombo, nextCorrect, 'sequence_order');
+      }
+    }, 1250);
+  };
+
   const handleCopyChallenge = async (customScore?: number, customMode?: MinigameMode) => {
     const shareUrl =
       typeof window !== 'undefined' && window.location?.origin
@@ -828,7 +1236,7 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-white/90 mt-0.5">
-                  3 chế độ chơi tương tác AI · Cộng thẳng +100 đến +500 XP · Thưởng lượt Quay XP Lên Cấp
+                  8 chế độ chơi tương tác AI · Cộng thẳng +100 đến +500 XP · Thưởng lượt Quay XP Lên Cấp
                 </p>
               </div>
             </div>
@@ -986,101 +1394,261 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
               </div>
             </div>
 
-            {/* 3 GAME MODE CARDS */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* 8 GAME MODE CARDS */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Mode 1: Speed Quiz 60s */}
               <div
-                className={`p-5 rounded-3xl border flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 ${
+                className={`p-4 rounded-3xl border flex flex-col justify-between gap-3.5 transition-all hover:-translate-y-0.5 ${
                   isDark
                     ? 'bg-gradient-to-b from-amber-500/15 to-slate-900/90 border-amber-400/30'
                     : 'bg-white border-amber-200 shadow-sm'
                 }`}
               >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-md">
-                      <Zap className="w-6 h-6 fill-current" />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-md shrink-0">
+                      <Zap className="w-5 h-5 fill-current" />
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 text-[10px] font-black">
+                    <span className="text-[10px] font-black uppercase text-amber-600 dark:text-amber-300 tabular-nums">
                       60 GIÂY · COMBO x3
                     </span>
                   </div>
-                  <h3 className="text-base font-black">Đấu Trường Tốc Độ</h3>
+                  <h3 className="text-sm font-black">Đấu Trường Tốc Độ</h3>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Trả lời liên tiếp các câu hỏi nhanh do AI tạo trong 60 giây. Chuỗi đúng liên tiếp kích hoạt nhân đôi (x2), nhân ba (x3) điểm số &amp; pháo hoa!
+                    Trả lời liên tiếp 10 câu hỏi nhanh trong 60 giây, chuỗi đúng kích hoạt nhân x2/x3 điểm số.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => startGame('speed_quiz')}
-                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-2 btn-3d-amber cursor-pointer"
+                  className="w-full min-h-[40px] py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-1.5 btn-3d-amber cursor-pointer"
                 >
-                  <Play className="w-4 h-4 fill-current" />
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
                   <span>Chơi Đấu Trường 60s</span>
                 </button>
               </div>
 
               {/* Mode 2: Flashcard Memory */}
               <div
-                className={`p-5 rounded-3xl border flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 ${
+                className={`p-4 rounded-3xl border flex flex-col justify-between gap-3.5 transition-all hover:-translate-y-0.5 ${
                   isDark
                     ? 'bg-gradient-to-b from-emerald-500/15 to-slate-900/90 border-emerald-400/30'
                     : 'bg-white border-emerald-200 shadow-sm'
                 }`}
               >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md">
-                      <Layers className="w-6 h-6" />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md shrink-0">
+                      <Layers className="w-5 h-5" />
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-black">
+                    <span className="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-300 tabular-nums">
                       12 THẺ · LẬT CẶP
                     </span>
                   </div>
-                  <h3 className="text-base font-black">Vua Lật Thẻ Ghi Nhớ</h3>
+                  <h3 className="text-sm font-black">Vua Lật Thẻ Ghi Nhớ</h3>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Lật thẻ tìm cặp tương ứng (Từ vựng Anh – Việt, Công thức Toán/Hóa – Tên gọi, Sự kiện Lịch sử – Năm diễn ra) giúp thuộc bài siêu nhanh.
+                    Lật thẻ ghép cặp từ vựng Anh-Việt, công thức Toán/Hóa, mốc Sử-Địa rèn trí nhớ cực nhanh.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => startGame('flashcard')}
-                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-2 btn-3d-emerald cursor-pointer"
+                  className="w-full min-h-[40px] py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-1.5 btn-3d-emerald cursor-pointer"
                 >
-                  <Play className="w-4 h-4 fill-current" />
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
                   <span>Chơi Vua Lật Thẻ</span>
                 </button>
               </div>
 
               {/* Mode 3: Đuổi Hình Bắt Chữ */}
               <div
-                className={`p-5 rounded-3xl border flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 ${
+                className={`p-4 rounded-3xl border flex flex-col justify-between gap-3.5 transition-all hover:-translate-y-0.5 ${
                   isDark
                     ? 'bg-gradient-to-b from-indigo-500/15 to-slate-900/90 border-indigo-400/30'
                     : 'bg-white border-indigo-200 shadow-sm'
                 }`}
               >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-500 text-white flex items-center justify-center shadow-md">
-                      <ImageIcon className="w-6 h-6" />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-500 text-white flex items-center justify-center shadow-md shrink-0">
+                      <ImageIcon className="w-5 h-5" />
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 text-[10px] font-black">
+                    <span className="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-300 tabular-nums">
                       5 ẢI · TRANH AI
                     </span>
                   </div>
-                  <h3 className="text-base font-black">Đuổi Hình Bắt Chữ</h3>
+                  <h3 className="text-sm font-black">Đuổi Hình Bắt Chữ</h3>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    AI vẽ hình minh họa &amp; đưa ra gợi ý tư duy, bạn gõ chính xác từ khóa đáp án để vượt qua từng ải và săn thưởng XP lớn.
+                    Xem tranh minh họa &amp; gợi ý ẩn dụ từ AI rồi nhập chính xác từ khóa vượt qua 5 ải.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => startGame('picture_word')}
-                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-2 btn-3d-indigo cursor-pointer"
+                  className="w-full min-h-[40px] py-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-1.5 btn-3d-indigo cursor-pointer"
                 >
-                  <Play className="w-4 h-4 fill-current" />
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
                   <span>Chơi Đuổi Hình Bắt Chữ</span>
+                </button>
+              </div>
+
+              {/* Mode 4: Đúng Hay Sai 45s */}
+              <div
+                className={`p-4 rounded-3xl border flex flex-col justify-between gap-3.5 transition-all hover:-translate-y-0.5 ${
+                  isDark
+                    ? 'bg-gradient-to-b from-sky-500/15 to-slate-900/90 border-sky-400/30'
+                    : 'bg-white border-sky-200 shadow-sm'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-sky-500 to-cyan-500 text-white flex items-center justify-center shadow-md shrink-0">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </span>
+                    <span className="text-[10px] font-black uppercase text-sky-600 dark:text-sky-300 tabular-nums">
+                      45 GIÂY · PHẢN XẠ
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-black">Đúng Hay Sai 45s</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Chớp nhoáng phân biệt nhận định Đúng hoặc Sai trong 45 giây để giữ chuỗi combo bùng nổ.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => startGame('true_false_blitz')}
+                  className="w-full min-h-[40px] py-2.5 rounded-2xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                  <span>Chơi Đúng Hay Sai</span>
+                </button>
+              </div>
+
+              {/* Mode 5: Điền Khuyết Siêu Tốc */}
+              <div
+                className={`p-4 rounded-3xl border flex flex-col justify-between gap-3.5 transition-all hover:-translate-y-0.5 ${
+                  isDark
+                    ? 'bg-gradient-to-b from-rose-500/15 to-slate-900/90 border-rose-400/30'
+                    : 'bg-white border-rose-200 shadow-sm'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-rose-500 to-pink-500 text-white flex items-center justify-center shadow-md shrink-0">
+                      <PenTool className="w-5 h-5" />
+                    </span>
+                    <span className="text-[10px] font-black uppercase text-rose-600 dark:text-rose-300 tabular-nums">
+                      8 CÂU · ĐIỀN TỪ
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-black">Điền Khuyết Siêu Tốc</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Khớp mảnh ghép còn thiếu vào công thức Toán-Lý, câu thơ Văn học hoặc mẫu câu Tiếng Anh.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => startGame('fill_blank')}
+                  className="w-full min-h-[40px] py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-500 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                  <span>Chơi Điền Khuyết</span>
+                </button>
+              </div>
+
+              {/* Mode 6: Xếp Chữ Giải Mã */}
+              <div
+                className={`p-4 rounded-3xl border flex flex-col justify-between gap-3.5 transition-all hover:-translate-y-0.5 ${
+                  isDark
+                    ? 'bg-gradient-to-b from-violet-500/15 to-slate-900/90 border-violet-400/30'
+                    : 'bg-white border-violet-200 shadow-sm'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-violet-500 to-fuchsia-500 text-white flex items-center justify-center shadow-md shrink-0">
+                      <Shuffle className="w-5 h-5" />
+                    </span>
+                    <span className="text-[10px] font-black uppercase text-violet-600 dark:text-violet-300 tabular-nums">
+                      6 TỪ KHÓA · GHÉP CHỮ
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-black">Xếp Chữ Giải Mã</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Sắp xếp lại các mảnh chữ cái bị xáo trộn để giải mã đúng từ vựng &amp; khái niệm trọng tâm.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => startGame('word_scramble')}
+                  className="w-full min-h-[40px] py-2.5 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                  <span>Chơi Xếp Chữ</span>
+                </button>
+              </div>
+
+              {/* Mode 7: Nối Cột Tri Thức */}
+              <div
+                className={`p-4 rounded-3xl border flex flex-col justify-between gap-3.5 transition-all hover:-translate-y-0.5 ${
+                  isDark
+                    ? 'bg-gradient-to-b from-teal-500/15 to-slate-900/90 border-teal-400/30'
+                    : 'bg-white border-teal-200 shadow-sm'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-500 text-white flex items-center justify-center shadow-md shrink-0">
+                      <GitCompareArrows className="w-5 h-5" />
+                    </span>
+                    <span className="text-[10px] font-black uppercase text-teal-600 dark:text-teal-300 tabular-nums">
+                      2 VÒNG · 10 CẶP
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-black">Nối Cột Tri Thức</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Chạm nối cột Trái với cột Phải tương ứng giữa tác phẩm, công thức, sự kiện và đáp án.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => startGame('match_columns')}
+                  className="w-full min-h-[40px] py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-500 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                  <span>Chơi Nối Cột</span>
+                </button>
+              </div>
+
+              {/* Mode 8: Sắp Xếp Trình Tự Vàng */}
+              <div
+                className={`p-4 rounded-3xl border flex flex-col justify-between gap-3.5 transition-all hover:-translate-y-0.5 ${
+                  isDark
+                    ? 'bg-gradient-to-b from-orange-500/15 to-slate-900/90 border-orange-400/30'
+                    : 'bg-white border-orange-200 shadow-sm'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-orange-500 to-amber-500 text-white flex items-center justify-center shadow-md shrink-0">
+                      <ListOrdered className="w-5 h-5" />
+                    </span>
+                    <span className="text-[10px] font-black uppercase text-orange-600 dark:text-orange-300 tabular-nums">
+                      5 ẢI · LOGIC
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-black">Sắp Xếp Trình Tự</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Sắp xếp mốc lịch sử, bước giải toán hoặc chu trình khoa học theo đúng thứ tự chuẩn.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => startGame('sequence_order')}
+                  className="w-full min-h-[40px] py-2.5 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-500 hover:brightness-105 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                  <span>Chơi Sắp Xếp</span>
                 </button>
               </div>
             </div>
@@ -1476,6 +2044,538 @@ export const MemorizeMinigameHub: React.FC<MemorizeMinigameHubProps> = ({
                   </div>
                 </form>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== PLAYING: MODE 4 - ĐÚNG HAY SAI 45S ==================== */}
+        {phase === 'playing' && activeMode === 'true_false_blitz' && tfItems[tfIdx] && (
+          <div
+            className={`p-4 sm:p-6 rounded-3xl border space-y-5 ${
+              isDark ? 'bg-slate-900/85 border-white/10' : 'bg-white border-slate-200 shadow-sm'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  clearTimers();
+                  setPhase('lobby');
+                }}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Đổi chế độ</span>
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2.5 text-xs font-black">
+                <span className="px-3 py-1 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300">
+                  <Flame className="w-3.5 h-3.5 inline mr-1" />
+                  Combo {combo}
+                </span>
+                <span className="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 tabular-nums">
+                  🏆 {score.toLocaleString()}đ
+                </span>
+                <span
+                  className={`px-3 py-1 rounded-xl flex items-center gap-1.5 tabular-nums ${
+                    timeLeft <= 10
+                      ? 'bg-rose-500 text-white animate-pulse'
+                      : 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>{timeLeft}s</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+              <div
+                className={`h-full transition-all duration-1000 linear ${
+                  timeLeft <= 10 ? 'bg-rose-500' : 'bg-gradient-to-r from-sky-500 to-cyan-400'
+                }`}
+                style={{ width: `${(timeLeft / 45) * 100}%` }}
+              />
+            </div>
+
+            <div className="p-5 sm:p-6 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-white/10 text-center space-y-2">
+              <div className="text-[11px] font-black uppercase text-sky-600 dark:text-sky-400">
+                Nhận định {tfIdx + 1} / {tfItems.length}
+              </div>
+              <h3 className="text-base sm:text-xl font-black leading-snug">{tfItems[tfIdx].statement}</h3>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <button
+                type="button"
+                disabled={tfChosen !== null}
+                onClick={() => handleSelectTrueFalse(true)}
+                className={`min-h-[72px] p-4 rounded-2xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  tfChosen !== null && tfItems[tfIdx].isTrue
+                    ? 'bg-emerald-500 border-emerald-400 text-white shadow-lg'
+                    : tfChosen === true
+                    ? 'bg-rose-500 border-rose-400 text-white'
+                    : 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                <CheckCircle2 className="w-6 h-6 shrink-0" />
+                <span>ĐÚNG</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={tfChosen !== null}
+                onClick={() => handleSelectTrueFalse(false)}
+                className={`min-h-[72px] p-4 rounded-2xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  tfChosen !== null && !tfItems[tfIdx].isTrue
+                    ? 'bg-emerald-500 border-emerald-400 text-white shadow-lg'
+                    : tfChosen === false
+                    ? 'bg-rose-500 border-rose-400 text-white'
+                    : 'bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/40 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                <XCircle className="w-6 h-6 shrink-0" />
+                <span>SAI</span>
+              </button>
+            </div>
+
+            {tfFeedback && (
+              <div
+                className={`p-3 rounded-2xl text-xs font-bold border ${
+                  tfFeedback.isCorrect
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {tfFeedback.text}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ==================== PLAYING: MODE 5 - ĐIỀN KHUYẾT SIÊU TỐC ==================== */}
+        {phase === 'playing' && activeMode === 'fill_blank' && fbItems[fbIdx] && (
+          <div
+            className={`p-4 sm:p-6 rounded-3xl border space-y-5 ${
+              isDark ? 'bg-slate-900/85 border-white/10' : 'bg-white border-slate-200 shadow-sm'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  clearTimers();
+                  setPhase('lobby');
+                }}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Đổi chế độ</span>
+              </button>
+
+              <div className="flex items-center gap-2.5 text-xs font-black">
+                <span className="px-3 py-1 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300 tabular-nums">
+                  Câu {fbIdx + 1} / {fbItems.length}
+                </span>
+                <span className="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 tabular-nums">
+                  🏆 {score.toLocaleString()}đ
+                </span>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-white/10 space-y-2">
+              <div className="text-[11px] font-black uppercase text-rose-600 dark:text-rose-400">
+                Chọn mảnh ghép điền vào chỗ trống _____
+              </div>
+              <h3 className="text-base sm:text-xl font-black leading-relaxed">
+                {fbItems[fbIdx].prompt}
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {fbItems[fbIdx].choices.map((ch, idx) => {
+                const isRight = normalizeViText(ch) === normalizeViText(fbItems[fbIdx].answer);
+                const isPicked = fbSelected === ch;
+                let cls = isDark
+                  ? 'bg-slate-800/80 border-white/10 hover:border-rose-400 text-white'
+                  : 'bg-slate-50 border-slate-200 hover:border-rose-500 text-slate-900';
+                if (fbSelected !== null) {
+                  if (isRight) cls = 'bg-emerald-500 border-emerald-400 text-white font-black';
+                  else if (isPicked) cls = 'bg-rose-500 border-rose-400 text-white font-black';
+                  else cls = 'opacity-45 border-transparent';
+                }
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={fbSelected !== null}
+                    onClick={() => handleSelectFillBlank(ch)}
+                    className={`min-h-[52px] p-3.5 rounded-2xl border text-left text-xs sm:text-sm font-bold transition-all cursor-pointer ${cls}`}
+                  >
+                    {ch}
+                  </button>
+                );
+              })}
+            </div>
+
+            {fbFeedback && (
+              <div
+                className={`p-3 rounded-2xl text-xs font-bold border ${
+                  fbFeedback.isCorrect
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {fbFeedback.text}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ==================== PLAYING: MODE 6 - XẾP CHỮ GIẢI MÃ ==================== */}
+        {phase === 'playing' && activeMode === 'word_scramble' && wsItems[wsIdx] && (
+          <div
+            className={`p-4 sm:p-6 rounded-3xl border space-y-5 ${
+              isDark ? 'bg-slate-900/85 border-white/10' : 'bg-white border-slate-200 shadow-sm'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  clearTimers();
+                  setPhase('lobby');
+                }}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Đổi chế độ</span>
+              </button>
+
+              <div className="flex items-center gap-2.5 text-xs font-black">
+                <span className="px-3 py-1 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300 tabular-nums">
+                  Từ khóa {wsIdx + 1} / {wsItems.length}
+                </span>
+                <span className="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 tabular-nums">
+                  🏆 {score.toLocaleString()}đ
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-white/10 space-y-2 text-center">
+              <div className="text-[11px] font-black uppercase text-violet-600 dark:text-violet-400">
+                Gợi ý giải mã
+              </div>
+              <p className="text-sm sm:text-base font-bold">{wsItems[wsIdx].hint}</p>
+            </div>
+
+            {/* Assembled Slots */}
+            <div className="flex flex-wrap items-center justify-center gap-2 min-h-[60px] p-3 rounded-2xl border-2 border-dashed border-violet-400/40 bg-violet-500/5">
+              {wsPicked.length === 0 ? (
+                <span className="text-xs text-slate-400 font-semibold">
+                  Bấm vào các mảnh ghép bên dưới theo đúng thứ tự...
+                </span>
+              ) : (
+                wsPicked.map((tile) => (
+                  <button
+                    key={tile.uid}
+                    type="button"
+                    onClick={() => handleReturnScrambleTile(tile)}
+                    className={`min-w-[42px] h-11 px-3 rounded-xl font-black text-sm border-2 transition-transform cursor-pointer ${
+                      wsStatus === 'correct'
+                        ? 'bg-emerald-500 border-emerald-300 text-white'
+                        : wsStatus === 'wrong'
+                        ? 'bg-rose-500 border-rose-300 text-white'
+                        : 'bg-violet-600 border-violet-400 text-white hover:scale-105'
+                    }`}
+                  >
+                    {tile.label}
+                  </button>
+                ))
+              )}
+            </div>
+
+            {/* Available Shuffled Tiles */}
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {wsPool.map((tile) => (
+                <button
+                  key={tile.uid}
+                  type="button"
+                  disabled={tile.used || wsStatus === 'correct'}
+                  onClick={() => handlePickScrambleTile(tile)}
+                  className={`min-w-[44px] h-11 px-3.5 rounded-xl font-black text-sm border transition-all cursor-pointer ${
+                    tile.used
+                      ? 'opacity-25 border-dashed border-slate-500 cursor-default'
+                      : isDark
+                      ? 'bg-slate-800 hover:bg-violet-600 border-white/15 text-white'
+                      : 'bg-white hover:bg-violet-50 border-slate-300 text-slate-900 shadow-xs'
+                  }`}
+                >
+                  {tile.label}
+                </button>
+              ))}
+            </div>
+
+            {wsStatus === 'correct' && (
+              <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 text-xs font-bold text-center">
+                ✅ Tuyệt vời: {wsItems[wsIdx].answer} — {wsItems[wsIdx].meaning}
+              </div>
+            )}
+            {wsStatus === 'wrong' && (
+              <div className="p-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-xs font-bold text-center">
+                Chưa khớp thứ tự rồi — hãy bấm vào chữ vừa xếp để gỡ ra hoặc bấm Xóa xếp lại!
+              </div>
+            )}
+
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={handleClearScramblePicked}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+              >
+                Xóa xếp lại
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCombo(0);
+                  if (wsIdx + 1 < wsItems.length) loadScrambleStage(wsIdx + 1, wsItems);
+                  else finishGameSession(score, maxCombo, correctCount, 'word_scramble');
+                }}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold flex items-center gap-1 cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+                <span>Qua từ khác</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== PLAYING: MODE 7 - NỐI CỘT TRI THỨC ==================== */}
+        {phase === 'playing' && activeMode === 'match_columns' && mcRounds[mcRoundIdx] && (
+          <div
+            className={`p-4 sm:p-6 rounded-3xl border space-y-5 ${
+              isDark ? 'bg-slate-900/85 border-white/10' : 'bg-white border-slate-200 shadow-sm'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  clearTimers();
+                  setPhase('lobby');
+                }}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Đổi chế độ</span>
+              </button>
+
+              <div className="flex items-center gap-2.5 text-xs font-black">
+                <span className="px-3 py-1 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-300">
+                  {mcRounds[mcRoundIdx].title} ({mcMatchedIds.length}/{mcRounds[mcRoundIdx].pairs.length})
+                </span>
+                <span className="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 tabular-nums">
+                  🏆 {score.toLocaleString()}đ
+                </span>
+              </div>
+            </div>
+
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 text-center">
+              Chạm 1 mục ở <strong>Cột Trái</strong> rồi chạm cặp tương ứng ở <strong>Cột Phải</strong> để nối cặp!
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Left Column */}
+              <div className="space-y-2.5">
+                <div className="text-[11px] font-black uppercase tracking-wider text-teal-600 dark:text-teal-400">
+                  Cột A · Khái niệm / Đề bài
+                </div>
+                {mcRounds[mcRoundIdx].pairs.map((p) => {
+                  const isMatched = mcMatchedIds.includes(p.id);
+                  const isSelected = mcSelectedLeft === p.id;
+                  const isWrong = mcWrongFlash?.leftId === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={isMatched}
+                      onClick={() => setMcSelectedLeft(isSelected ? null : p.id)}
+                      className={`w-full min-h-[48px] p-3 rounded-2xl border-2 text-left text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                        isMatched
+                          ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-600 dark:text-emerald-300 opacity-65'
+                          : isWrong
+                          ? 'bg-rose-500 border-rose-400 text-white'
+                          : isSelected
+                          ? 'bg-teal-600 border-teal-300 text-white shadow-md'
+                          : isDark
+                          ? 'bg-slate-800/80 border-white/10 hover:border-teal-400 text-white'
+                          : 'bg-slate-50 border-slate-200 hover:border-teal-500 text-slate-900'
+                      }`}
+                    >
+                      {isMatched ? `✓ ${p.left}` : p.left}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Right Column */}
+              <div className="space-y-2.5">
+                <div className="text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Cột B · Đáp án tương ứng
+                </div>
+                {mcRightList.map((item) => {
+                  const isMatched = mcMatchedIds.includes(item.id);
+                  const isWrong = mcWrongFlash?.rightId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={isMatched || !mcSelectedLeft}
+                      onClick={() => handleMatchRightPick(item.id)}
+                      className={`w-full min-h-[48px] p-3 rounded-2xl border-2 text-left text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                        isMatched
+                          ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-600 dark:text-emerald-300 opacity-65'
+                          : isWrong
+                          ? 'bg-rose-500 border-rose-400 text-white'
+                          : mcSelectedLeft
+                          ? isDark
+                            ? 'bg-slate-800 border-amber-400/60 hover:bg-amber-500/20 text-white'
+                            : 'bg-amber-50/70 border-amber-300 hover:bg-amber-100 text-slate-900'
+                          : isDark
+                          ? 'bg-slate-800/60 border-white/10 text-slate-300'
+                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {isMatched ? `✓ ${item.text}` : item.text}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== PLAYING: MODE 8 - SẮP XẾP TRÌNH TỰ VÀNG ==================== */}
+        {phase === 'playing' && activeMode === 'sequence_order' && seqItems[seqIdx] && (
+          <div
+            className={`p-4 sm:p-6 rounded-3xl border space-y-5 ${
+              isDark ? 'bg-slate-900/85 border-white/10' : 'bg-white border-slate-200 shadow-sm'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  clearTimers();
+                  setPhase('lobby');
+                }}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Đổi chế độ</span>
+              </button>
+
+              <div className="flex items-center gap-2.5 text-xs font-black">
+                <span className="px-3 py-1 rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300 tabular-nums">
+                  Ải {seqIdx + 1} / {seqItems.length}
+                </span>
+                <span className="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 tabular-nums">
+                  🏆 {score.toLocaleString()}đ
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-white/10 space-y-1">
+              <div className="text-[11px] font-black uppercase text-orange-600 dark:text-orange-400">
+                {seqItems[seqIdx].title}
+              </div>
+              <h3 className="text-sm sm:text-lg font-black">{seqItems[seqIdx].prompt}</h3>
+            </div>
+
+            {/* Selected Order */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                Thứ tự bạn đã xếp ({seqPickedSteps.length}/{seqItems[seqIdx].steps.length}):
+              </div>
+              <div className="min-h-[68px] p-3 rounded-2xl border-2 border-dashed border-orange-400/45 bg-orange-500/5 space-y-2">
+                {seqPickedSteps.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-2 text-center">
+                    Bấm lần lượt từ bước ĐẦU TIÊN đến CUỐI CÙNG ở danh sách bên dưới...
+                  </p>
+                ) : (
+                  seqPickedSteps.map((st, idx) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={Boolean(seqFeedback)}
+                      onClick={() => handleRemoveSequenceStep(st)}
+                      className="w-full p-2.5 rounded-xl bg-orange-500 text-white font-bold text-xs sm:text-sm flex items-center gap-2.5 text-left cursor-pointer hover:brightness-95"
+                    >
+                      <span className="w-6 h-6 rounded-lg bg-black/25 flex items-center justify-center font-black shrink-0 tabular-nums">
+                        {idx + 1}
+                      </span>
+                      <span className="flex-1">{st}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Shuffled Choices */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {seqShuffledSteps.map((st) => {
+                const picked = seqPickedSteps.includes(st);
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={picked || Boolean(seqFeedback)}
+                    onClick={() => handlePickSequenceStep(st)}
+                    className={`min-h-[46px] p-3 rounded-xl border text-left text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                      picked
+                        ? 'opacity-30 border-dashed border-slate-500'
+                        : isDark
+                        ? 'bg-slate-800 hover:border-orange-400 border-white/10 text-white'
+                        : 'bg-slate-50 hover:border-orange-500 border-slate-200 text-slate-900'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                );
+              })}
+            </div>
+
+            {seqFeedback && (
+              <div
+                className={`p-3 rounded-2xl text-xs font-bold border ${
+                  seqFeedback.isCorrect
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {seqFeedback.text}
+              </div>
+            )}
+
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={Boolean(seqFeedback) || seqPickedSteps.length === 0}
+                onClick={() => setSeqPickedSteps([])}
+                className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold disabled:opacity-40 cursor-pointer"
+              >
+                Xếp lại
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(seqFeedback) || seqPickedSteps.length < seqItems[seqIdx].steps.length}
+                onClick={handleSubmitSequenceOrder}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 disabled:opacity-40 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-sm"
+              >
+                <Check className="w-4 h-4" />
+                <span>Kiểm tra thứ tự</span>
+              </button>
             </div>
           </div>
         )}

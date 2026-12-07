@@ -1,6 +1,8 @@
 import React from 'react';
 import { XpSpinScreen, XP_SPIN_POOL, XpSpinItem, XpSpinHistoryRecord } from './XpSpinScreen';
 
+import type { SubscriptionPlan } from './PricingUpgradeModal';
+
 export { XP_SPIN_POOL };
 export type { XpSpinItem, XpSpinHistoryRecord };
 
@@ -9,6 +11,9 @@ interface XpSpinModalProps {
   onClose: () => void;
   isDark: boolean;
   userName?: string;
+  isAdmin?: boolean;
+  subscriptionPlan?: SubscriptionPlan;
+  onOpenPricing?: (plan?: 'plus' | 'premium') => void;
 }
 
 export const XpSpinModal: React.FC<XpSpinModalProps> = ({
@@ -16,6 +21,9 @@ export const XpSpinModal: React.FC<XpSpinModalProps> = ({
   onClose,
   isDark,
   userName = 'Bạn học',
+  isAdmin,
+  subscriptionPlan,
+  onOpenPricing,
 }) => {
   if (!isOpen) return null;
 
@@ -26,6 +34,9 @@ export const XpSpinModal: React.FC<XpSpinModalProps> = ({
         isDark={isDark}
         userName={userName}
         onClose={onClose}
+        isAdmin={isAdmin}
+        subscriptionPlan={subscriptionPlan}
+        onOpenPricing={onOpenPricing}
       />
     </div>
   );

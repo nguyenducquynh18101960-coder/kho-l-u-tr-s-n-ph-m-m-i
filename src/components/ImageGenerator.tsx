@@ -20,8 +20,6 @@ import {
   Bot,
   Zap,
   Wand2,
-  Globe,
-  ExternalLink,
 } from 'lucide-react';
 import { GradeLevel } from '../types';
 import { UserAccount, isUserAdmin } from '../types/auth';
@@ -124,6 +122,11 @@ const QUICK_IMAGE_PROMPTS = [
   {
     title: 'Nguyễn Đình Bắc (#7 VN)',
     prompt: 'Vẽ cầu thủ Nguyễn Đình Bắc mặc áo đỏ tuyển Việt Nam số 7 ăn mừng bàn thắng trên sân vận động chật kín khán giả',
+  },
+  {
+    title: 'Chân dung Procreate Pastel',
+    prompt:
+      'Digital illustration in Procreate style, soft gouache and watercolor brush textures, aesthetic portrait of a young woman, warm lighting, visible hand-drawn brush strokes, pastel color palette.',
   },
   {
     title: 'Chân Dung Người Procreate',
@@ -530,10 +533,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
             style: genImg?.style,
             roleLabel: data.roleLabel,
             modelUsed: data.modelUsed || geminiModel,
-            sourceUrl: genImg?.sourceUrl,
-            sourceTitle: genImg?.sourceTitle,
             isWebSearchPhoto: Boolean(genImg?.isWebSearchPhoto),
-            groundingSources: Array.isArray(data.groundingSources) ? data.groundingSources : undefined,
           },
         ]);
 
@@ -853,23 +853,6 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
 
                     {msg.imageUrl && (
                       <div className="space-y-2.5">
-                        {msg.isWebSearchPhoto && (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/20 text-[11px] font-bold text-sky-700 dark:text-sky-300">
-                            <Globe className="w-3.5 h-3.5 shrink-0" />
-                            <span>Ảnh thực tế từ Tìm kiếm Web</span>
-                            {msg.sourceUrl && (
-                              <a
-                                href={msg.sourceUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 underline ml-1"
-                              >
-                                <span>Nguồn gốc</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                          </div>
-                        )}
                         <div
                           className={`relative rounded-2xl overflow-hidden border ${
                             isDark ? 'border-white/10 bg-slate-950' : 'border-slate-200 bg-slate-100'
@@ -1023,31 +1006,6 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                             </button>
                           ))}
                         </div>
-                        {Array.isArray(msg.groundingSources) && msg.groundingSources.length > 0 && (
-                          <div className="pt-1 flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                              <Globe className="w-3 h-3" />
-                              <span>Nguồn tham khảo:</span>
-                            </span>
-                            {msg.groundingSources.slice(0, 4).map((src, sIdx) => (
-                              <a
-                                key={`${msg.id}-gsrc-${sIdx}`}
-                                href={src.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-semibold transition-colors max-w-[220px] ${
-                                  isDark
-                                    ? 'bg-slate-800/80 border-white/10 text-slate-200 hover:border-emerald-500/40'
-                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-400'
-                                }`}
-                                title={src.url}
-                              >
-                                <span className="truncate">{src.title}</span>
-                                <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
-                              </a>
-                            ))}
-                          </div>
-                        )}
                       </div>
                     )}
                   </div>

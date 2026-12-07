@@ -8,10 +8,21 @@ import {
   TrendingUp,
   History,
   Compass,
-  Calendar,
   Gift,
   Info,
   Shield,
+  Volume2,
+  VolumeX,
+  Music,
+  Mic,
+  Globe,
+  Search,
+  ChevronDown,
+  Stamp,
+  Luggage,
+  MapPin,
+  Plane,
+  Check,
 } from 'lucide-react';
 import {
   RARITY_TIERS,
@@ -19,10 +30,7 @@ import {
   GiftRarity,
   HolidayId,
   HOLIDAY_CONFIGS,
-  HOLIDAY_GIFT_POOLS,
   saveReceivedHolidayGiftRecords,
-  getVisibleHolidays,
-  detectActiveHoliday,
 } from './HolidayGiftAnimationModal';
 import {
   loadStudentAchievements,
@@ -39,7 +47,23 @@ import {
 import { soundEffects } from '../../utils/soundEffects';
 import ronaldoSiuStadiumImg from '../../assets/images/ronaldo_siu_stadium_1794918922903.jpg';
 import type { MainTabId } from './Sidebar';
-import { Spin3DArtwork, Spin3DWedgeGlyph, resolveSpin3DArtworkKind } from './Spin3DIcons';
+import { Spin3DArtwork, resolveSpin3DArtworkKind } from './Spin3DIcons';
+import { isUserAdmin, STORAGE_KEY_AUTH_USER, UserAccount } from '../../types/auth';
+import type { SubscriptionPlan } from './PricingUpgradeModal';
+import {
+  SPIN_MUSIC_CATALOG,
+  SpinMusicTrack,
+  STORAGE_KEY_SELECTED_SPIN_TRACK,
+  getPresetStepMs,
+  playPresetSynthTick,
+} from './XpSpinMusicCatalog';
+import { MusicLibraryModal } from './MusicLibraryModal';
+import {
+  WORLD_COUNTRIES,
+  WorldContinent,
+  getCountryByCode,
+  getCountryGiftPool,
+} from './worldCountries';
 
 export interface XpSpinItem {
   id: string;
@@ -50,6 +74,8 @@ export interface XpSpinItem {
   description: string;
   isRonaldoSiu?: boolean;
   holidayId?: HolidayId;
+  countryCode?: string;
+  countryName?: string;
 }
 
 export interface XpSpinHistoryRecord {
@@ -196,88 +222,9 @@ export const XP_SPIN_POOL: XpSpinItem[] = [
   },
 ];
 
-interface WheelWedge {
-  rarity: GiftRarity;
-  itemId: string;
-  label: string;
-  xpText: string;
-  icon: string;
-  fill: string;
-  stroke: string;
-  textColor: string;
-}
-
-const WEDGE_PALETTE: Record<GiftRarity, Array<{ fill: string; stroke: string; textColor: string }>> = {
-  mythic: [{ fill: '#10b981', stroke: '#bbf7d0', textColor: '#022c22' }],
-  legendary: [
-    { fill: '#f59e0b', stroke: '#fde68a', textColor: '#451a03' },
-    { fill: '#d97706', stroke: '#fde68a', textColor: '#fffbeb' },
-  ],
-  super_rare: [
-    { fill: '#9333ea', stroke: '#d8b4fe', textColor: '#faf5ff' },
-    { fill: '#7e22ce', stroke: '#d8b4fe', textColor: '#faf5ff' },
-  ],
-  rare: [
-    { fill: '#0284c7', stroke: '#7dd3fc', textColor: '#f0f9ff' },
-    { fill: '#0369a1', stroke: '#7dd3fc', textColor: '#f0f9ff' },
-  ],
-  common: [
-    { fill: '#475569', stroke: '#94a3b8', textColor: '#f8fafc' },
-    { fill: '#334155', stroke: '#94a3b8', textColor: '#f8fafc' },
-  ],
-};
-
-const WEDGE_RARITY_SLOTS: GiftRarity[] = [
-  'mythic',
-  'common',
-  'rare',
-  'super_rare',
-  'common',
-  'legendary',
-  'rare',
-  'super_rare',
-  'common',
-  'legendary',
-];
-
-function buildWedgesFromPool(pool: XpSpinItem[]): WheelWedge[] {
-  const rarityCursor: Record<GiftRarity, number> = {
-    mythic: 0,
-    legendary: 0,
-    super_rare: 0,
-    rare: 0,
-    common: 0,
-  };
-
-  return WEDGE_RARITY_SLOTS.map((rarity, idx) => {
-    const candidates = pool.filter((item) => item.rarity === rarity);
-    const chosen =
-      candidates.length > 0
-        ? candidates[rarityCursor[rarity] % candidates.length]
-        : pool[idx % pool.length];
-    const paletteList = WEDGE_PALETTE[rarity];
-    const palette = paletteList[rarityCursor[rarity] % paletteList.length];
-    rarityCursor[rarity] += 1;
-
-    return {
-      rarity,
-      itemId: chosen.id,
-      label: RARITY_MAP[rarity].label,
-      xpText: `+${chosen.xpBonus.toLocaleString()} XP`,
-      icon: chosen.icon,
-      fill: palette.fill,
-      stroke: palette.stroke,
-      textColor: palette.textColor,
-    };
-  });
-}
-
 const STORAGE_KEY_XP_SPIN_HISTORY = 'max10_xp_spin_history_v1';
 const STORAGE_KEY_XP_SPIN_COUNT = 'max10_xp_spin_daily_count_v1';
-
-const SLOT_WIDTH = 104;
-const WINNING_INDEX = 28;
-const TOTAL_SLOTS = 34;
+const STORAGE_KEY_SELECTED_COUNTRY = 'max10_world_country_code_v1';
 
 const RARITY_RANK: Record<GiftRarity, number> = {
   mythic: 5,
@@ -380,65 +327,120 @@ export function consumeBonusXpSpin(): number {
   return next;
 }
 
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180.0;
-  return {
-    x: cx + r * Math.cos(rad),
-    y: cy + r * Math.sin(rad),
-  };
+const WORLD_CONTINENTS: Array<'all' | WorldContinent> = [
+  'all',
+  'Châu Á',
+  'Châu Âu',
+  'Châu Mỹ',
+  'Châu Phi',
+  'Châu Đại Dương',
+];
+
+function normalizeSearchText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
 }
 
-function describeWedge(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
-  const start = polarToCartesian(cx, cy, r, endAngle);
-  const end = polarToCartesian(cx, cy, r, startAngle);
-  const largeArc = endAngle - startAngle <= 180 ? '0' : '1';
-  return ['M', cx, cy, 'L', start.x, start.y, 'A', r, r, 0, largeArc, 0, end.x, end.y, 'Z'].join(' ');
+function getPoolForMode(mode: 'country' | 'xp', countryCode: string): XpSpinItem[] {
+  if (mode === 'xp') return XP_SPIN_POOL;
+  return getCountryGiftPool(countryCode).map((gift) => ({
+    id: gift.id,
+    name: gift.name,
+    icon: gift.icon,
+    rarity: gift.rarity,
+    xpBonus: gift.xpBonus,
+    description: gift.description,
+    isRonaldoSiu: gift.isRonaldoSiu,
+    countryCode: gift.countryCode,
+    countryName: gift.countryName,
+  }));
 }
 
-const HOLIDAY_THEME_META: Record<
-  HolidayId,
-  {
-    id: HolidayId;
-    emoji: string;
-    label: string;
-    backEmoji: string;
-    actionText: string;
+const CountryFlag: React.FC<{
+  code: string;
+  flag: string;
+  name?: string;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  className?: string;
+}> = ({ code, flag, name = code, size = 'sm', className = '' }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [code]);
+
+  const dimCls =
+    size === 'xl'
+      ? 'w-14 h-10 rounded-lg'
+      : size === 'lg'
+      ? 'w-11 h-8 rounded-md'
+      : size === 'md'
+      ? 'w-7 h-5 rounded-[4px]'
+      : size === 'sm'
+      ? 'w-5 h-3.5 rounded-[3px]'
+      : 'w-4 h-3 rounded-[2px]';
+
+  if (imgFailed || !/^[A-Za-z]{2}$/.test(code)) {
+    return (
+      <span
+        className={`inline-flex items-center justify-center shrink-0 font-bold leading-none ${className}`}
+        title={name}
+      >
+        {flag}
+      </span>
+    );
   }
-> = {
-  tet: { id: 'tet', emoji: '🧧', label: 'Tết Nguyên Đán', backEmoji: '🧧', actionText: 'Hái Lộc Đầu Xuân' },
-  '14_02': { id: '14_02', emoji: '💝', label: 'Lễ Yêu Thương 14/2', backEmoji: '💌', actionText: 'Mở Hộp Quà 14/2' },
-  '08_03': { id: '08_03', emoji: '🌸', label: 'Quốc Tế Phụ Nữ 8/3', backEmoji: '🌺', actionText: 'Mở Hộp Hoa 8/3' },
-  '30_04': { id: '30_04', emoji: '🇻🇳', label: 'Đại Lễ 30/4 - 1/5', backEmoji: '🎆', actionText: 'Mở Quà Đại Lễ 30/4' },
-  '01_06': { id: '01_06', emoji: '🎈', label: 'Quốc Tế Thiếu Nhi 1/6', backEmoji: '🧸', actionText: 'Mở Hộp Tuổi Thơ 1/6' },
-  '02_09': { id: '02_09', emoji: '⭐', label: 'Quốc Khánh 2/9', backEmoji: '🇻🇳', actionText: 'Nhận Quà Quốc Khánh' },
-  trung_thu: { id: 'trung_thu', emoji: '🥮', label: 'Tết Trung Thu', backEmoji: '🏮', actionText: 'Phá Cỗ Trông Trăng' },
-  '20_10': { id: '20_10', emoji: '🌷', label: 'Phụ Nữ VN 20/10', backEmoji: '💝', actionText: 'Tặng Quà 20/10' },
-  halloween: { id: 'halloween', emoji: '🎃', label: 'Halloween 31/10', backEmoji: '👻', actionText: 'Mở Kho Báu Bí Ngô' },
-  '20_11': { id: '20_11', emoji: '💐', label: 'Ngày Nhà Giáo 20/11', backEmoji: '🎓', actionText: 'Mở Hộp Tri Ân 20/11' },
-  noel: { id: 'noel', emoji: '🎄', label: 'Giáng Sinh (Noel)', backEmoji: '🎁', actionText: 'Mở Quà Ông Già Noel' },
+
+  const widthPx = size === 'xl' || size === 'lg' ? 160 : 80;
+
+  return (
+    <img
+      src={`https://flagcdn.com/w${widthPx}/${code.toLowerCase()}.png`}
+      alt={`Quốc kỳ ${name}`}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setImgFailed(true)}
+      className={`inline-block shrink-0 object-cover border border-white/25 shadow-xs select-none ${dimCls} ${className}`}
+    />
+  );
 };
 
-function detectCurrentHolidayMode(now: Date = new Date()): 'xp' | HolidayId {
-  const active = detectActiveHoliday(now);
-  if (active) return active.id;
-  const visible = getVisibleHolidays(now);
-  if (visible.length > 0) return visible[0].id;
-  return 'xp';
+function isFlagEmoji(icon: string): boolean {
+  return /^[\u{1F1E6}-\u{1F1FF}]{2}$/u.test(icon);
 }
 
-function getPoolForMode(mode: 'xp' | HolidayId): XpSpinItem[] {
-  if (mode === 'xp') return XP_SPIN_POOL;
-  const hPool = HOLIDAY_GIFT_POOLS[mode] || [];
-  return hPool.map((item) => ({
-    id: item.id,
-    name: item.name,
-    icon: item.icon,
-    rarity: item.rarity,
-    xpBonus: item.xpBonus,
-    description: item.description,
-    isRonaldoSiu: item.rarity === 'mythic',
-    holidayId: mode,
-  }));
+function renderItemVisual(item: XpSpinItem, size: 'sm' | 'md' | 'lg' = 'md') {
+  if (item.countryCode) {
+    if (isFlagEmoji(item.icon)) {
+      return (
+        <CountryFlag
+          code={item.countryCode}
+          flag={item.icon}
+          name={item.countryName || item.name}
+          size={size === 'lg' ? 'xl' : size === 'sm' ? 'sm' : 'lg'}
+        />
+      );
+    }
+    const sizeCls =
+      size === 'lg'
+        ? 'text-5xl leading-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]'
+        : size === 'sm'
+        ? 'text-lg leading-none'
+        : 'text-3xl leading-none drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]';
+    return (
+      <span className={`inline-flex items-center justify-center select-none ${sizeCls}`} aria-hidden="true">
+        {item.icon}
+      </span>
+    );
+  }
+  const artKind = resolveSpin3DArtworkKind(item.id, item.icon);
+  const svgCls = size === 'lg' ? 'w-16 h-16' : size === 'sm' ? 'w-5 h-5 shrink-0' : 'w-10 h-10';
+  return <Spin3DArtwork kind={artKind} className={svgCls} />;
 }
 
 export interface XpSpinScreenProps {
@@ -447,6 +449,9 @@ export interface XpSpinScreenProps {
   variant?: 'page' | 'modal';
   onClose?: () => void;
   onNavigateToTab?: (tab: MainTabId) => void;
+  isAdmin?: boolean;
+  subscriptionPlan?: SubscriptionPlan;
+  onOpenPricing?: (plan?: 'plus' | 'premium') => void;
 }
 
 export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
@@ -455,17 +460,28 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   variant = 'page',
   onClose,
   onNavigateToTab,
+  isAdmin: isAdminProp,
+  subscriptionPlan: subscriptionPlanProp,
+  onOpenPricing,
 }) => {
-  const [spinMode, setSpinMode] = useState<'xp' | HolidayId>(() => detectCurrentHolidayMode());
+  const [spinMode, setSpinMode] = useState<'country' | 'xp'>('country');
+  const [selectedCountryCode, setSelectedCountryCode] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_SELECTED_COUNTRY);
+      if (saved && WORLD_COUNTRIES.some((c) => c.code === saved)) {
+        return saved;
+      }
+    } catch {}
+    return 'VN';
+  });
+  const [showCountryDropdown, setShowCountryDropdown] = useState<boolean>(false);
+  const [countrySearchQuery, setCountrySearchQuery] = useState<string>('');
+  const [countryContinentFilter, setCountryContinentFilter] = useState<'all' | WorldContinent>('all');
+
   const [stats, setStats] = useState<StudentAchievementStats>(() => loadStudentAchievements());
   const [phase, setPhase] = useState<'ready' | 'spinning' | 'spinning_multi' | 'result'>('ready');
-  const [spinTrack, setSpinTrack] = useState<XpSpinItem[]>(() => {
-    const initialPool = getPoolForMode(detectCurrentHolidayMode());
-    return [...initialPool, ...initialPool, ...initialPool];
-  });
-  const [trackOffsetPx, setTrackOffsetPx] = useState<number>(0);
-  const [wheelRotationDeg, setWheelRotationDeg] = useState<number>(0);
-  const [pointerBounceDeg, setPointerBounceDeg] = useState<number>(0);
+  const [stampScanIndex, setStampScanIndex] = useState<number | null>(null);
+  const [stampImpact, setStampImpact] = useState<boolean>(false);
   const [wonItems, setWonItems] = useState<XpSpinItem[]>([]);
   const [flippedCards, setFlippedCards] = useState<Array<{ item: XpSpinItem; revealed: boolean }>>([]);
   const [spinCount, setSpinCount] = useState<number>(() => loadSpinCount());
@@ -481,36 +497,119 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const [history, setHistory] = useState<XpSpinHistoryRecord[]>(() => loadSpinHistory());
   const [bonusSpins, setBonusSpins] = useState<number>(() => loadBonusXpSpins());
   const [showRatesModal, setShowRatesModal] = useState<boolean>(false);
+  const [showMusicDrawer, setShowMusicDrawer] = useState<boolean>(false);
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
+  const [musicMutedByUser, setMusicMutedByUser] = useState<boolean>(false);
+  const [vocalLyricsEnabled, setVocalLyricsEnabled] = useState<boolean>(false);
+  const [lyricLineIdx, setLyricLineIdx] = useState<number>(0);
+  const [customMusicUrl, setCustomMusicUrl] = useState<string | null>(null);
+  const [customMusicName, setCustomMusicName] = useState<string>('');
+  const [activeTrackId, setActiveTrackId] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_SELECTED_SPIN_TRACK);
+      if (saved && SPIN_MUSIC_CATALOG.some((t) => t.id === saved)) {
+        return saved;
+      }
+    } catch {}
+    return SPIN_MUSIC_CATALOG[0].id;
+  });
+  const [wheelStatusText, setWheelStatusText] = useState<string>(
+    'Bấm Đóng Dấu XP để khám phá thế giới & thăng cấp!'
+  );
+
+  const storedAuthAccount = useMemo<UserAccount | null>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_AUTH_USER);
+      return raw ? (JSON.parse(raw) as UserAccount) : null;
+    } catch {
+      return null;
+    }
+  }, [showMusicDrawer]);
+
+  const effectiveIsAdmin = isAdminProp ?? isUserAdmin(storedAuthAccount);
+  const effectivePlan: SubscriptionPlan =
+    subscriptionPlanProp ?? (storedAuthAccount?.plan as SubscriptionPlan) ?? 'free';
+
+  const activeCatalogTrack = useMemo(
+    () => SPIN_MUSIC_CATALOG.find((t) => t.id === activeTrackId) || SPIN_MUSIC_CATALOG[0],
+    [activeTrackId]
+  );
 
   const spinTimersRef = useRef<number[]>([]);
-  const spinRafRef = useRef<number | null>(null);
-  const wheelRotRef = useRef<number>(0);
+  const stampIntervalRef = useRef<number | null>(null);
+  const countryDropdownRef = useRef<HTMLDivElement | null>(null);
+  const bgMusicAudioRef = useRef<HTMLAudioElement | null>(null);
+  const synthTimerRef = useRef<number | null>(null);
+  const synthCtxRef = useRef<AudioContext | null>(null);
+  const customMusicUrlRef = useRef<string | null>(null);
+  const vocalLyricsRef = useRef<boolean>(false);
 
-  // Chỉ hiển thị ngày lễ nằm trong tháng hiện tại, các tháng khác tự động ẩn
-  const visibleHolidayThemes = useMemo(() => {
-    const visibleConfigs = getVisibleHolidays(new Date());
-    return visibleConfigs
-      .map((cfg) => HOLIDAY_THEME_META[cfg.id])
-      .filter(Boolean);
-  }, []);
+  const activeCountry = useMemo(
+    () => getCountryByCode(selectedCountryCode),
+    [selectedCountryCode]
+  );
 
-  const activeHolidayConfig = spinMode !== 'xp' ? HOLIDAY_CONFIGS[spinMode] : null;
-  const activeHolidayMeta =
-    spinMode !== 'xp' ? HOLIDAY_THEME_META[spinMode] || null : null;
+  const filteredCountries = useMemo(() => {
+    const q = normalizeSearchText(countrySearchQuery);
+    return WORLD_COUNTRIES.filter((c) => {
+      if (countryContinentFilter !== 'all' && c.continent !== countryContinentFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = normalizeSearchText(`${c.name} ${c.capital} ${c.continent} ${c.code}`);
+      return haystack.includes(q);
+    });
+  }, [countrySearchQuery, countryContinentFilter]);
 
-  const activePool: XpSpinItem[] = useMemo(() => getPoolForMode(spinMode), [spinMode]);
+  const activePool: XpSpinItem[] = useMemo(
+    () => getPoolForMode(spinMode, selectedCountryCode),
+    [spinMode, selectedCountryCode]
+  );
 
-  const activeWedges = useMemo(() => buildWedgesFromPool(activePool), [activePool]);
+  const passportStampTiers = useMemo(() => {
+    const ordered: GiftRarity[] = ['common', 'rare', 'super_rare', 'legendary', 'mythic'];
+    return ordered.map((rarity) => {
+      const candidates = activePool.filter((it) => it.rarity === rarity);
+      const rep = candidates[candidates.length - 1] || activePool[0];
+      return {
+        rarity,
+        tier: RARITY_MAP[rarity],
+        xpBonus: rep.xpBonus,
+        icon: rep.icon,
+      };
+    });
+  }, [activePool]);
 
   const clearSpinTimers = () => {
     spinTimersRef.current.forEach((id) => window.clearTimeout(id));
     spinTimersRef.current = [];
-    if (spinRafRef.current !== null) {
-      window.cancelAnimationFrame(spinRafRef.current);
-      spinRafRef.current = null;
+    if (stampIntervalRef.current !== null) {
+      window.clearInterval(stampIntervalRef.current);
+      stampIntervalRef.current = null;
     }
-    setPointerBounceDeg(0);
+    setStampScanIndex(null);
   };
+
+  useEffect(() => {
+    if (!showCountryDropdown) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        countryDropdownRef.current &&
+        !countryDropdownRef.current.contains(e.target as Node)
+      ) {
+        setShowCountryDropdown(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCountryDropdown(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [showCountryDropdown]);
 
   useEffect(() => {
     setStats(loadStudentAchievements());
@@ -525,20 +624,171 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
       window.removeEventListener('max10_achievements_updated', sync);
       window.removeEventListener('max10_bonus_spins_updated', syncBonus);
       clearSpinTimers();
+      if (synthTimerRef.current !== null) {
+        window.clearInterval(synthTimerRef.current);
+        synthTimerRef.current = null;
+      }
+      if (synthCtxRef.current && synthCtxRef.current.state !== 'closed') {
+        synthCtxRef.current.close().catch(() => {});
+        synthCtxRef.current = null;
+      }
+      if (bgMusicAudioRef.current) {
+        bgMusicAudioRef.current.pause();
+      }
+      if (customMusicUrlRef.current) {
+        URL.revokeObjectURL(customMusicUrlRef.current);
+        customMusicUrlRef.current = null;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
     };
   }, []);
 
-  // Nếu đang ở chế độ lễ của tháng khác, tự động đồng bộ về ngày lễ tháng hiện tại hoặc 'xp'
   useEffect(() => {
-    if (spinMode !== 'xp' && !visibleHolidayThemes.some((h) => h.id === spinMode)) {
-      const nextMode = detectCurrentHolidayMode();
-      setSpinMode(nextMode);
-      const nextPool = getPoolForMode(nextMode);
-      setSpinTrack([...nextPool, ...nextPool, ...nextPool]);
+    vocalLyricsRef.current = vocalLyricsEnabled;
+    if (!vocalLyricsEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
-  }, [spinMode, visibleHolidayThemes]);
+  }, [vocalLyricsEnabled]);
 
-  const handleSelectMode = (nextMode: 'xp' | HolidayId) => {
+  const speakLyricLine = (line: string) => {
+    if (!vocalLyricsRef.current || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(line);
+      utter.lang = 'vi-VN';
+      utter.rate = 0.96;
+      utter.pitch = 1.05;
+      utter.volume = 0.85;
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  };
+
+  const stopSynthLoop = () => {
+    if (synthTimerRef.current !== null) {
+      window.clearInterval(synthTimerRef.current);
+      synthTimerRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
+  const startSynthLoop = (trackOverride?: SpinMusicTrack) => {
+    stopSynthLoop();
+    if (typeof window === 'undefined') return;
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    if (!synthCtxRef.current || synthCtxRef.current.state === 'closed') {
+      synthCtxRef.current = new AudioCtx();
+    }
+    const ctx = synthCtxRef.current;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+
+    const targetTrack = trackOverride || activeCatalogTrack;
+    let step = 0;
+    setLyricLineIdx(0);
+    if (targetTrack.lyrics[0]) {
+      speakLyricLine(targetTrack.lyrics[0]);
+    }
+
+    const playStep = () => {
+      if (!synthCtxRef.current || synthCtxRef.current.state === 'closed') return;
+      playPresetSynthTick(synthCtxRef.current, targetTrack.preset, step, targetTrack);
+      if (step > 0 && step % 16 === 0 && targetTrack.lyrics.length > 0) {
+        const nextLine = Math.floor(step / 16) % targetTrack.lyrics.length;
+        setLyricLineIdx(nextLine);
+        speakLyricLine(targetTrack.lyrics[nextLine]);
+      }
+      step += 1;
+    };
+
+    playStep();
+    synthTimerRef.current = window.setInterval(
+      playStep,
+      getPresetStepMs(targetTrack.preset, targetTrack.bpm)
+    );
+  };
+
+  const startBackgroundMusic = () => {
+    if (activeTrackId === 'custom-file' && customMusicUrl && bgMusicAudioRef.current) {
+      stopSynthLoop();
+      bgMusicAudioRef.current.play().catch(() => {});
+    } else {
+      if (bgMusicAudioRef.current) {
+        bgMusicAudioRef.current.pause();
+      }
+      startSynthLoop(activeCatalogTrack);
+    }
+    setMusicEnabled(true);
+  };
+
+  const stopBackgroundMusic = () => {
+    stopSynthLoop();
+    if (bgMusicAudioRef.current) {
+      bgMusicAudioRef.current.pause();
+    }
+    setMusicEnabled(false);
+  };
+
+  const handleToggleMusic = () => {
+    if (musicEnabled) {
+      stopBackgroundMusic();
+      setMusicMutedByUser(true);
+      setWheelStatusText('Đã tắt nhạc nền');
+    } else {
+      setMusicMutedByUser(false);
+      startBackgroundMusic();
+      setWheelStatusText(
+        activeTrackId === 'custom-file' && customMusicName
+          ? `Đang phát: ${customMusicName}`
+          : `Đang phát: ${activeCatalogTrack.title}`
+      );
+    }
+  };
+
+  const handleSelectCatalogTrack = (track: SpinMusicTrack) => {
+    setActiveTrackId(track.id);
+    setLyricLineIdx(0);
+    try {
+      localStorage.setItem(STORAGE_KEY_SELECTED_SPIN_TRACK, track.id);
+    } catch {}
+    if (bgMusicAudioRef.current) {
+      bgMusicAudioRef.current.pause();
+    }
+    setMusicMutedByUser(false);
+    startSynthLoop(track);
+    setMusicEnabled(true);
+    setWheelStatusText(`Đang phát: ${track.title} (${track.genre})`);
+  };
+
+  const handleUploadCustomMusicFile = (file: File) => {
+    if (customMusicUrlRef.current) {
+      URL.revokeObjectURL(customMusicUrlRef.current);
+    }
+    const nextUrl = URL.createObjectURL(file);
+    customMusicUrlRef.current = nextUrl;
+    setCustomMusicUrl(nextUrl);
+    setCustomMusicName(file.name);
+    setActiveTrackId('custom-file');
+    setMusicMutedByUser(false);
+    stopSynthLoop();
+
+    if (bgMusicAudioRef.current) {
+      bgMusicAudioRef.current.src = nextUrl;
+      bgMusicAudioRef.current.play().catch(() => {});
+    }
+    setMusicEnabled(true);
+    setWheelStatusText(`Đang phát: ${file.name}`);
+  };
+
+  const handleSelectCountry = (countryCode: string) => {
     if (phase === 'spinning' || phase === 'spinning_multi') return;
     clearSpinTimers();
     setShowRonaldoSiu(false);
@@ -546,11 +796,34 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     setWonItems([]);
     setFlippedCards([]);
     setPhase('ready');
-    setTrackOffsetPx(0);
-    setSpinMode(nextMode);
+    setStampImpact(false);
+    setSpinMode('country');
+    setSelectedCountryCode(countryCode);
+    setShowCountryDropdown(false);
+    const chosen = getCountryByCode(countryCode);
+    setWheelStatusText(`Đã chọn điểm đến: ${chosen.flag} ${chosen.name}!`);
+    try {
+      localStorage.setItem(STORAGE_KEY_SELECTED_COUNTRY, countryCode);
+    } catch {}
+    soundEffects.playClick();
+  };
 
-    const nextPool = getPoolForMode(nextMode);
-    setSpinTrack([...nextPool, ...nextPool, ...nextPool]);
+  const handleSelectMode = (nextMode: 'country' | 'xp') => {
+    if (phase === 'spinning' || phase === 'spinning_multi') return;
+    clearSpinTimers();
+    setShowRonaldoSiu(false);
+    setLevelUpNotice(null);
+    setWonItems([]);
+    setFlippedCards([]);
+    setPhase('ready');
+    setStampImpact(false);
+    setSpinMode(nextMode);
+    if (nextMode === 'xp') {
+      setShowCountryDropdown(false);
+      setWheelStatusText('Chế độ Năng Lượng Max10 — Bấm Đóng Dấu XP!');
+    } else {
+      setWheelStatusText(`Điểm đến: ${activeCountry.flag} ${activeCountry.name}`);
+    }
   };
 
   const handleDrawHolidayCards = () => {
@@ -637,8 +910,10 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         newTitle: nextLvInfo.title,
         xpGained: totalBonus,
       });
+      setWheelStatusText(`LÊN CẤP ${nextLvInfo.level}! (+${totalBonus.toLocaleString()} XP)`);
     } else {
       setLevelUpNotice(null);
+      setWheelStatusText(`Chúc mừng! Bạn nhận được +${totalBonus.toLocaleString()} XP!`);
     }
 
     // If any items came from an active seasonal holiday pool, persist to Holiday Gift Collection too
@@ -701,75 +976,39 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     spinTimersRef.current.push(endTimer);
   };
 
-  const computeTargetWheelAngle = (rarity: GiftRarity, prevRotation: number): number => {
-    const wedgeAngle = 360 / activeWedges.length;
-    const matchingIndices = activeWedges
-      .map((w, idx) => (w.rarity === rarity ? idx : -1))
-      .filter((idx) => idx >= 0);
-    const chosenIdx =
-      matchingIndices.length > 0
-        ? matchingIndices[Math.floor(Math.random() * matchingIndices.length)]
-        : 0;
-    const wedgeCenter = chosenIdx * wedgeAngle + wedgeAngle / 2;
-    const targetMod = (360 - (wedgeCenter % 360)) % 360;
-    const jitter = Math.random() * 14 - 7;
-    const currentMod = ((prevRotation % 360) + 360) % 360;
-    const deltaMod = (targetMod - currentMod + 360) % 360;
-    return prevRotation + 360 * 6 + deltaMod + jitter;
+  const triggerPassportStampImpact = () => {
+    setStampImpact(true);
+    const t = window.setTimeout(() => setStampImpact(false), 520);
+    spinTimersRef.current.push(t);
   };
 
-  const runPhysicsSpin = (opts: {
-    fromDeg: number;
-    toDeg: number;
-    fromOffset: number;
-    toOffset: number;
+  const runPassportStampSweep = (opts: {
     durationMs: number;
+    stepMs: number;
     onComplete: () => void;
   }) => {
-    const { fromDeg, toDeg, fromOffset, toOffset, durationMs, onComplete } = opts;
-    const startTs = performance.now();
-    const segAngle = 360 / activeWedges.length;
-    let lastBoundary = Math.floor(fromDeg / segAngle);
-    let bounce = 0;
+    const { durationMs, stepMs, onComplete } = opts;
+    let cursor = Math.floor(Math.random() * Math.max(1, activePool.length));
+    setStampScanIndex(cursor);
 
-    const tick = (now: number) => {
-      const elapsed = now - startTs;
-      const t = Math.min(1, elapsed / durationMs);
-      // Natural friction deceleration curve (fast launch -> long dramatic slow-down)
-      const ease = 1 - Math.pow(1 - t, 4.2);
+    stampIntervalRef.current = window.setInterval(() => {
+      cursor = (cursor + 1) % Math.max(1, activePool.length);
+      setStampScanIndex(cursor);
+      try {
+        soundEffects.playClick();
+      } catch {}
+    }, stepMs);
 
-      const curDeg = fromDeg + (toDeg - fromDeg) * ease;
-      const curOffset = fromOffset + (toOffset - fromOffset) * ease;
-
-      wheelRotRef.current = curDeg;
-      setWheelRotationDeg(curDeg);
-      if (toOffset !== fromOffset) {
-        setTrackOffsetPx(curOffset);
+    const finishTimer = window.setTimeout(() => {
+      if (stampIntervalRef.current !== null) {
+        window.clearInterval(stampIntervalRef.current);
+        stampIntervalRef.current = null;
       }
-
-      const boundary = Math.floor(curDeg / segAngle);
-      if (boundary !== lastBoundary) {
-        lastBoundary = boundary;
-        bounce = -18;
-        try {
-          soundEffects.playClick();
-        } catch {}
-      } else {
-        bounce *= 0.82;
-        if (Math.abs(bounce) < 0.35) bounce = 0;
-      }
-      setPointerBounceDeg(bounce);
-
-      if (t < 1) {
-        spinRafRef.current = window.requestAnimationFrame(tick);
-      } else {
-        spinRafRef.current = null;
-        setPointerBounceDeg(0);
-        onComplete();
-      }
-    };
-
-    spinRafRef.current = window.requestAnimationFrame(tick);
+      setStampScanIndex(null);
+      triggerPassportStampImpact();
+      onComplete();
+    }, durationMs);
+    spinTimersRef.current.push(finishTimer);
   };
 
   const handleSpinSingle = () => {
@@ -780,16 +1019,20 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     clearSpinTimers();
     setShowRonaldoSiu(false);
     setLevelUpNotice(null);
+    setStampImpact(false);
 
     const winningItem = rollWeightedFromPool(activePool);
-    const generatedTrack: XpSpinItem[] = Array.from({ length: TOTAL_SLOTS }, (_, idx) =>
-      idx === WINNING_INDEX ? winningItem : rollWeightedFromPool(activePool)
-    );
 
-    setSpinTrack(generatedTrack);
     setWonItems([winningItem]);
-    setTrackOffsetPx(0);
     setPhase('spinning');
+    setWheelStatusText(
+      spinMode === 'country'
+        ? `Đang đóng dấu hộ chiếu ${activeCountry.flag} ${activeCountry.name}...`
+        : 'Đang đóng dấu Năng Lượng Max10...'
+    );
+    if (!musicEnabled && !musicMutedByUser) {
+      startBackgroundMusic();
+    }
     setSpinCount((c) => {
       const next = c + 1;
       saveSpinCount(next);
@@ -797,17 +1040,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     });
     soundEffects.playCorrect();
 
-    const fromDeg = wheelRotRef.current;
-    const toDeg = computeTargetWheelAngle(winningItem.rarity, fromDeg);
-    const jitter = Math.floor(Math.random() * 24) - 12;
-    const toOffset = WINNING_INDEX * SLOT_WIDTH + jitter;
-
-    runPhysicsSpin({
-      fromDeg,
-      toDeg,
-      fromOffset: 0,
-      toOffset,
-      durationMs: 4300,
+    runPassportStampSweep({
+      durationMs: 1350,
+      stepMs: 95,
       onComplete: () => {
         setPhase('result');
         awardItemsXp([winningItem]);
@@ -821,6 +1056,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     clearSpinTimers();
     setShowRonaldoSiu(false);
     setLevelUpNotice(null);
+    setStampImpact(false);
 
     const batch = Array.from({ length: 5 }, () => rollWeightedFromPool(activePool));
     const topBatchItem = [...batch].sort(
@@ -829,6 +1065,14 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
     setWonItems(batch);
     setPhase('spinning_multi');
+    setWheelStatusText(
+      spinMode === 'country'
+        ? `Đang khám phá nhanh 5 lượt tại ${activeCountry.flag} ${activeCountry.name}...`
+        : 'Đang đóng dấu nhanh 5 lượt...'
+    );
+    if (!musicEnabled && !musicMutedByUser) {
+      startBackgroundMusic();
+    }
     setSpinCount((c) => {
       const next = c + 5;
       saveSpinCount(next);
@@ -836,17 +1080,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     });
     soundEffects.playCorrect();
 
-    const fromDeg = wheelRotRef.current;
-    const toDeg = topBatchItem
-      ? computeTargetWheelAngle(topBatchItem.rarity, fromDeg)
-      : fromDeg + 360 * 5;
-
-    runPhysicsSpin({
-      fromDeg,
-      toDeg,
-      fromOffset: trackOffsetPx,
-      toOffset: trackOffsetPx,
-      durationMs: 1750,
+    runPassportStampSweep({
+      durationMs: 1100,
+      stepMs: 85,
       onComplete: () => {
         setPhase('result');
         awardItemsXp(batch);
@@ -869,6 +1105,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     )[0];
   }, [wonItems]);
 
+  const wonIdSet = useMemo(() => new Set(wonItems.map((it) => it.id)), [wonItems]);
+
   const totalBatchXp = useMemo(
     () => wonItems.reduce((sum, item) => sum + item.xpBonus, 0),
     [wonItems]
@@ -876,13 +1114,13 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
   const mythicCount = history.filter((h) => h.item.rarity === 'mythic').length;
   const isSpinning = phase === 'spinning' || phase === 'spinning_multi';
-  const wedgeAngle = 360 / activeWedges.length;
 
-  const headerGradient = activeHolidayConfig
-    ? activeHolidayConfig.accentGradient
-    : 'from-emerald-600 via-teal-600 to-sky-600';
+  const headerGradient =
+    spinMode === 'country'
+      ? 'from-emerald-600 via-teal-600 to-sky-600'
+      : 'from-indigo-600 via-teal-600 to-emerald-600';
 
-  // Helper for Dark Arena Neon Rarity Card Styles (Treasure Chest feel)
+  // Helper for Dark Arena Neon Rarity Card Styles (Treasure Suitcase feel)
   const getArenaRarityCardStyle = (rarity: GiftRarity) => {
     switch (rarity) {
       case 'mythic':
@@ -897,9 +1135,6 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         return 'border-slate-500/70 bg-gradient-to-b from-slate-700/35 to-slate-950';
     }
   };
-
-  // 16 outer LED bulbs around the metallic golden wheel rim
-  const wheelLedAngles = useMemo(() => Array.from({ length: 16 }, (_, i) => i * 22.5), []);
 
   return (
     <div
@@ -988,13 +1223,24 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-white/90">
-                <span className="inline-flex items-center gap-1">
-                  <Shield className="w-3.5 h-3.5 text-amber-300 fill-amber-300/30" />
-                  <span>
-                    {activeHolidayConfig
-                      ? `Sự kiện ${activeHolidayConfig.dateLabel}`
-                      : 'Quay XP Lên Cấp Max10'}
-                  </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5 text-amber-300 fill-amber-300/30 shrink-0" />
+                  {spinMode === 'country' ? (
+                    <span className="inline-flex items-center gap-1.5 flex-wrap">
+                      <span>Vòng Quanh Thế Giới ·</span>
+                      <CountryFlag
+                        code={activeCountry.code}
+                        flag={activeCountry.flag}
+                        name={activeCountry.name}
+                        size="xs"
+                      />
+                      <span>
+                        {activeCountry.name} ({activeCountry.code})
+                      </span>
+                    </span>
+                  ) : (
+                    <span>Năng Lượng Max10 · Thăng Cấp</span>
+                  )}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{userName || 'Bạn học'}</span>
@@ -1103,14 +1349,50 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         />
 
         <div className="relative z-10 space-y-5">
-          {/* Top Arena Bar: Mode Switcher + Compact Drop Rate Trigger */}
+          {/* Top Arena Bar: Searchable Country Picker (196 Countries) + Energy Mode + Drop Rate Trigger */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2 relative" ref={countryDropdownRef}>
+              {/* Country Selector Trigger (Replaces Holiday Buttons) */}
+              <button
+                type="button"
+                disabled={isSpinning}
+                onClick={() => setShowCountryDropdown((v) => !v)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap border ${
+                  spinMode === 'country'
+                    ? 'bg-gradient-to-r from-amber-300 via-yellow-300 to-emerald-300 text-slate-950 border-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.45)]'
+                    : 'bg-slate-800/90 hover:bg-slate-800 text-slate-100 border-white/15'
+                }`}
+              >
+                <Globe className="w-4 h-4 shrink-0" />
+                <CountryFlag
+                  code={activeCountry.code}
+                  flag={activeCountry.flag}
+                  name={activeCountry.name}
+                  size="sm"
+                />
+                <span>{activeCountry.name}</span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded-md bg-slate-950/20">
+                  <CountryFlag
+                    code={activeCountry.code}
+                    flag={activeCountry.flag}
+                    name={activeCountry.name}
+                    size="xs"
+                  />
+                  <span>{activeCountry.code}</span>
+                </span>
+                <span className="hidden sm:inline text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-950/15">
+                  {activeCountry.continent}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${showCountryDropdown ? 'rotate-180' : ''}`}
+                />
+              </button>
+
               <button
                 type="button"
                 disabled={isSpinning}
                 onClick={() => handleSelectMode('xp')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   spinMode === 'xp'
                     ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-[0_0_16px_rgba(52,211,153,0.45)]'
                     : 'bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-white/10'
@@ -1120,26 +1402,128 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 <span>⚡ Năng Lượng Max10</span>
               </button>
 
-              {visibleHolidayThemes.map((holiday) => {
-                const isSelected = spinMode === holiday.id;
-                return (
-                  <button
-                    key={holiday.id}
-                    type="button"
-                    disabled={isSpinning}
-                    onClick={() => handleSelectMode(holiday.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                      isSelected
-                        ? 'bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.45)]'
-                        : 'bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-white/10'
-                    }`}
-                  >
-                    <span>
-                      {holiday.emoji} {holiday.label}
-                    </span>
-                  </button>
-                );
-              })}
+              {/* Searchable 196-Country Picker Dropdown */}
+              {showCountryDropdown && (
+                <div className="absolute left-0 top-full mt-2 z-50 w-[min(92vw,420px)] rounded-2xl bg-slate-950 border border-amber-400/40 shadow-[0_24px_56px_rgba(0,0,0,0.85)] overflow-hidden">
+                  <div className="p-3 bg-gradient-to-r from-emerald-950 via-slate-900 to-sky-950 border-b border-white/10 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-amber-200 flex items-center gap-1.5">
+                        <Globe className="w-4 h-4 text-emerald-400" />
+                        <span>Vòng Quanh Thế Giới ({WORLD_COUNTRIES.length} Quốc Gia)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowCountryDropdown(false)}
+                        className="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
+                        aria-label="Đóng danh sách quốc gia"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Quick Search Box */}
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={countrySearchQuery}
+                        onChange={(e) => setCountrySearchQuery(e.target.value)}
+                        placeholder="Tìm Việt Nam, Nhật Bản, Pháp, Mỹ, Brazil..."
+                        autoFocus
+                        className="w-full pl-8 pr-8 py-2 rounded-xl bg-slate-900 border border-white/15 focus:border-emerald-400 outline-none text-xs text-white placeholder:text-slate-400"
+                      />
+                      {countrySearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setCountrySearchQuery('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                          aria-label="Xóa từ khóa tìm kiếm"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Continent Filter Tabs */}
+                    <div className="flex flex-wrap gap-1">
+                      {WORLD_CONTINENTS.map((cont) => {
+                        const active = countryContinentFilter === cont;
+                        return (
+                          <button
+                            key={cont}
+                            type="button"
+                            onClick={() => setCountryContinentFilter(cont)}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-emerald-400 text-slate-950'
+                                : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
+                            }`}
+                          >
+                            {cont === 'all' ? 'Tất cả (196)' : cont}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Country List */}
+                  <div className="max-h-72 overflow-y-auto p-1.5 space-y-1">
+                    {filteredCountries.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-400">
+                        Không tìm thấy quốc gia phù hợp. Thử từ khóa khác nhé!
+                      </div>
+                    ) : (
+                      filteredCountries.map((country) => {
+                        const isSelected = spinMode === 'country' && selectedCountryCode === country.code;
+                        return (
+                          <button
+                            key={country.code}
+                            type="button"
+                            onClick={() => handleSelectCountry(country.code)}
+                            className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-emerald-500/20 border border-emerald-400/60 text-white'
+                                : 'hover:bg-slate-800/80 border border-transparent text-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <CountryFlag
+                                code={country.code}
+                                flag={country.flag}
+                                name={country.name}
+                                size="md"
+                              />
+                              <div className="min-w-0">
+                                <div className="text-xs font-extrabold flex items-center gap-1.5 flex-wrap">
+                                  <span className="truncate">{country.name}</span>
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800/95 border border-white/15 text-[10px] font-black text-amber-200 shrink-0">
+                                    <CountryFlag
+                                      code={country.code}
+                                      flag={country.flag}
+                                      name={country.name}
+                                      size="xs"
+                                    />
+                                    <span>{country.code}</span>
+                                  </span>
+                                  {country.code === 'VN' && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/35 shrink-0">
+                                      MẶC ĐỊNH
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[10px] text-slate-400 truncate">
+                                  {country.capital} · {country.continent}
+                                </div>
+                              </div>
+                            </div>
+                            {isSelected && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Compact Drop Rate Summary Line + Info Trigger */}
@@ -1167,8 +1551,24 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               <div className="flex items-center justify-between text-xs font-extrabold text-amber-200">
                 <span className="flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                  <span>
-                    Bảng Tỷ Lệ Rơi Quà ({activeHolidayConfig ? activeHolidayConfig.itemCategoryLabel : 'Quay XP Lên Cấp'})
+                  <span className="inline-flex items-center gap-1.5 flex-wrap">
+                    <span>Bảng Tỷ Lệ Rơi Quà (</span>
+                    {spinMode === 'country' ? (
+                      <>
+                        <CountryFlag
+                          code={activeCountry.code}
+                          flag={activeCountry.flag}
+                          name={activeCountry.name}
+                          size="xs"
+                        />
+                        <span>
+                          {activeCountry.name} · {activeCountry.code}
+                        </span>
+                      </>
+                    ) : (
+                      <span>Năng Lượng Max10</span>
+                    )}
+                    <span>)</span>
                   </span>
                 </span>
                 <div className="flex items-center gap-3">
@@ -1201,227 +1601,327 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
             </div>
           )}
 
-          {/* BALANCED 2-COLUMN ARENA: WHEEL (LEFT) + TREASURE CHEST REEL (RIGHT) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            {/* LEFT COLUMN: GOLDEN METALLIC WHEEL WITH BLINKING LEDS & 3D CENTER BUTTON */}
-            <div className="lg:col-span-5 flex flex-col items-center justify-center py-2">
-              <div className="relative w-72 h-72 sm:w-[318px] sm:h-[318px] flex items-center justify-center">
-                {/* Ambient Golden-Emerald Spotlight behind Wheel */}
+          {/* BALANCED 2-COLUMN ARENA: WORLD PASSPORT (LEFT) + COUNTRY TREASURE SUITCASE (RIGHT) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN: HỘ CHIẾU QUYỀN LỰC / BÀN CỜ DU HÀNH THẾ GIỚI */}
+            <div className="lg:col-span-5 flex flex-col items-center justify-center">
+              <div
+                className={`relative w-full max-w-[380px] rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-[#0c1b36] via-[#0f172a] to-[#082425] border-2 border-amber-400/45 shadow-[0_20px_46px_rgba(0,0,0,0.7),inset_0_0_24px_rgba(251,191,36,0.08)] overflow-hidden ${
+                  stampImpact ? 'animate-passport-shake' : ''
+                }`}
+              >
+                {/* Stitched inner passport frame */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-4 rounded-full bg-gradient-to-tr from-emerald-500/20 via-amber-400/15 to-cyan-500/20 blur-2xl"
+                  className="pointer-events-none absolute inset-2.5 rounded-2xl border border-dashed border-amber-300/25"
                 />
 
-                {/* Sharp Golden Pointer Arrow at Top with Physics Peg Bounce */}
-                <div
-                  className="absolute -top-3.5 left-1/2 z-30 drop-shadow-[0_6px_12px_rgba(251,191,36,0.85)]"
-                  style={{
-                    transform: `translateX(-50%) rotate(${pointerBounceDeg}deg)`,
-                    transformOrigin: '50% 8px',
-                  }}
-                  aria-hidden="true"
-                >
-                  <svg width="34" height="36" viewBox="0 0 34 36">
-                    <defs>
-                      <linearGradient id="pointerGold" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#fef08a" />
-                        <stop offset="55%" stopColor="#f59e0b" />
-                        <stop offset="100%" stopColor="#b45309" />
-                      </linearGradient>
-                    </defs>
-                    <polygon
-                      points="17,34 3,5 31,5"
-                      fill="url(#pointerGold)"
-                      stroke="#ffffff"
-                      strokeWidth="2"
-                      strokeLinejoin="round"
-                    />
-                    <circle cx="17" cy="9" r="3.5" fill="#fffbeb" />
-                  </svg>
-                </div>
-
-                {/* Metallic Golden Bezel Ring + 16 Blinking LED Lights */}
-                <div className="absolute inset-0 rounded-full p-[10px] bg-gradient-to-br from-amber-200 via-amber-500 to-yellow-700 shadow-[0_0_38px_rgba(245,158,11,0.38),inset_0_2px_4px_rgba(255,255,255,0.75)]">
-                  {/* Inner dark ring housing */}
-                  <div className="w-full h-full rounded-full bg-slate-950 p-[3px] shadow-inner relative">
-                    {/* Rotating 10-Wedge Wheel SVG (Driven by rAF physics) */}
-                    <div
-                      className="w-full h-full rounded-full overflow-hidden will-change-transform shadow-inner"
-                      style={{
-                        transform: `rotate(${wheelRotationDeg}deg)`,
-                      }}
-                    >
-                      <svg viewBox="0 0 320 320" className="w-full h-full">
-                        <defs>
-                          <radialGradient id="wheelDepthOverlay" cx="50%" cy="50%" r="52%">
-                            <stop offset="30%" stopColor="#ffffff" stopOpacity="0.12" />
-                            <stop offset="75%" stopColor="#000000" stopOpacity="0.06" />
-                            <stop offset="100%" stopColor="#000000" stopOpacity="0.38" />
-                          </radialGradient>
-                        </defs>
-                        {activeWedges.map((wedge, idx) => {
-                          const startAngle = idx * wedgeAngle;
-                          const endAngle = startAngle + wedgeAngle;
-                          const midAngle = startAngle + wedgeAngle / 2;
-                          const iconPos = polarToCartesian(160, 160, 118, midAngle);
-                          const xpPos = polarToCartesian(160, 160, 81, midAngle);
-                          const pegPos = polarToCartesian(160, 160, 152, startAngle);
-                          const glyphKind = resolveSpin3DArtworkKind(wedge.itemId, wedge.icon);
-                          return (
-                            <g key={idx}>
-                              <path
-                                d={describeWedge(160, 160, 158, startAngle, endAngle)}
-                                fill={wedge.fill}
-                                stroke="#fde68a"
-                                strokeWidth="1.6"
-                              />
-                              <g
-                                transform={`translate(${iconPos.x}, ${iconPos.y}) rotate(${midAngle}) scale(0.46) translate(-32, -32)`}
-                              >
-                                <Spin3DWedgeGlyph kind={glyphKind} />
-                              </g>
-                              <text
-                                x={xpPos.x}
-                                y={xpPos.y}
-                                fill={wedge.textColor}
-                                textAnchor="middle"
-                                dominantBaseline="central"
-                                fontSize="9.5"
-                                fontWeight="900"
-                                transform={`rotate(${midAngle}, ${xpPos.x}, ${xpPos.y})`}
-                              >
-                                {wedge.xpText}
-                              </text>
-                              {/* Metallic Peg on Wedge Boundary */}
-                              <circle
-                                cx={pegPos.x}
-                                cy={pegPos.y}
-                                r="3.2"
-                                fill="#fef08a"
-                                stroke="#92400e"
-                                strokeWidth="1"
-                              />
-                            </g>
-                          );
-                        })}
-                        {/* Subtle radial depth shading on wedges */}
-                        <circle cx="160" cy="160" r="158" fill="url(#wheelDepthOverlay)" pointerEvents="none" />
-                        <circle
-                          cx="160"
-                          cy="160"
-                          r="46"
-                          fill="#090d16"
-                          stroke="#fbbf24"
-                          strokeWidth="3.5"
-                        />
-                      </svg>
-                    </div>
+                {/* Top Passport Gold Header */}
+                <div className="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-amber-300/20">
+                  <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-300">
+                    <Plane className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>HỘ CHIẾU QUYỀN LỰC · MAX10</span>
                   </div>
-
-                  {/* 16 LED Bulbs around the Metallic Golden Rim */}
-                  {wheelLedAngles.map((deg, idx) => {
-                    const pos = polarToCartesian(50, 50, 48.2, deg);
-                    const isGoldLed = idx % 2 === 0;
-                    return (
-                      <span
-                        key={deg}
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute w-2.5 h-2.5 rounded-full -translate-x-1/2 -translate-y-1/2 animate-arena-led ${
-                          isGoldLed
-                            ? 'bg-amber-200 shadow-[0_0_8px_#fde047]'
-                            : 'bg-emerald-300 shadow-[0_0_8px_#34d399]'
-                        }`}
-                        style={{
-                          left: `${pos.x}%`,
-                          top: `${pos.y}%`,
-                          animationDuration: isSpinning ? '0.35s' : '1.4s',
-                          animationDelay: `${idx * 0.09}s`,
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-
-                {/* 3D Tactile Glowing Center QUAY XP Button */}
-                <button
-                  type="button"
-                  disabled={isSpinning}
-                  onClick={handleSpinSingle}
-                  className="absolute z-20 w-[86px] h-[86px] rounded-full bg-gradient-to-b from-emerald-300 via-emerald-500 to-teal-700 hover:brightness-110 disabled:opacity-80 text-slate-950 font-black text-xs border-2 border-amber-200 shadow-[0_5px_0_#064e3b,0_0_24px_rgba(52,211,153,0.75),inset_0_2px_4px_rgba(255,255,255,0.8)] active:translate-y-1 active:shadow-[0_2px_0_#064e3b] flex flex-col items-center justify-center transition-all cursor-pointer"
-                >
-                  <RotateCw className={`w-5 h-5 mb-0.5 ${isSpinning ? 'animate-spin' : ''}`} />
-                  <span className="tracking-tight leading-none">{isSpinning ? 'QUAY...' : 'QUAY XP'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* RIGHT COLUMN: TREASURE CHEST EVENT REEL & PROMINENT 3D BUTTONS */}
-            <div className="lg:col-span-7 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-200">
-                  <Sparkles className="w-4 h-4 text-emerald-400" />
-                  <span>
-                    {phase === 'spinning'
-                      ? 'Đang mở rương báu — Chờ kết quả nhận XP!'
-                      : phase === 'spinning_multi'
-                      ? 'Đang quay nhanh 5 lượt liên tiếp...'
-                      : activeHolidayConfig
-                      ? `Rương Quà Lễ ${activeHolidayConfig.badgeText}`
-                      : 'Dải Quà Mở Hộp Sự Kiện'}
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/35 text-[10px] font-black text-amber-200 tabular-nums">
+                    {spinMode === 'country' ? (
+                      <>
+                        <CountryFlag
+                          code={activeCountry.code}
+                          flag={activeCountry.flag}
+                          name={activeCountry.name}
+                          size="xs"
+                        />
+                        <span>VISA · {activeCountry.code}</span>
+                      </>
+                    ) : (
+                      <span>MAX10 · XP</span>
+                    )}
                   </span>
                 </div>
-                <span className="text-[11px] font-bold text-slate-400 tabular-nums">
-                  {activePool.length} vật phẩm quý
-                </span>
-              </div>
 
-              {/* Luxury Dark Treasure Chest Showcase Reel */}
-              <div className="relative p-1.5 rounded-2xl bg-gradient-to-r from-amber-500/40 via-emerald-400/35 to-amber-500/40 shadow-[0_12px_32px_rgba(0,0,0,0.65)]">
-                <div className="relative w-full h-36 rounded-[14px] bg-slate-950 border border-white/10 overflow-hidden flex items-center shadow-inner">
-                  {/* Side Vignette Fade */}
+                {/* Customs Ink Stamp Seal Overlay on Win */}
+                {phase === 'result' && bestWonItem && (
                   <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-slate-950 to-transparent z-10"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-slate-950 to-transparent z-10"
-                  />
-
-                  {/* Center Emerald-Gold Laser Needle */}
-                  <div className="absolute left-1/2 top-0 bottom-0 -translate-x-1/2 w-[3px] bg-gradient-to-b from-amber-300 via-emerald-400 to-amber-300 z-20 shadow-[0_0_16px_rgba(52,211,153,0.95)]" />
-                  <div className="absolute left-1/2 top-0 -translate-x-1/2 w-0 h-0 border-l-[9px] border-l-transparent border-r-[9px] border-r-transparent border-t-[11px] border-t-amber-300 z-20" />
-                  <div className="absolute left-1/2 bottom-0 -translate-x-1/2 w-0 h-0 border-l-[9px] border-l-transparent border-r-[9px] border-r-transparent border-b-[11px] border-b-amber-300 z-20" />
-
-                  <div
-                    className="flex items-center h-full will-change-transform"
-                    style={{
-                      paddingLeft: 'calc(50% - 48px)',
-                      transform: `translateX(-${trackOffsetPx}px)`,
-                    }}
+                    key={bestWonItem.id + spinCount}
+                    className="pointer-events-none absolute top-12 right-4 z-20 animate-stamp-slam"
                   >
-                    {spinTrack.map((item, idx) => {
-                      const tier = RARITY_MAP[item.rarity];
-                      const artKind = resolveSpin3DArtworkKind(item.id, item.icon);
+                    <div className="px-2.5 py-1.5 rounded-xl border-2 border-dashed border-emerald-400/90 bg-emerald-950/85 text-center shadow-[0_0_16px_rgba(16,185,129,0.55)]">
+                      <div className="text-[9px] font-black uppercase tracking-wider text-emerald-300 inline-flex items-center justify-center gap-1">
+                        {spinMode === 'country' ? (
+                          <>
+                            <CountryFlag
+                              code={activeCountry.code}
+                              flag={activeCountry.flag}
+                              name={activeCountry.name}
+                              size="xs"
+                            />
+                            <span>ĐÃ ĐÓNG DẤU · {activeCountry.code}</span>
+                          </>
+                        ) : (
+                          <span>ĐÃ ĐÓNG DẤU</span>
+                        )}
+                      </div>
+                      <div className="text-xs font-black text-amber-300 tabular-nums">
+                        +{bestWonItem.xpBonus.toLocaleString()} XP
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Country / Mode Emblem Centerpiece */}
+                <div className="relative z-10 flex items-center gap-3.5 py-3.5">
+                  <div className="relative w-16 h-16 sm:w-[70px] sm:h-[70px] shrink-0 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 border-2 border-amber-300/50 shadow-[0_8px_20px_rgba(0,0,0,0.6)] flex items-center justify-center">
+                    {spinMode === 'country' ? (
+                      <CountryFlag
+                        code={activeCountry.code}
+                        flag={activeCountry.flag}
+                        name={activeCountry.name}
+                        size="xl"
+                      />
+                    ) : (
+                      <Zap className="w-9 h-9 text-emerald-400 fill-emerald-400/30" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      <span className="truncate">
+                        {spinMode === 'country'
+                          ? `${activeCountry.continent} · ${activeCountry.capital}`
+                          : 'Đấu Trường Tri Thức Max10'}
+                      </span>
+                    </div>
+                    <h3 className="text-lg sm:text-xl font-black text-white leading-tight flex items-center gap-2 flex-wrap">
+                      <span className="truncate">
+                        {spinMode === 'country' ? activeCountry.name : 'Năng Lượng Max10'}
+                      </span>
+                      {spinMode === 'country' && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/35 text-[11px] font-black text-amber-200 shrink-0">
+                          <CountryFlag
+                            code={activeCountry.code}
+                            flag={activeCountry.flag}
+                            name={activeCountry.name}
+                            size="xs"
+                          />
+                          <span>{activeCountry.code}</span>
+                        </span>
+                      )}
+                    </h3>
+                    <p className="text-[11px] font-semibold text-amber-200/90 truncate">
+                      {spinMode === 'country'
+                        ? activeCountry.emblem
+                        : '⚡ Bứt phá XP thăng cấp siêu tốc'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Passport XP Stamps Grid (5 Stamp Tiers) */}
+                <div className="relative z-10 space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-300">
+                    <span>Tem Hộ Chiếu Mức Điểm XP:</span>
+                    <span className="text-emerald-300">Kết Nối Năm Châu</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {passportStampTiers.map((stamp, idx) => {
+                      const isWinTier =
+                        phase === 'result' && bestWonItem?.rarity === stamp.rarity;
+                      const isScanTier =
+                        isSpinning &&
+                        stampScanIndex !== null &&
+                        stampScanIndex % passportStampTiers.length === idx;
                       return (
                         <div
-                          key={`${item.id}-${idx}`}
-                          style={{ width: '96px', marginRight: '8px' }}
-                          className={`shrink-0 h-28 rounded-xl border-2 ${getArenaRarityCardStyle(
-                            item.rarity
-                          )} flex flex-col items-center justify-center p-1.5 text-center transition-transform`}
+                          key={stamp.rarity}
+                          className={`rounded-xl border-2 border-dashed p-1.5 text-center transition-all flex flex-col items-center justify-center gap-0.5 ${
+                            isWinTier
+                              ? `${getArenaRarityCardStyle(stamp.rarity)} ring-2 ring-amber-300 scale-105`
+                              : isScanTier
+                              ? 'border-amber-300 bg-amber-400/20 scale-105'
+                              : `${getArenaRarityCardStyle(stamp.rarity)} opacity-90`
+                          }`}
                         >
-                          <Spin3DArtwork kind={artKind} className="w-11 h-11 mb-0.5" />
-                          <span className="text-[11px] font-black text-white line-clamp-1 tabular-nums">
-                            +{item.xpBonus.toLocaleString()} XP
+                          <span className="text-sm leading-none">{stamp.icon}</span>
+                          <span className="text-[10px] font-black text-white tabular-nums leading-tight">
+                            +{stamp.xpBonus >= 1000 ? `${(stamp.xpBonus / 1000).toFixed(stamp.xpBonus % 1000 === 0 ? 0 : 1)}k` : stamp.xpBonus}
                           </span>
-                          <span className={`text-[9px] font-black uppercase tracking-wide ${tier.textClass}`}>
-                            {tier.label}
+                          <span className={`text-[8px] font-black uppercase ${stamp.tier.textClass}`}>
+                            {stamp.tier.rateLabel}
                           </span>
                         </div>
                       );
                     })}
                   </div>
+                </div>
+
+                {/* Primary Passport Stamp Button ("ĐÓNG DẤU XP") */}
+                <div className="relative z-10 mt-4">
+                  <button
+                    type="button"
+                    disabled={isSpinning}
+                    onClick={handleSpinSingle}
+                    className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 hover:brightness-105 disabled:opacity-65 text-slate-950 font-black text-sm btn-3d-emerald flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-[0_6px_22px_rgba(16,185,129,0.45)]"
+                  >
+                    <Stamp className={`w-4 h-4 shrink-0 ${isSpinning ? 'animate-bounce' : ''}`} />
+                    <span>{isSpinning ? 'ĐANG ĐÓNG DẤU...' : 'ĐÓNG DẤU XP'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* RPG Music & Audio Controls */}
+              <audio ref={bgMusicAudioRef} loop className="hidden" />
+              <div className="mt-3 w-full max-w-[380px] space-y-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleToggleMusic}
+                    className={`flex-1 min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      musicEnabled
+                        ? 'bg-sky-500/20 border-sky-400 text-sky-200 hover:bg-sky-500/30'
+                        : 'bg-slate-800/90 border-sky-400/40 text-sky-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    {musicEnabled ? (
+                      <Volume2 className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <VolumeX className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{musicEnabled ? 'Tắt nhạc nền' : 'Bật nhạc nền'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowMusicDrawer(true)}
+                    className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-amber-400/50 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Music className="w-4 h-4 shrink-0" />
+                    <span>Đổi nhạc (MP3)</span>
+                  </button>
+                </div>
+
+                <p className="text-center text-xs font-semibold text-amber-300 truncate px-2">
+                  {wheelStatusText}
+                </p>
+
+                {activeTrackId !== 'custom-file' && (
+                  <div className="px-3 py-2 rounded-xl bg-slate-950/80 border border-white/10 flex items-center justify-between gap-2">
+                    <p className="text-[11px] italic text-sky-200 truncate flex-1">
+                      ♪ {activeCatalogTrack.lyrics[lyricLineIdx % activeCatalogTrack.lyrics.length]}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setVocalLyricsEnabled((v) => !v)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer border ${
+                        vocalLyricsEnabled
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                      }`}
+                      title="Bật/tắt giọng đọc lời bài hát theo nhạc"
+                    >
+                      <Mic className="w-3 h-3 shrink-0" />
+                      <span>{vocalLyricsEnabled ? 'Đang hát lời' : 'Đọc lời'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: VALI KHO BÁU QUỐC GIA (LƯỚI BƯU THIẾP / KIỆN HÀNH LÝ VIP) */}
+            <div className="lg:col-span-7 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-200 flex-wrap">
+                  <Luggage className="w-4 h-4 text-emerald-400 shrink-0" />
+                  {spinMode === 'country' && (
+                    <CountryFlag
+                      code={activeCountry.code}
+                      flag={activeCountry.flag}
+                      name={activeCountry.name}
+                      size="sm"
+                    />
+                  )}
+                  <span>
+                    {phase === 'spinning'
+                      ? `Đang đóng dấu mở Vali ${activeCountry.name} (${activeCountry.code})...`
+                      : phase === 'spinning_multi'
+                      ? 'Đang khám phá nhanh 5 lượt liên tiếp...'
+                      : spinMode === 'country'
+                      ? `Vali Kho Báu Quốc Gia: ${activeCountry.name} (${activeCountry.code})`
+                      : 'Vali Kho Báu: Năng Lượng Max10'}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300 tabular-nums px-2.5 py-0.5 rounded-lg bg-slate-800/90 border border-white/10">
+                  {spinMode === 'country' ? (
+                    <CountryFlag
+                      code={activeCountry.code}
+                      flag={activeCountry.flag}
+                      name={activeCountry.name}
+                      size="xs"
+                    />
+                  ) : (
+                    <span>⚡</span>
+                  )}
+                  <span>{activePool.length} báu vật</span>
+                </span>
+              </div>
+
+              {/* Luxury Stitched Travel Suitcase Showcase Grid */}
+              <div className="relative p-3 rounded-2xl bg-gradient-to-br from-amber-500/20 via-slate-900 to-emerald-500/20 border-2 border-amber-400/40 shadow-[0_14px_36px_rgba(0,0,0,0.65)]">
+                {/* Brass suitcase corner accents */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1.5 left-1.5 w-3 h-3 border-t-2 border-l-2 border-amber-300/70 rounded-tl-md"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1.5 right-1.5 w-3 h-3 border-t-2 border-r-2 border-amber-300/70 rounded-tr-md"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-1.5 left-1.5 w-3 h-3 border-b-2 border-l-2 border-amber-300/70 rounded-bl-md"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-1.5 right-1.5 w-3 h-3 border-b-2 border-r-2 border-amber-300/70 rounded-br-md"
+                />
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2">
+                  {activePool.map((item, idx) => {
+                    const tier = RARITY_MAP[item.rarity];
+                    const isScanned = isSpinning && stampScanIndex === idx;
+                    const isWonCard = phase === 'result' && wonIdSet.has(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`relative rounded-xl border-2 p-2.5 flex flex-col items-center justify-between text-center min-h-[108px] transition-all duration-150 ${getArenaRarityCardStyle(
+                          item.rarity
+                        )} ${
+                          isScanned
+                            ? 'ring-2 ring-amber-300 scale-[1.04] shadow-[0_0_22px_rgba(251,191,36,0.75)] z-10'
+                            : isWonCard
+                            ? 'ring-2 ring-emerald-300 scale-[1.03] shadow-[0_0_24px_rgba(52,211,153,0.7)] z-10'
+                            : 'hover:-translate-y-0.5'
+                        }`}
+                      >
+                        {isWonCard && (
+                          <span className="absolute -top-2 right-1.5 px-1.5 py-0.5 rounded bg-emerald-400 text-slate-950 text-[8px] font-black uppercase shadow">
+                            NHẬN QUÀ
+                          </span>
+                        )}
+                        <div className="my-0.5">{renderItemVisual(item, 'md')}</div>
+                        <div className="text-[11px] font-extrabold text-white line-clamp-1 leading-tight w-full">
+                          {item.name}
+                        </div>
+                        <div className="flex items-center justify-between w-full gap-1 pt-0.5">
+                          <span className="text-[10px] font-black text-emerald-300 tabular-nums">
+                            +{item.xpBonus.toLocaleString()} XP
+                          </span>
+                          <span className={`text-[9px] font-black uppercase ${tier.textClass}`}>
+                            {tier.label}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1435,11 +1935,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 >
                   <RotateCw className={`w-4 h-4 ${phase === 'spinning' ? 'animate-spin' : ''}`} />
                   <span>
-                    {phase === 'spinning'
-                      ? 'Đang mở hộp...'
-                      : activeHolidayMeta
-                      ? activeHolidayMeta.actionText
-                      : 'Mở Hộp'}
+                    {phase === 'spinning' ? 'Đang khám phá...' : 'KHÁM PHÁ XP'}
                   </span>
                 </button>
 
@@ -1450,7 +1946,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   className="sm:col-span-4 px-4 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 disabled:opacity-60 text-white font-black text-sm btn-3d-amber flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   <Zap className="w-4 h-4 fill-current" />
-                  <span>{phase === 'spinning_multi' ? 'Đang mở x5...' : 'Quay Nhanh x5 Lượt'}</span>
+                  <span>{phase === 'spinning_multi' ? 'Đang mở x5...' : 'Khám Phá x5 Lượt'}</span>
                 </button>
 
                 <button
@@ -1460,21 +1956,31 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   className="sm:col-span-3 px-3 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-black text-xs sm:text-sm btn-3d-indigo flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <Gift className="w-4 h-4" />
-                  <span>Lật 3 Thẻ</span>
+                  <span>Lật 3 Bưu Thiếp</span>
                 </button>
               </div>
 
-              {/* Event Month Footnote inside Arena */}
+              {/* World Tour Status Footnote inside Arena */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1">
-                <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>
-                    {visibleHolidayThemes.length > 0
-                      ? `Sự kiện tháng ${new Date().getMonth() + 1}: ${visibleHolidayThemes
-                          .map((h) => `${h.emoji} ${h.label}`)
-                          .join(' · ')}`
-                      : `Tháng ${new Date().getMonth() + 1}: ⚡ Đấu trường Quay XP Max10`}
-                  </span>
+                <span className="inline-flex items-center gap-1.5 flex-wrap">
+                  <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  {spinMode === 'country' ? (
+                    <span className="inline-flex items-center gap-1.5 flex-wrap">
+                      <span>Hành trình</span>
+                      <CountryFlag
+                        code={activeCountry.code}
+                        flag={activeCountry.flag}
+                        name={activeCountry.name}
+                        size="xs"
+                      />
+                      <span>
+                        {activeCountry.name} ({activeCountry.code} · {activeCountry.capital}) ·{' '}
+                        {WORLD_COUNTRIES.length} quốc gia năm châu
+                      </span>
+                    </span>
+                  ) : (
+                    <span>Chế độ Năng Lượng Max10 · Tích lũy XP thăng cấp</span>
+                  )}
                 </span>
                 <span className="sm:hidden tabular-nums">
                   Hôm nay: <strong className="text-white">{spinCount} lượt</strong> ·{' '}
@@ -1484,27 +1990,38 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
             </div>
           </div>
 
-          {/* Interactive 3-Card Holiday Flip Area */}
+          {/* Interactive 3-Card Country Postcard Flip Area */}
           {flippedCards.length > 0 && (
             <div className="pt-4 border-t border-white/10 space-y-3">
               <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-emerald-400">
-                  {activeHolidayMeta
-                    ? `${activeHolidayMeta.emoji} Chọn 1 rương thẻ ${activeHolidayMeta.label} để mở nhận XP:`
-                    : '⚡ Chọn 1 thẻ báu bí ẩn để mở nhận XP:'}
+                <span className="text-emerald-400 inline-flex items-center gap-1.5 flex-wrap">
+                  {spinMode === 'country' ? (
+                    <>
+                      <CountryFlag
+                        code={activeCountry.code}
+                        flag={activeCountry.flag}
+                        name={activeCountry.name}
+                        size="xs"
+                      />
+                      <span>
+                        Chọn 1 bưu thiếp kho báu {activeCountry.name} ({activeCountry.code}) để lật nhận XP:
+                      </span>
+                    </>
+                  ) : (
+                    <span>⚡ Chọn 1 thẻ báu bí ẩn để mở nhận XP:</span>
+                  )}
                 </span>
                 <button
                   type="button"
                   onClick={handleDrawHolidayCards}
                   className="text-[11px] font-bold text-amber-300 hover:underline cursor-pointer"
                 >
-                  Trộn lại 3 thẻ
+                  Trộn lại 3 bưu thiếp
                 </button>
               </div>
               <div className="grid grid-cols-3 gap-3 max-w-xl mx-auto">
                 {flippedCards.map((card, idx) => {
                   const tier = RARITY_MAP[card.item.rarity];
-                  const cardArtKind = resolveSpin3DArtworkKind(card.item.id, card.item.icon);
                   const isHighTierCard =
                     card.revealed &&
                     (card.item.rarity === 'mythic' || card.item.rarity === 'legendary');
@@ -1517,11 +2034,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       className={`relative overflow-hidden p-3 rounded-2xl border-2 text-center transition-all cursor-pointer min-h-[126px] flex flex-col items-center justify-center gap-1 ${
                         card.revealed
                           ? getArenaRarityCardStyle(card.item.rarity)
-                          : `bg-gradient-to-br ${
-                              activeHolidayConfig
-                                ? activeHolidayConfig.accentGradient
-                                : 'from-emerald-600 to-teal-700'
-                            } border-amber-300/60 text-white hover:-translate-y-1 shadow-lg`
+                          : 'bg-gradient-to-br from-emerald-700 via-teal-800 to-sky-800 border-amber-300/60 text-white hover:-translate-y-1 shadow-lg'
                       }`}
                     >
                       {isHighTierCard && (
@@ -1541,7 +2054,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           <span className={`text-[10px] font-black uppercase ${tier.textClass}`}>
                             {tier.label}
                           </span>
-                          <Spin3DArtwork kind={cardArtKind} className="w-11 h-11" />
+                          <div className="my-0.5">{renderItemVisual(card.item, 'md')}</div>
                           <span className="text-[11px] font-extrabold text-white line-clamp-1">
                             {card.item.name}
                           </span>
@@ -1551,9 +2064,19 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                         </div>
                       ) : (
                         <>
-                          <Spin3DArtwork kind="chest" className="w-11 h-11" />
-                          <span className="text-xs font-black">Thẻ Quà #{idx + 1}</span>
-                          <span className="text-[10px] opacity-85">Bấm để mở</span>
+                          {spinMode === 'country' ? (
+                            <CountryFlag
+                              code={activeCountry.code}
+                              flag={activeCountry.flag}
+                              name={activeCountry.name}
+                              size="lg"
+                              className="mb-0.5"
+                            />
+                          ) : (
+                            <span className="text-3xl leading-none">🎁</span>
+                          )}
+                          <span className="text-xs font-black">Bưu Thiếp #{idx + 1}</span>
+                          <span className="text-[10px] opacity-85">Bấm để lật</span>
                         </>
                       )}
                     </button>
@@ -1644,7 +2167,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
             </div>
           )}
 
-          {/* RESULT SECTION AFTER SPIN */}
+          {/* RESULT SECTION AFTER STAMP */}
           {phase === 'result' && bestWonItem && (
             <div className="space-y-3 pt-1">
               {wonItems.length === 1 ? (
@@ -1652,7 +2175,6 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   const tier = RARITY_MAP[bestWonItem.rarity];
                   const isGrandWin =
                     bestWonItem.rarity === 'mythic' || bestWonItem.rarity === 'legendary';
-                  const winArtKind = resolveSpin3DArtworkKind(bestWonItem.id, bestWonItem.icon);
                   return (
                     <div
                       className={`relative overflow-hidden p-5 rounded-2xl border-2 text-center space-y-2.5 ${getArenaRarityCardStyle(
@@ -1690,7 +2212,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                             }`}
                           />
                         )}
-                        <Spin3DArtwork kind={winArtKind} className="w-16 h-16 relative z-10" />
+                        <div className="relative z-10">{renderItemVisual(bestWonItem, 'lg')}</div>
                       </div>
 
                       <div className="relative z-10 space-y-1">
@@ -1709,7 +2231,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                     <span className="text-xs font-black text-slate-200">
-                      Kết quả Quay Nhanh x5 Lượt:
+                      Kết quả Khám Phá Nhanh x5 Lượt:
                     </span>
                     <span className="text-xs font-black text-emerald-300 tabular-nums">
                       Tổng cộng +{totalBatchXp.toLocaleString()} XP đã nhận!
@@ -1720,7 +2242,6 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       const tier = RARITY_MAP[item.rarity];
                       const isGrandItem =
                         item.rarity === 'mythic' || item.rarity === 'legendary';
-                      const itemArtKind = resolveSpin3DArtworkKind(item.id, item.icon);
                       return (
                         <div
                           key={idx}
@@ -1743,7 +2264,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           <span className={`relative z-10 text-[10px] font-black uppercase ${tier.textClass}`}>
                             {tier.label}
                           </span>
-                          <Spin3DArtwork kind={itemArtKind} className="w-10 h-10 my-0.5 relative z-10" />
+                          <div className="my-0.5 relative z-10">{renderItemVisual(item, 'md')}</div>
                           <span className="relative z-10 text-[11px] font-extrabold text-white line-clamp-2 leading-tight">
                             {item.name}
                           </span>
@@ -1759,13 +2280,13 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
             </div>
           )}
 
-          {/* RECENT SPIN HISTORY STRIP */}
+          {/* RECENT STAMP HISTORY STRIP */}
           {history.length > 0 && (
             <div className="pt-3 border-t border-white/10">
               <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-2">
                 <span className="flex items-center gap-1.5">
                   <History className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Lịch sử quay gần đây ({history.length})</span>
+                  <span>Lịch sử nhận thưởng gần đây ({history.length})</span>
                 </span>
                 <span className="text-[10px]">Tự động lưu XP vào cấp độ</span>
               </div>
@@ -1777,10 +2298,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       rec.item.rarity
                     )}`}
                   >
-                    <Spin3DArtwork
-                      kind={resolveSpin3DArtworkKind(rec.item.id, rec.item.icon)}
-                      className="w-5 h-5 shrink-0"
-                    />
+                    {renderItemVisual(rec.item, 'sm')}
                     <span className="font-bold text-slate-100 max-w-[110px] truncate">
                       {rec.item.name}
                     </span>
@@ -1794,6 +2312,22 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
           )}
         </div>
       </div>
+
+      {/* Music Library Modal & QR VIP Unlock */}
+      <MusicLibraryModal
+        isOpen={showMusicDrawer}
+        onClose={() => setShowMusicDrawer(false)}
+        userName={userName}
+        isAdmin={effectiveIsAdmin}
+        isPremium={effectivePlan === 'premium' || effectivePlan === 'plus'}
+        subscriptionPlan={effectivePlan}
+        activeTrackId={activeTrackId}
+        customMusicName={customMusicName}
+        isMusicPlaying={musicEnabled}
+        onSelectTrack={handleSelectCatalogTrack}
+        onUploadCustomFile={handleUploadCustomMusicFile}
+        onOpenPricing={onOpenPricing}
+      />
     </div>
   );
 };

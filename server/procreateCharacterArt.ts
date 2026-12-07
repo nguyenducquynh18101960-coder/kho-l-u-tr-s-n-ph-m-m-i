@@ -691,6 +691,18 @@ function buildHumanProcreateSvg(
   );
   const isTeacher = lower.includes("cô giáo") || lower.includes("thầy giáo") || lower.includes("teacher");
   const isStudent = lower.includes("học sinh") || lower.includes("nữ sinh") || lower.includes("nam sinh") || lower.includes("student");
+  const isPastelGouache = [
+    "pastel",
+    "gouache",
+    "watercolor",
+    "màu nước",
+    "warm lighting",
+    "ấm áp",
+    "aesthetic",
+    "hand-drawn",
+    "brush strokes",
+    "procreate",
+  ].some((k) => lower.includes(k));
 
   const shirtColor = lower.includes("áo dài")
     ? "#f43f5e"
@@ -700,6 +712,8 @@ function buildHumanProcreateSvg(
     ? "#0284c7"
     : isTeacher
     ? "#0d9488"
+    : isPastelGouache
+    ? "#f5d0c5"
     : "#6366f1";
 
   const shirtShade = lower.includes("áo dài")
@@ -710,40 +724,72 @@ function buildHumanProcreateSvg(
     ? "#1e40af"
     : isTeacher
     ? "#0f766e"
+    : isPastelGouache
+    ? "#e2a69c"
     : "#4338ca";
 
+  const hairTone = isPastelGouache && isFemale ? "#5c3a2e" : "#1f1b24";
+  const hairFrontTone = isPastelGouache && isFemale ? "#6d4537" : "#231f2a";
+
   const hairBack = isFemale
-    ? `<path d="M398,350 C395,215 445,165 500,165 C555,165 605,215 602,350 C606,435 588,495 574,530 L426,530 C412,495 394,435 398,350 Z" fill="#1f1b24"/>`
+    ? `<path d="M394,352 C390,210 444,160 500,160 C556,160 610,210 606,352 C614,444 592,505 578,540 L422,540 C408,505 386,444 394,352 Z" fill="${hairTone}"/>`
     : "";
 
   const hairFront = isFemale
-    ? `<path d="M412,315 C412,218 455,176 500,176 C545,176 588,218 588,315 C566,255 538,228 502,226 C462,224 434,256 412,315 Z" fill="#231f2a"/>`
+    ? `<path d="M412,315 C412,218 455,176 500,176 C545,176 588,218 588,315 C566,255 538,228 502,226 C462,224 434,256 412,315 Z" fill="${hairFrontTone}"/>`
     : `<path d="M416,306 C414,218 456,176 506,178 C552,180 584,218 580,306 C562,256 534,234 500,236 C466,238 436,260 416,306 Z" fill="#1e1b22"/>`;
 
   const scarfOrTie = isStudent
     ? `<path d="M454,484 L500,564 L546,484 L518,480 L500,518 L482,480 Z" fill="#dc2626"/>`
     : isTeacher
     ? `<path d="M456,486 Q500,536 544,486" fill="none" stroke="#fde047" stroke-width="8" stroke-linecap="round"/>`
+    : isPastelGouache
+    ? `<path d="M446,488 Q500,528 554,488" fill="none" stroke="#fff7ed" stroke-width="6" stroke-linecap="round" opacity="0.85"/>`
     : "";
+
+  const bgGradientStops = isPastelGouache
+    ? `<stop offset="0%" stop-color="#fdf2f8"/>
+      <stop offset="52%" stop-color="#fde8d7"/>
+      <stop offset="100%" stop-color="#fef3c7"/>`
+    : `<stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="48%" stop-color="#0369a1"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.85"/>`;
+
+  const glowStops = isPastelGouache
+    ? `<stop offset="0%" stop-color="#fffbeb" stop-opacity="0.9"/>
+      <stop offset="55%" stop-color="#fbcfe8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#fde68a" stop-opacity="0"/>`
+    : `<stop offset="0%" stop-color="#fef08a" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/>`;
+
+  const painterlyWashes = isPastelGouache
+    ? `<circle cx="210" cy="250" r="145" fill="#fbcfe8" opacity="0.42" filter="url(#${uid}_blur)"/>
+    <circle cx="805" cy="275" r="160" fill="#bae6fd" opacity="0.34" filter="url(#${uid}_blur)"/>
+    <circle cx="240" cy="760" r="175" fill="#d9f99d" opacity="0.28" filter="url(#${uid}_blur)"/>
+    <circle cx="775" cy="740" r="165" fill="#fed7aa" opacity="0.42" filter="url(#${uid}_blur)"/>
+    <path d="M90,190 Q240,120 390,185" fill="none" stroke="#f9a8d4" stroke-width="26" stroke-linecap="round" opacity="0.24"/>
+    <path d="M625,145 Q775,205 910,160" fill="none" stroke="#fde68a" stroke-width="30" stroke-linecap="round" opacity="0.32"/>
+    <path d="M120,860 Q285,810 420,875" fill="none" stroke="#a7f3d0" stroke-width="28" stroke-linecap="round" opacity="0.24"/>
+    <path d="M600,880 Q760,825 900,870" fill="none" stroke="#fbcfe8" stroke-width="24" stroke-linecap="round" opacity="0.28"/>`
+    : `<circle cx="200" cy="240" r="34" fill="#fef08a" opacity="0.22" filter="url(#${uid}_blur)"/>
+    <circle cx="810" cy="290" r="42" fill="#bae6fd" opacity="0.24" filter="url(#${uid}_blur)"/>
+    <circle cx="760" cy="680" r="28" fill="#fde68a" opacity="0.22" filter="url(#${uid}_blur)"/>`;
 
   const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
   <defs>
     <linearGradient id="${uid}_bg" x1="10%" y1="0%" x2="90%" y2="100%">
-      <stop offset="0%" stop-color="#1e1b4b"/>
-      <stop offset="48%" stop-color="#0369a1"/>
-      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.85"/>
+      ${bgGradientStops}
     </linearGradient>
     <radialGradient id="${uid}_glow" cx="50%" cy="42%" r="54%">
-      <stop offset="0%" stop-color="#fef08a" stop-opacity="0.72"/>
-      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.25"/>
-      <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/>
+      ${glowStops}
     </radialGradient>
     <linearGradient id="${uid}_cloth" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="${shirtColor}"/>
       <stop offset="100%" stop-color="${shirtShade}"/>
     </linearGradient>
     <filter id="${uid}_blur" x="-25%" y="-25%" width="150%" height="150%">
-      <feGaussianBlur stdDeviation="16"/>
+      <feGaussianBlur stdDeviation="18"/>
     </filter>
     <filter id="${uid}_bloom" x="-25%" y="-25%" width="150%" height="150%">
       <feGaussianBlur stdDeviation="4" result="b"/>
@@ -753,37 +799,35 @@ function buildHumanProcreateSvg(
   <rect width="${width}" height="${height}" fill="url(#${uid}_bg)"/>
   <g transform="translate(${offsetX.toFixed(1)}, ${offsetY.toFixed(1)}) scale(${scale.toFixed(4)})">
     <circle cx="500" cy="410" r="350" fill="url(#${uid}_glow)" filter="url(#${uid}_blur)"/>
-    <circle cx="200" cy="240" r="34" fill="#fef08a" opacity="0.22" filter="url(#${uid}_blur)"/>
-    <circle cx="810" cy="290" r="42" fill="#bae6fd" opacity="0.24" filter="url(#${uid}_blur)"/>
-    <circle cx="760" cy="680" r="28" fill="#fde68a" opacity="0.22" filter="url(#${uid}_blur)"/>
+    ${painterlyWashes}
 
     ${hairBack}
 
     <path d="M275,960 C285,685 352,510 442,484 L558,484 C648,510 715,685 725,960 Z" fill="url(#${uid}_cloth)"/>
-    <path d="M558,484 C638,512 695,675 712,920" fill="none" stroke="#fef08a" stroke-width="5" stroke-linecap="round" opacity="0.55" filter="url(#${uid}_bloom)"/>
+    <path d="M558,484 C638,512 695,675 712,920" fill="none" stroke="${isPastelGouache ? "#fffbeb" : "#fef08a"}" stroke-width="6" stroke-linecap="round" opacity="0.62" filter="url(#${uid}_bloom)"/>
     <rect x="462" y="405" width="76" height="96" rx="30" fill="#e2a884"/>
     <path d="M462,438 Q500,470 538,438" fill="#c98964" opacity="0.55"/>
     ${scarfOrTie}
 
     <ellipse cx="500" cy="332" rx="92" ry="104" fill="#f7cbb0"/>
-    <circle cx="448" cy="356" r="18" fill="#fb7185" opacity="0.28" filter="url(#${uid}_blur)"/>
-    <circle cx="552" cy="356" r="18" fill="#fb7185" opacity="0.28" filter="url(#${uid}_blur)"/>
+    <circle cx="448" cy="356" r="18" fill="#fb7185" opacity="0.34" filter="url(#${uid}_blur)"/>
+    <circle cx="552" cy="356" r="18" fill="#fb7185" opacity="0.34" filter="url(#${uid}_blur)"/>
     <path d="M424,385 Q500,444 576,385 Q555,434 500,437 Q445,434 424,385 Z" fill="#dfa27f" opacity="0.45"/>
 
-    <ellipse cx="462" cy="328" rx="11" ry="13" fill="#0f172a"/>
+    <ellipse cx="462" cy="328" rx="11" ry="13" fill="#291d1a"/>
     <circle cx="466" cy="323" r="4" fill="#ffffff"/>
-    <circle cx="458" cy="333" r="2" fill="#bae6fd" opacity="0.8"/>
-    <ellipse cx="538" cy="328" rx="11" ry="13" fill="#0f172a"/>
+    <circle cx="458" cy="333" r="2" fill="#fde68a" opacity="0.85"/>
+    <ellipse cx="538" cy="328" rx="11" ry="13" fill="#291d1a"/>
     <circle cx="542" cy="323" r="4" fill="#ffffff"/>
-    <circle cx="534" cy="333" r="2" fill="#bae6fd" opacity="0.8"/>
+    <circle cx="534" cy="333" r="2" fill="#fde68a" opacity="0.85"/>
 
-    <path d="M442,302 Q462,293 482,302" fill="none" stroke="#292524" stroke-width="4.5" stroke-linecap="round"/>
-    <path d="M518,302 Q538,293 558,302" fill="none" stroke="#292524" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M442,302 Q462,293 482,302" fill="none" stroke="${hairTone}" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M518,302 Q538,293 558,302" fill="none" stroke="${hairTone}" stroke-width="4.5" stroke-linecap="round"/>
     <path d="M498,338 Q504,352 496,356" fill="none" stroke="#c98964" stroke-width="3.5" stroke-linecap="round"/>
-    <path d="M474,380 Q500,400 526,380" fill="none" stroke="#be123c" stroke-width="5" stroke-linecap="round"/>
+    <path d="M474,380 Q500,400 526,380" fill="none" stroke="#e11d48" stroke-width="4.8" stroke-linecap="round"/>
 
     ${hairFront}
-    <path d="M445,222 Q502,194 556,226" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.28" filter="url(#${uid}_bloom)"/>
+    <path d="M445,222 Q502,194 556,226" fill="none" stroke="#fffbeb" stroke-width="6" stroke-linecap="round" opacity="0.38" filter="url(#${uid}_bloom)"/>
     <circle cx="285" cy="360" r="4.5" fill="#fef08a" filter="url(#${uid}_bloom)"/>
     <circle cx="715" cy="240" r="5" fill="#ffffff" filter="url(#${uid}_bloom)"/>
   </g>
@@ -791,7 +835,7 @@ function buildHumanProcreateSvg(
 
   return {
     svgMarkup,
-    explanation: `⚡ **Max10 AI** đã vẽ siêu tốc chân dung nhân vật theo yêu cầu *"${escapeXml(prompt)}"* phong cách Procreate! Bạn có thể bấm **Phóng to**, **Vẽ trên Procreate**, hoặc **Tải ảnh xuống** ngay.`,
+    explanation: `⚡ **Max10 AI** đã vẽ chân dung theo yêu cầu *"${escapeXml(prompt)}"* phong cách Procreate${isPastelGouache ? " màu gouache & màu nước pastel ấm áp" : ""}! Bạn có thể bấm **Phóng to**, **Vẽ trên Procreate**, hoặc **Tải ảnh xuống** ngay.`,
   };
 }
 

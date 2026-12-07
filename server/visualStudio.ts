@@ -341,7 +341,12 @@ function getStyleDescription(style: string, mode: VisualStudioMode, avatarArchet
   }
 
   const map: Record<string, string> = {
-    chatgpt: "rich layered modern flat-3D vector educational illustration with soft gradients and depth",
+    chatgpt:
+      "Digital illustration in Procreate style, soft gouache and watercolor brush textures, warm lighting, visible hand-drawn brush strokes, pastel color palette",
+    procreate:
+      "Digital illustration in Procreate style, soft gouache and watercolor brush textures, warm lighting, visible hand-drawn brush strokes, pastel color palette",
+    watercolor:
+      "Digital illustration in Procreate style, soft gouache and watercolor brush textures, warm lighting, visible hand-drawn brush strokes, pastel color palette",
     photorealistic: "atmospheric scenic vector illustration with realistic sunset/sky gradients and silhouettes",
     "3d_cartoon": "playful colorful Pixar-inspired shaded vector illustration with rounded forms",
     anime: "warm sunlit Studio Ghibli inspired scenic vector illustration with expressive clouds",
