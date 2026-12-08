@@ -2053,7 +2053,10 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Nhạc Tinh Hà &quot;Say Hi&quot; · Miễn phí tất cả (43 bài)</span>
+                  <span>
+                    Nhạc Tinh Hà &quot;Say Hi&quot; · Miễn phí tất cả (
+                    {SPIN_MUSIC_CATALOG.filter((t) => t.tier === 'free' && t.id.startsWith('free-thsh-')).length} bài)
+                  </span>
                 </button>
 
                 <p className="text-center text-xs font-semibold text-amber-300 truncate px-2">

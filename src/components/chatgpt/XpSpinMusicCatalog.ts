@@ -28,6 +28,7 @@ export type LyricsLanguage = 'vi' | 'en';
 export interface SpinMusicTrack {
   id: string;
   title: string;
+  artists?: string;
   genre: string;
   region: string;
   tier: MusicTier;
@@ -39,6 +40,8 @@ export interface SpinMusicTrack {
   preset: MusicSynthPreset;
   semitoneShift?: number;
   melodyVariant?: number;
+  customNotes?: number[];
+  customBass?: number[];
 }
 
 export const STORAGE_KEY_UNLOCKED_VIP_TRACKS = 'max10_unlocked_vip_tracks_v1';
@@ -298,10 +301,67 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     preset: 'reggae',
   },
 
-  // ======================== TINH HÀ "SAY HI" — MIỄN PHÍ 100% TOÀN BỘ BÀI HÁT ========================
+  // ======================== TINH HÀ "SAY HI" & VŨ TRỤ SAY HI — MIỄN PHÍ 100% ========================
+  {
+    id: 'free-thsh-tre-gio-com',
+    title: 'Trễ Giờ Cơm — Tinh Hà "Say Hi" (Chung Kết)',
+    artists: 'Quang Hùng MasterD, WEAN, Sơn.K, Xuân Định K.Y',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết · Pop Ballad',
+    region: 'Việt Nam · Tinh Hà "Say Hi"',
+    tier: 'free',
+    price: 0,
+    bpm: 98,
+    semitoneShift: 0,
+    melodyVariant: 0,
+    description: 'Ca khúc vòng Chung Kết (Livestage 5) của Team Quang Hùng MasterD, WEAN, Sơn.K, Xuân Định K.Y.',
+    lyrics: [
+      'Khi xưa tan trường con chẳng muốn đi về nhà, cùng mấy đứa bạn thân đạp xe đi khắp nơi,',
+      'Ngồi quán net đến hai giờ trưa nói dối cha dối mẹ, trễ giờ cơm về nhà trốn ngoài cây rơm,',
+      'Bàn chân cứ bước đi giữa đất trời vượt qua những trùng khơi, giờ đây nhớ lắm một bữa cơm nhà,',
+      'Trọn vẹn điều quý giá là có mẹ có cha có chúng ta, trễ giờ cơm về nhanh thôi.',
+    ],
+    lyricsEn: [
+      'Back after school I never hurried straight home, cycling everywhere with my closest friends,',
+      'Hiding outside by the haystack after staying out late, whispering sorry for missing family dinner,',
+      'Walking far across wide skies through highs and lows, how I deeply miss a warm meal at home,',
+      'What truly matters most is having Mom, Dad, and us together — late for dinner, hurry home.',
+    ],
+    preset: 'pop',
+    customNotes: [392.0, 440.0, 523.25, 0, 587.33, 523.25, 440.0, 392.0, 440.0, 523.25, 659.25, 0, 587.33, 523.25, 493.88, 392.0],
+    customBass: [130.81, 0, 130.81, 0, 98.0, 0, 98.0, 0, 110.0, 0, 110.0, 0, 87.31, 0, 98.0, 0],
+  },
+  {
+    id: 'free-thsh-hermosa',
+    title: 'Hermosa — Vũ Trụ "Say Hi" (Latin Pop)',
+    artists: 'Sơn.K, buitruonglinh, CONGB, Mason Nguyễn, Tez',
+    genre: 'Anh Trai & Tinh Hà "Say Hi" · Latin Pop',
+    region: 'Việt Nam · Vũ Trụ "Say Hi"',
+    tier: 'free',
+    price: 0,
+    bpm: 112,
+    semitoneShift: 0,
+    melodyVariant: 1,
+    description: 'Bản hit Latin Pop sôi động của Sơn.K, buitruonglinh, CONGB, Mason Nguyễn, Tez.',
+    lyrics: [
+      'Lạc vào sâu trong mắt em, nửa ly sao say mèm với gã si tình trót yêu quên mình,',
+      'Từng ngày trôi qua cứ ôm cây đàn, tịch tịch tình tang nhớ nhung cô nàng,',
+      'Hola hermosa tựa như tranh vẽ, làm cho trái tim anh rung động không ngừng hằng đêm thao thức,',
+      'Đừng đi nhanh quá, đừng vội vàng xa rời đôi mắt anh đang si tình muốn bên em khắp thế gian này.',
+    ],
+    lyricsEn: [
+      'Lost deep inside your captivating eyes, dizzy like half a glass of wine for a hopeless romantic,',
+      'Day after day holding my acoustic guitar, strumming longing melodies dreaming of you,',
+      'Hola hermosa, looking like a living painting making my heart beat nonstop through sleepless nights,',
+      'Do not walk away too fast, stay close to these loving eyes wanting to roam the world with you.',
+    ],
+    preset: 'latin',
+    customNotes: [440.0, 523.25, 659.25, 0, 622.25, 659.25, 587.33, 523.25, 493.88, 523.25, 587.33, 659.25, 698.46, 659.25, 587.33, 523.25],
+    customBass: [110.0, 0, 0, 164.81, 146.83, 0, 0, 110.0, 130.81, 0, 0, 196.0, 164.81, 0, 146.83, 0],
+  },
   {
     id: 'free-thsh-together-we-shine',
     title: 'Together We Shine — Tinh Hà "Say Hi" (Ca Khúc Chủ Đề)',
+    artists: '24 Anh Trai Tinh Hà "Say Hi"',
     genre: 'Tinh Hà "Say Hi" · Theme Anthem',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -309,149 +369,195 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 124,
     semitoneShift: 2,
     melodyVariant: 1,
-    description: 'Ca khúc chủ đề chính thức của Tinh Hà "Say Hi" cùng 24 Anh Trai bùng nổ sân khấu.',
+    description: 'Ca khúc chủ đề chính thức của Tinh Hà "Say Hi" quy tụ 24 Anh Trai bùng nổ sân khấu.',
     lyrics: [
-      'Dưới ánh đèn tinh hà rực rỡ triệu ngôi sao cùng cất tiếng chào,',
-      'Hai mươi bốn mảnh ghép hòa chung nhịp đập bừng sáng khát khao,',
-      'Vượt mọi giới hạn hôm nay để bước lên đỉnh cao rạng ngời,',
-      'Cùng nhau tỏa sáng quay thật nhiều XP mở khóa tương lai.',
+      'Băng qua thêm bao nhiêu vấp ngã để tìm lại được thơ ngây, sương sa long lanh đâu tạo thành mình ngày hôm nay,',
+      'Đừng vụt sáng rồi chợt tan khi những khát khao kia cũng sẽ lớn theo ngày tháng, từ bùn cát tạc thành thép gang,',
+      'Đừng hỏi sao anh shine cứ shine như là ice, đây là kim sa trong thơ ca lấp lánh như là ice,',
+      'Toàn là tinh hoa anh ngân nga như rót vào tai, sinh ra vinh hoa về cho tinh hà!',
     ],
     lyricsEn: [
-      'Beneath the glowing galaxy stage a million stars say hi together,',
-      'Twenty-four voices unite in one heartbeat shining brighter than ever,',
-      'Break through every limit today to rise toward the shining peak,',
-      'Together we shine spinning endless XP to unlock tomorrow.',
+      'Crossing countless stumbles to find pure innocence again, morning dew alone never shaped who we are today,',
+      'Do not flash bright only to fade fast as ambitions grow stronger day by day, forging steel from dust and sand,',
+      'Never ask why we shine bright just like ice, shimmering stardust woven into poetry sparkling like ice,',
+      'Pure brilliance humming straight into every ear, bringing radiant glory home to the galaxy!',
     ],
     preset: 'pop',
+    customNotes: [523.25, 523.25, 659.25, 783.99, 0, 880.0, 783.99, 659.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 0, 880.0, 783.99],
+    customBass: [130.81, 130.81, 0, 196.0, 110.0, 110.0, 0, 164.81, 87.31, 87.31, 0, 130.81, 98.0, 98.0, 146.83, 98.0],
   },
   {
     id: 'free-thsh-50-cuoc-goi-nho',
     title: '50 Cuộc Gọi Nhỡ — Tinh Hà "Say Hi" (Livestage 1)',
+    artists: 'CoolKid, Quang Hùng MasterD, Cody Nam Võ, Jaysonlei',
     genre: 'Tinh Hà "Say Hi" · R&B Chill',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
-    bpm: 84,
-    semitoneShift: -4,
+    bpm: 86,
+    semitoneShift: -2,
     melodyVariant: 3,
     description: 'Tiết mục Livestage 1 của CoolKid, Quang Hùng MasterD, Cody Nam Võ, Jaysonlei.',
     lyrics: [
-      'Màn hình sáng lên giữa đêm mưa với bao dòng tin chưa kịp đọc,',
-      'Tạm gác muộn phiền để trái tim lắng lại theo từng phím đàn,',
-      'Tìm thấy sự bình yên trong từng nốt nhạc nhẹ nhàng sâu thẳm,',
-      'Sạc đầy tinh thần sẵn sàng cho hành trình rực sáng ngày mai.',
+      'Chỉ khi thức trắng mới biết đêm dài để nỗi nhớ nhân một thành hai, vệt ký ức kia lăn dài mãi,',
+      'Thương thì ai chẳng thương mà buông thì vẫn phải buông vì số phận thường chẳng như ta muốn,',
+      'Là hàng triệu nỗi nhớ anh đem chôn giấu trong nơi màn đêm, là từng cuộc gọi nhỡ không ai bắt máy năm mươi lần đếm,',
+      'Năm mươi cuộc gọi giờ thay cho đáp án cuối cùng, chọn khóc thay cho cười chọn kết thúc một nỗi đau.',
     ],
     lyricsEn: [
-      'My phone lights up through midnight rain with fifty missed calls waiting,',
-      'Set worries aside and let soft piano keys calm your beating heart,',
-      'Find peaceful focus inside every smooth and soulful melody,',
-      'Recharge your spirit tonight to shine bright when morning comes.',
+      'Only sleepless nights reveal how long the dark stretches, doubling every ache as memories keep rolling on,',
+      'Who would not love deeply yet still have to let go when destiny rarely unfolds the way we wish,',
+      'Millions of hidden longings buried in midnight silence, fifty missed phone calls ringing with no one answering,',
+      'Fifty missed calls now serve as the final answer, choosing tears over smiles to close one deep ache.',
     ],
     preset: 'lofi',
+    customNotes: [493.88, 0, 440.0, 392.0, 329.63, 0, 392.0, 440.0, 493.88, 523.25, 493.88, 440.0, 392.0, 0, 329.63, 293.66],
+    customBass: [82.41, 0, 0, 123.47, 110.0, 0, 0, 164.81, 98.0, 0, 0, 146.83, 82.41, 0, 73.42, 0],
+  },
+  {
+    id: 'free-thsh-dancin-my-way',
+    title: "Dancin' My Way — Tinh Hà \"Say Hi\" (Livestage 1)",
+    artists: 'buitruonglinh, Song Luân, Sơn.K, HYO',
+    genre: 'Tinh Hà "Say Hi" · Synth Pop Dance',
+    region: 'Việt Nam · Tinh Hà "Say Hi"',
+    tier: 'free',
+    price: 0,
+    bpm: 120,
+    semitoneShift: 0,
+    melodyVariant: 2,
+    description: 'Tiết mục Livestage 1 sôi động đầy lôi cuốn của buitruonglinh, Song Luân, Sơn.K, HYO.',
+    lyrics: [
+      'Mới thức giấc sao anh lại say, cho anh qua đón em chiều nay giữa lấp lánh khi âm nhạc lên,',
+      'Gạt nỗi lo đi cầm lấy tay anh, baby dancin my own way ngàn câu ca đang thay anh nói lời yêu,',
+      'Lạc giữa tinh hà chỉ có riêng ta mình cùng khiêu vũ trong đêm nay theo nhịp đôi chân cứ đắm say,',
+      'Ngàn vì tinh tú bủa vây nhưng anh chỉ xoay quanh em, in the moonlight I will make you feel alright.',
+    ],
+    lyricsEn: [
+      'Just woke up yet already enchanted, let me pick you up this evening as sparkling music rises high,',
+      'Brush your worries aside and take my hand, dancing my own way as a thousand songs speak my love,',
+      'Lost amidst the galaxy with only the two of us waltzing tonight, swept along by breathless footsteps,',
+      'Surrounded by a thousand bright stars yet orbiting only around you, in the moonlight I make you feel alright.',
+    ],
+    preset: 'pop',
+    customNotes: [587.33, 659.25, 739.99, 0, 880.0, 739.99, 659.25, 587.33, 493.88, 587.33, 659.25, 739.99, 783.99, 739.99, 659.25, 587.33],
+    customBass: [146.83, 0, 146.83, 0, 110.0, 0, 110.0, 0, 123.47, 0, 123.47, 0, 98.0, 0, 110.0, 0],
   },
   {
     id: 'free-thsh-idnat',
-    title: 'IDNAT — Tinh Hà "Say Hi" (Livestage 1)',
+    title: 'IDNAT (Im Đợi Người Anh Thương) — Tinh Hà "Say Hi" (Livestage 1)',
+    artists: 'Wren Evans, Captain Boy, IVAN, Thể Thiên',
     genre: 'Tinh Hà "Say Hi" · Melodic Trap',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 118,
-    semitoneShift: 3,
+    semitoneShift: 1,
     melodyVariant: 1,
-    description: 'Bản phối melodic trap bùng nổ cảm xúc vòng Livestage 1 Tinh Hà "Say Hi".',
+    description: 'Tiết mục Livestage 1 mang màu sắc melodic trap của Wren Evans, Captain Boy, IVAN, Thể Thiên.',
     lyrics: [
-      'Đêm dài có lúc chông chênh nhưng ánh đèn sân khấu vẫn rọi sáng,',
-      'Biến mọi thử thách thành bước đệm đưa ta vươn lên tầm cao mới,',
-      'Từng nhịp beat dứt khoát khẳng định bản lĩnh không lùi bước,',
-      'Kiên trì giữ vững niềm tin chạm tay vào chiếc cúp chiến thắng.',
+      'Im, muốn nói hết cho em nhưng thôi, những ước muốn bên nhau xa xôi sao kẹt lại ở đôi môi,',
+      'Cứ lặng thầm bước phía sau để thấy nụ cười em sáng tươi giữa dòng người vội vã,',
+      'Chờ một ánh mắt quay lại dù chỉ trong tích tắc khiến tim anh khẽ rung lên,',
+      'Im đợi người anh thương dẫu biết con đường phía trước còn nhiều cách xa.',
     ],
     lyricsEn: [
-      'Even through uncertain nights the spotlight still burns bright ahead,',
-      'Turn every obstacle into stepping stones climbing ever higher,',
-      'Sharp trap rhythms echo fearless determination that never backs down,',
-      'Hold fast to your belief until victory shines in your hands.',
+      'Hush, wanting to tell you everything yet holding back, distant dreams of us tangled quietly on my lips,',
+      'Walking silently behind just to watch your bright smile shine across crowded passing streets,',
+      'Waiting for one backward glance even for a heartbeat that makes my chest tremble softly,',
+      'Quietly waiting for the one I love even knowing miles of distance still lie ahead.',
     ],
     preset: 'trap',
+    customNotes: [523.25, 0, 622.25, 587.33, 523.25, 0, 466.16, 392.0, 466.16, 0, 523.25, 587.33, 622.25, 587.33, 523.25, 0],
+    customBass: [65.41, 0, 0, 65.41, 77.78, 0, 0, 77.78, 58.27, 0, 0, 58.27, 65.41, 0, 73.42, 0],
   },
   {
     id: 'free-thsh-xoay-vong',
     title: 'Xoay Vòng — Tinh Hà "Say Hi" (Livestage 1)',
+    artists: 'HURRYKNG, CONGB, JSOL, Vương Bình',
     genre: 'Tinh Hà "Say Hi" · Electro Pop',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 126,
-    semitoneShift: 1,
+    semitoneShift: 0,
     melodyVariant: 2,
-    description: 'Giai điệu dance sôi động vòng mở màn Livestage 1 Tinh Hà "Say Hi".',
+    description: 'Tiết mục Livestage 1 đầy năng lượng của HURRYKNG, CONGB, JSOL, Vương Bình.',
     lyrics: [
-      'Nhịp điệu xoay vòng cuốn theo ánh sáng rực rỡ khắp khán đài,',
-      'Từng bước chân đồng đều hòa quyện trong thanh âm hiện đại,',
-      'Quay đều vòng quay may mắn gom thêm thật nhiều năng lượng mới,',
-      'Bứt phá giới hạn bản thân chinh phục mọi thử thách phía trước.',
+      'Mỗi lần tim em thấy đau lại tìm về nơi anh, bờ vai đây chỉ để mi người vội khô nhanh,',
+      'Phải xoay vòng xoay vòng xoay vòng đến bao giờ, chạy theo ngay sau mà sao em cứ xa mờ,',
+      'Buông anh nơi chơi vơi để những mong chờ, chôn anh trong bao đêm cô đơn anh chỉ ước đây là mơ,',
+      'Cứ thế trái tim anh quay cuồng theo từng bước chân em xa dần.',
     ],
     lyricsEn: [
-      'Spinning rhythms sweep beneath dazzling spotlights across the arena,',
-      'Synchronized footsteps move cleanly to sleek modern electro beats,',
-      'Keep the lucky wheel turning to gather fresh waves of energy,',
-      'Break past your limits and conquer every challenge in your path.',
+      'Every time your heart aches you come running back to me, lending my shoulder just to dry those tears fast,',
+      'Spinning round and round in circles until when, chasing close behind while you drift ever further,',
+      'Leaving me adrift among quiet expectations, buried in lonely nights wishing this was only a dream,',
+      'My heart keeps spinning wildly following every vanishing step you take.',
     ],
     preset: 'edm',
+    customNotes: [659.25, 783.99, 659.25, 587.33, 659.25, 783.99, 880.0, 783.99, 587.33, 659.25, 587.33, 523.25, 493.88, 587.33, 659.25, 0],
+    customBass: [110.0, 110.0, 110.0, 110.0, 87.31, 87.31, 87.31, 87.31, 130.81, 130.81, 130.81, 130.81, 98.0, 98.0, 98.0, 98.0],
   },
   {
     id: 'free-thsh-bad-night',
     title: 'Bad Night — Tinh Hà "Say Hi" (Livestage 1)',
+    artists: 'Dương Domic, Pháp Kiều, Đặng Hồng Hải, Ali Hoàng Dương',
     genre: 'Tinh Hà "Say Hi" · Dark Synthwave',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 112,
-    semitoneShift: -2,
+    semitoneShift: -1,
     melodyVariant: 0,
-    description: 'Màu sắc synth hiện đại đầy cá tính từ sân khấu Livestage 1 Tinh Hà "Say Hi".',
+    description: 'Tiết mục Livestage 1 kịch tính của Dương Domic, Pháp Kiều, Đặng Hồng Hải, Ali Hoàng Dương.',
     lyrics: [
-      'Sau cơn mưa đêm tối bầu trời sẽ mở ra bình minh rạng rỡ,',
-      'Giữ vững tâm thế bình tĩnh dù áp lực đang vây quanh từng giờ,',
-      'Âm thanh synth trầm ấm tiếp thêm sức mạnh để đứng dậy mạnh mẽ,',
-      'Viết lại ngày mới rực rỡ hơn bao giờ hết cùng Max10.',
+      'Nhìn đôi mắt bắt linh hồn, màn đêm xuống thân xác hao mòn, từng vết thương loang ra,',
+      'Người đã cướp mất thiên đàng, từng đêm đến hóa nỗi kinh hoàng lời nói gieo đầy hoang mang,',
+      'Tình yêu là ánh sáng dưới bóng đêm, khát khao nơi vực sâu tối tăm này,',
+      'Là sợi dây duy nhất kéo anh lên giữa mê cung ảo giác đang bao vây.',
     ],
     lyricsEn: [
-      'After a heavy stormy night the sky breaks open into bright dawn,',
-      'Stay steady and composed even when pressure builds hour by hour,',
-      'Warm analog synth waves lift you up stronger than before,',
-      'Rewrite tomorrow brighter than ever alongside your crew.',
+      'Gazing into eyes that capture my soul as nightfall wears me down and old scars spread deep,',
+      'You stole heaven away leaving every midnight haunted by echoing words of doubt,',
+      'Love becomes the lone beacon glowing under shadow, burning bright inside this dark abyss,',
+      'The single lifeline pulling me upward out of swirling illusions closing in.',
     ],
     preset: 'synthwave',
+    customNotes: [329.63, 392.0, 493.88, 440.0, 392.0, 329.63, 293.66, 329.63, 440.0, 523.25, 659.25, 587.33, 523.25, 493.88, 440.0, 392.0],
+    customBass: [82.41, 82.41, 82.41, 82.41, 65.41, 65.41, 65.41, 65.41, 110.0, 110.0, 110.0, 110.0, 98.0, 98.0, 98.0, 98.0],
   },
   {
     id: 'free-thsh-co-don-anh-cung-vui',
     title: 'Cô Đơn Anh Cũng Vui — Tinh Hà "Say Hi" (Livestage 1)',
-    genre: 'Tinh Hà "Say Hi" · Chill Ballad',
+    artists: 'WEAN, Xuân Định K.Y, DILLAN, KIMLONG',
+    genre: 'Tinh Hà "Say Hi" · Chill R&B Pop',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
-    bpm: 88,
-    semitoneShift: -2,
+    bpm: 92,
+    semitoneShift: 0,
     melodyVariant: 2,
-    description: 'Bản ballad R&B sâu lắng Livestage 1 Tinh Hà "Say Hi", êm dịu cho giờ ôn bài khuya.',
+    description: 'Tiết mục Livestage 1 nhẹ nhàng tích cực của WEAN, Xuân Định K.Y, DILLAN, KIMLONG.',
     lyrics: [
-      'Ánh đèn phòng khuya lặng lẽ soi từng trang vở còn mở rộng,',
-      'Dẫu một mình giữa đêm tĩnh mịch lòng vẫn giữ ngọn lửa hồng,',
-      'Biến nỗi cô đơn thành động lực gom từng điểm số vững vàng,',
-      'Mai này nhìn lại sẽ mỉm cười vì những đêm không ngại gian nan.',
+      'Đêm xuống phố lên đèn một mình bước đi qua bao góc quen lòng vẫn bình yên lạ thường,',
+      'Không cần phải vội vàng chạy theo ai, tự do tận hưởng từng khoảnh khắc thuộc về riêng mình,',
+      'Dẫu cô đơn anh cũng vui vì trong tim vẫn còn những giai điệu sưởi ấm tâm hồn,',
+      'Cười thật tươi đón bình minh mới đang hé rạng sau ô cửa sổ.',
     ],
     lyricsEn: [
-      'Quiet late-night desk lamps shine across wide-open study books,',
-      'Even standing alone in silence a steady flame burns inside,',
-      'Turn solitary hours into fuel stacking solid scores higher,',
-      'Someday you will smile back at every fearless sleepless night.',
+      'Streetlamps flicker on as I stroll solo past familiar corners feeling unexpectedly serene,',
+      'No rush to chase anyone else, enjoying every unhurried moment that belongs purely to me,',
+      'Even standing alone I stay smiling because warm melodies still glow inside my heart,',
+      'Greeting the crisp golden sunrise breaking gently outside my window.',
     ],
     preset: 'lofi',
+    customNotes: [523.25, 587.33, 659.25, 0, 587.33, 523.25, 440.0, 0, 493.88, 523.25, 587.33, 659.25, 440.0, 392.0, 440.0, 0],
+    customBass: [130.81, 0, 130.81, 0, 110.0, 0, 110.0, 0, 87.31, 0, 87.31, 0, 98.0, 0, 98.0, 0],
   },
   {
     id: 'free-thsh-mong-duyen',
     title: 'Mộng Duyên — Tinh Hà "Say Hi" (Livestage 2)',
+    artists: 'Quang Hùng MasterD, JSOL, Sơn.K, Song Luân, Emil Vergo',
     genre: 'Tinh Hà "Say Hi" · Dân Gian Đương Đại',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -459,49 +565,55 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 104,
     semitoneShift: 0,
     melodyVariant: 1,
-    description: 'Tiết mục Livestage 2 của Quang Hùng MasterD, Song Luân, JSOL, Sơn.K kết hợp sáo nhị đàn nguyệt.',
+    description: 'Tiết mục Livestage 2 dân gian đương đại của Quang Hùng MasterD, JSOL, Sơn.K, Song Luân, Emil Vergo.',
     lyrics: [
-      'Tiếng đàn nguyệt hòa sáo trúc vang lên giữa sân khấu lung linh,',
-      'Nét đẹp truyền thống Việt Nam giao hòa cùng nhịp trống hiện đại,',
-      'Mộng đẹp hóa thành thật khi ta chăm chỉ gieo từng hạt mầm xanh,',
-      'Gặt hái mùa vàng điểm mười rạng danh truyền thống quê hương.',
+      'Duyên trời cho mình gặp nhau giữa nhân gian nhưng nợ đời đành đoạn đôi ta lỡ làng,',
+      'Mộng duyên giữa đôi ta như cánh hoa nở trong đêm trăng tà đẹp mà mong manh,',
+      'Tình yêu đến bên ta nhưng chóng phai ngỡ như đóa quỳnh hoa nở vội rồi tan,',
+      'Tiếng đàn nguyệt hòa sáo trúc ngân vang khắc ghi một mối duyên sầu.',
     ],
     lyricsEn: [
-      'Moon lute and bamboo flute ring proudly beneath glowing lights,',
-      'Timeless Vietnamese heritage blends seamlessly with modern drums,',
-      'Sweet dreams turn real when you nurture knowledge day by day,',
-      'Harvest golden top grades bringing pride to your homeland.',
+      'Heaven granted our crossing paths across this mortal world, yet fate left our promise unfinished,',
+      'Our dream bond blooms softly like midnight petals beneath the fading pale moon,',
+      'Love arrives tenderly only to fade swiftly like a night-blooming cereus at dawn,',
+      'Moon lute and bamboo flute echo timeless longing for an unforgettable destiny.',
     ],
     preset: 'folk',
+    customNotes: [587.33, 659.25, 783.99, 659.25, 587.33, 440.0, 392.0, 440.0, 587.33, 659.25, 880.0, 783.99, 659.25, 587.33, 440.0, 0],
+    customBass: [146.83, 0, 0, 146.83, 196.0, 0, 0, 196.0, 110.0, 0, 0, 110.0, 146.83, 0, 196.0, 0],
   },
   {
     id: 'free-thsh-the-gioi-cua-anh',
     title: 'Thế Giới Của Anh — Tinh Hà "Say Hi" (Livestage 2)',
-    genre: 'Tinh Hà "Say Hi" · Nostalgic Pop',
+    artists: 'Dương Domic, buitruonglinh, CONGB, WEAN, Vận Toàn',
+    genre: 'Tinh Hà "Say Hi" · Nostalgic Pop Ballad',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 92,
     semitoneShift: 2,
     melodyVariant: 0,
-    description: 'Bản Pop Ballad hoài niệm 2000s của Dương Domic, WEAN, CONGB, buitruonglinh.',
+    description: 'Bản Pop Ballad hoài niệm của Dương Domic, buitruonglinh, CONGB, WEAN, Vận Toàn tại Livestage 2.',
     lyrics: [
-      'Tiếng piano và sáo trúc gợi nhớ khung trời thanh xuân rực nắng,',
-      'Trong thế giới tri thức rộng lớn mỗi ngày đều có điều kỳ diệu,',
-      'Chậm rãi bước từng bước vững chắc cùng bạn bè thân thương,',
-      'Lưu giữ khoảnh khắc đẹp nhất của tuổi trẻ tràn đầy ước mơ.',
+      'Từ ngày em bước vào thế giới của anh, bầu trời xám bỗng hóa thành nắng vàng rực rỡ,',
+      'Mỗi khung hình ký ức năm hai ngàn đều mang theo nụ cười dịu dàng của riêng em,',
+      'Dẫu thời gian có đổi thay bao mùa lá rơi anh vẫn giữ nguyên góc nhỏ nơi đây,',
+      'Trong thế giới của anh luôn có một chỗ bình yên dành trọn cho em.',
     ],
     lyricsEn: [
-      'Soft piano and flute recall sunlit memories of golden youth,',
-      'Inside a boundless world of knowledge every day brings wonder,',
-      'Walk steadily side by side with friends who share your journey,',
-      'Keep the brightest moments of young dreams alive forever.',
+      'Since the day you walked into my world, gray horizons turned into radiant golden sunshine,',
+      'Every nostalgic memory shines softly with your gentle unforgettable smile,',
+      'Though seasons shift across falling leaves I keep this quiet corner unchanged,',
+      'Inside my world there will always remain a peaceful shelter meant solely for you.',
     ],
     preset: 'pop',
+    customNotes: [659.25, 587.33, 523.25, 0, 587.33, 659.25, 783.99, 659.25, 523.25, 587.33, 659.25, 523.25, 440.0, 493.88, 523.25, 0],
+    customBass: [130.81, 0, 130.81, 0, 98.0, 0, 98.0, 0, 110.0, 0, 110.0, 0, 87.31, 0, 98.0, 0],
   },
   {
     id: 'free-thsh-co-gi-dau-ma-cay',
     title: 'Có Gì Đâu Mà Cay — Tinh Hà "Say Hi" (Livestage 2)',
+    artists: 'Captain Boy, CoolKid, IVAN, Xuân Định K.Y, Leonsash',
     genre: 'Tinh Hà "Say Hi" · Hip-Hop Đàn Nguyệt',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -509,24 +621,27 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 128,
     semitoneShift: 1,
     melodyVariant: 3,
-    description: 'Hip-Hop hiện đại pha đàn nguyệt của Captain Boy, CoolKid, IVAN, Xuân Định K.Y.',
+    description: 'Hip-Hop hiện đại pha đàn nguyệt của Captain Boy, CoolKid, IVAN, Xuân Định K.Y, Leonsash.',
     lyrics: [
-      'Gặp bài toán khó cũng mỉm cười vì chẳng có gì phải bối rối,',
-      'Nhịp flow tinh nghịch kết hợp dây đàn dân tộc cực cuốn hút,',
-      'Giữ đầu lạnh tim nóng xử lý gọn gàng từng câu trắc nghiệm,',
-      'Tự tin bứt tốc vượt mặt mọi đối thủ trên bảng xếp hạng.',
+      'Yeah we out the ghetto, just making our way, bước ra sân khấu khí chất chẳng ngại ai,',
+      'Nếu mà chơi thì chơi cho nét luôn, có gì đâu mà cay, giữ cái đầu thật tỉnh bước tới,',
+      'Team anh gọi là best luôn, có gì đâu mà cay, từng nhịp đàn nguyệt vang lên cực cuốn,',
+      'Cứ thoải mái cháy hết mình cho đêm nay bùng nổ không giới hạn!',
     ],
     lyricsEn: [
-      'Smile at tricky questions because nothing can rattle your focus,',
-      'Playful hip-hop flow blends smoothly with plucked folk strings,',
-      'Keep a cool head and blazing heart solving every challenge fast,',
-      'Sprint ahead cleanly past every rival on the leaderboard.',
+      'Stepping out onto the spotlight fearless and focused, carving our own proud path forward,',
+      'If we play we play sharp and clean, why get salty when you can smile and win,',
+      'Everyone calls our squad the best, crisp moon-lute plucks riding heavy hip-hop bass,',
+      'Stay cool and light up the arena with unstoppable energy tonight!',
     ],
     preset: 'trap',
+    customNotes: [587.33, 587.33, 698.46, 587.33, 523.25, 0, 587.33, 698.46, 783.99, 698.46, 587.33, 523.25, 440.0, 523.25, 587.33, 0],
+    customBass: [73.42, 0, 73.42, 0, 87.31, 0, 87.31, 0, 98.0, 0, 98.0, 0, 65.41, 0, 73.42, 0],
   },
   {
     id: 'free-thsh-mat-la-ban',
     title: 'Mất La Bàn — Tinh Hà "Say Hi" (Livestage 2)',
+    artists: 'Pháp Kiều, Vương Bình, Thể Thiên, Đặng Hồng Hải, TorySax',
     genre: 'Tinh Hà "Say Hi" · Đàn Tranh & Saxophone',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -534,24 +649,27 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 106,
     semitoneShift: -1,
     melodyVariant: 2,
-    description: 'Tiết mục dân gian đương đại kết hợp đàn tranh và saxophone của đội Pháp Kiều.',
+    description: 'Tiết mục dân gian đương đại kết hợp đàn tranh & saxophone của Pháp Kiều, Vương Bình, Thể Thiên, Đặng Hồng Hải.',
     lyrics: [
-      'Dẫu có lúc tưởng chừng mất phương hướng giữa biển kiến thức mênh mông,',
-      'Tiếng đàn tranh quyện kèn saxophone thắp sáng ngọn đèn dẫn lối,',
-      'Tìm lại la bàn tri thức để vững tay chèo vượt qua sóng lớn,',
-      'Cập bến thành công với kho phần thưởng huyền thoại rực rỡ.',
+      'Nếu cả trái đất trong anh ngừng xoay, chẳng thấy nắng Đông trôi về Tây,',
+      'Anh vẫn đứng nơi đây dù tìm không thấy được phương hướng giữa biển người,',
+      'Có tất cả nhưng tim lại mất la bàn từ khoảnh khắc em quay lưng đi,',
+      'Tiếng saxophone hòa đàn tranh ngân lên nỗi chơi vơi giữa màn sương.',
     ],
     lyricsEn: [
-      'Even if you ever feel adrift across a vast ocean of study,',
-      'Silk zither strings and warm saxophone ignite a guiding beacon,',
-      'Reclaim your compass and steer steadily over towering waves,',
-      'Reach the shore victorious with gleaming legendary rewards.',
+      'If the whole earth inside me stops spinning and morning sun no longer drifts from east to west,',
+      'I remain standing right here searching endlessly for direction across crowded streets,',
+      'Holding everything in my hands yet losing my heart compass the moment you walked away,',
+      'Saxophone and silk zither weave aching longing through misty midnight air.',
     ],
     preset: 'jazz',
+    customNotes: [523.25, 622.25, 587.33, 523.25, 466.16, 0, 523.25, 587.33, 698.46, 622.25, 587.33, 523.25, 466.16, 392.0, 440.0, 0],
+    customBass: [130.81, 0, 196.0, 0, 116.54, 0, 174.61, 0, 103.83, 0, 155.56, 0, 98.0, 0, 146.83, 0],
   },
   {
     id: 'free-thsh-mvp',
     title: 'MVP (Mưa Vội Phóng) — Tinh Hà "Say Hi" (Livestage 2)',
+    artists: 'Wren Evans, HYO, Cody Nam Võ, Ali Hoàng Dương, 2pillz',
     genre: 'Tinh Hà "Say Hi" · Pop Đàn Đá',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -559,49 +677,83 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 120,
     semitoneShift: 3,
     melodyVariant: 1,
-    description: 'Bản Pop kết hợp tiếng đàn đá độc đáo của Wren Evans, Ali Hoàng Dương, Cody Nam Võ, HYO.',
+    description: 'Bản Pop kết hợp tiếng đàn đá của Wren Evans, HYO, Cody Nam Võ, Ali Hoàng Dương, 2pillz.',
     lyrics: [
-      'Giữa cơn mưa bất chợt vẫn phóng hết tốc lực tiến về phía trước,',
-      'Tiếng đàn đá vang dội nhịp nhàng tạo nên chất riêng không lẫn,',
-      'Mỗi vòng quay hôm nay đưa bạn tiến gần danh hiệu xuất sắc nhất,',
-      'Tỏa sáng rực rỡ xứng danh nhà vô địch trong lòng mọi người.',
+      'Mưa nhẹ rơi màn đêm, mình anh phóng qua nơi em giữa từng hàng cây con phố quen,',
+      'Chờ anh chút thôi đừng vội buông tay khi chưa gặp nốt đêm nay,',
+      'Người còn định dỗi anh đến bao giờ, xuống đây đi anh chờ dưới mái hiên mưa rơi,',
+      'Mưa vội phóng băng qua màn đêm chỉ để được nhìn thấy nụ cười em.',
     ],
     lyricsEn: [
-      'Dash straight ahead at full speed right through the sudden rain,',
-      'Resonant lithophone chimes craft a signature beat like no other,',
-      'Every spin today brings you closer to the most valuable crown,',
-      'Shine brightly like a true champion in everyone eyes.',
+      'Raindrops fall softly through the night as I race past familiar streets straight toward you,',
+      'Wait just one moment longer, do not let go before we meet tonight,',
+      'How long will you stay upset, come downstairs while I wait beneath the rain-soaked eaves,',
+      'Speeding fearlessly through the midnight rain just to catch one glimpse of your smile.',
     ],
     preset: 'pop',
+    customNotes: [659.25, 659.25, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 659.25, 523.25, 0],
+    customBass: [130.81, 130.81, 0, 196.0, 146.83, 146.83, 0, 220.0, 164.81, 164.81, 0, 196.0, 174.61, 0, 196.0, 0],
   },
   {
     id: 'free-thsh-gentleman',
     title: 'Gentleman — Tinh Hà "Say Hi" (Livestage 2)',
-    genre: 'Tinh Hà "Say Hi" · Đờn Ca Tài Tử Brass',
+    artists: 'KIMLONG, HURRYKNG, Jaysonlei, Dillan & Los Fuegos Horns',
+    genre: 'Tinh Hà "Say Hi" · Pop Brass Hiện Đại',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 110,
     semitoneShift: 0,
     melodyVariant: 3,
-    description: 'Giao thoa giữa đàn cò, đờn ca tài tử và dàn kèn đồng điện ảnh tại Livestage 2.',
+    description: 'Tiết mục Livestage 2 kết hợp dàn kèn đồng Los Fuegos Horns của KIMLONG, HURRYKNG, Jaysonlei, Dillan.',
     lyrics: [
-      'Phong thái lịch lãm bước ra từ bản hòa âm kèn đồng sang trọng,',
-      'Tiếng đàn cò ngọt ngào ngân vang đậm đà bản sắc phương Nam,',
-      'Điềm tĩnh ứng xử thông minh trước mọi thử thách cam go nhất,',
-      'Ghi dấu ấn bản lĩnh thực thụ bằng kết quả đỉnh cao.',
+      'Hương nước hoa dẫn lối anh đến chốn này cho anh cảm giác mình được yêu thương,',
+      'Nhìn nàng mà ánh mắt xuyến xao lời tỏ bày, mãi hôm nay anh mới được say như vậy,',
+      'Phong thái lịch lãm hòa trong tiếng kèn đồng rộn rã khiến đêm nay khó quên,',
+      'Trao trọn ánh nhìn say đắm giữa ánh đèn sân khấu lung linh.',
     ],
     lyricsEn: [
-      'Step onto the floor with timeless grace over golden brass harmonies,',
-      'Soulful two-string fiddle echoes rich heritage from southern rivers,',
-      'Answer every tough trial with calm poise and sharp intellect,',
-      'Leave an unforgettable mark through top-tier excellence.',
+      'A trace of perfume guides me straight here, filling my heart with warmth and affection,',
+      'Looking at you leaves words trembling in my eyes, never feeling so enchanted until tonight,',
+      'Suave gentleman poise rides booming brass harmonies lighting up an unforgettable night,',
+      'Sharing lingering glances beneath glowing stage spotlights.',
     ],
     preset: 'jazz',
+    customNotes: [440.0, 523.25, 587.33, 659.25, 0, 659.25, 587.33, 523.25, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99, 659.25, 0],
+    customBass: [110.0, 0, 146.83, 0, 196.0, 0, 130.81, 0, 87.31, 0, 123.47, 0, 164.81, 0, 110.0, 0],
+  },
+  {
+    id: 'free-thsh-run-to-you',
+    title: 'Run To You — Tinh Hà "Say Hi" (Livestage 3 · EP Trạm Đến Em)',
+    artists: 'Quang Hùng MasterD, Wren Evans, Cody Nam Võ, CONGB',
+    genre: 'Tinh Hà "Say Hi" · R&B Pop (EP Trạm Đến Em)',
+    region: 'Việt Nam · Tinh Hà "Say Hi"',
+    tier: 'free',
+    price: 0,
+    bpm: 108,
+    semitoneShift: 2,
+    melodyVariant: 0,
+    description: 'Ca khúc mở đường thuộc EP Trạm Đến Em (Journey To You) của Liên quân Quang Hùng MasterD tại Livestage 3.',
+    lyrics: [
+      'Dù đường xa cách trở anh vẫn chạy thật nhanh về phía có em đang đứng chờ,',
+      'Chuyến tàu Trạm Đến Em lăn bánh xuyên qua bao mùa mưa nắng chẳng chút ngập ngừng,',
+      'Mọi nỗi nhớ gom lại thành nhịp bước hối hả chỉ mong được ôm em thật chặt,',
+      'Run to you, không điều gì có thể ngăn trái tim tìm về đúng bến đỗ.',
+    ],
+    lyricsEn: [
+      'No matter how far the road stretches I race swiftly toward where you stand waiting,',
+      'The train to Journey To You rolls straight through storms and sunlight without hesitation,',
+      'Gathering every longing into hurried footsteps wishing only to hold you tight,',
+      'Run to you — nothing can stop a faithful heart from reaching home.',
+    ],
+    preset: 'pop',
+    customNotes: [523.25, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 659.25, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 880.0, 0],
+    customBass: [130.81, 0, 130.81, 196.0, 110.0, 0, 110.0, 164.81, 87.31, 0, 87.31, 130.81, 98.0, 0, 146.83, 0],
   },
   {
     id: 'free-thsh-tram-den-em',
-    title: 'Trạm Đến Em — Tinh Hà "Say Hi" (Livestage 3)',
+    title: 'Trạm Đến Em (Journey To You) — Tinh Hà "Say Hi" (Livestage 3 EP)',
+    artists: 'Liên quân Quang Hùng MasterD, Wren Evans, Cody Nam Võ, CONGB',
     genre: 'Tinh Hà "Say Hi" · R&B EP',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -609,49 +761,83 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 94,
     semitoneShift: 2,
     melodyVariant: 2,
-    description: 'Ca khúc thuộc EP Liên quân Quang Hùng MasterD trong vòng Livestage 3.',
+    description: 'Chủ đề EP Trạm Đến Em (Journey To You) gồm Run To You, MRT, Secret tại Livestage 3.',
     lyrics: [
-      'Chuyến tàu âm nhạc dừng lại nơi trạm cuối ngập tràn ánh nắng,',
-      'Mỗi nốt nhạc dịu êm như lời động viên ấm áp gửi đến bạn,',
-      'Tích góp từng điểm nhỏ mỗi ngày cho hành trình dài phía trước,',
-      'Dù đường xa vẫn luôn có âm nhạc đồng hành không mỏi mệt.',
+      'Chuyến tàu mang theo bao ký ức dừng lại tại trạm cuối nơi ánh mắt ta chạm nhau,',
+      'Từ Đi Dạo đến Của Anh từng chặng đường đều lưu giữ trọn vẹn những rung động đầu tiên,',
+      'Tiếng đàn R&B dịu êm vang lên giữa ga tàu đêm đầy ánh đèn vàng ấm áp,',
+      'Hành trình Trạm Đến Em kết nối những trái tim đồng điệu qua âm nhạc.',
     ],
     lyricsEn: [
-      'Our musical train arrives softly at the sunlit final station,',
-      'Every gentle melody brings warm encouragement straight to you,',
-      'Collect small points day by day for the bright road ahead,',
-      'No matter how far the journey music keeps your spirit strong.',
+      'The train carrying countless memories pauses at the final station where our eyes meet,',
+      'Every stop along the journey preserves the tender sparks of our very first feelings,',
+      'Warm R&B chords echo softly across the midnight platform beneath amber lights,',
+      'Journey To You connects kindred hearts together through timeless music.',
     ],
     preset: 'lofi',
+    customNotes: [440.0, 523.25, 587.33, 659.25, 587.33, 523.25, 440.0, 392.0, 440.0, 493.88, 523.25, 659.25, 587.33, 523.25, 493.88, 0],
+    customBass: [110.0, 0, 0, 164.81, 87.31, 0, 0, 130.81, 98.0, 0, 0, 146.83, 82.41, 0, 98.0, 0],
   },
   {
-    id: 'free-thsh-theu-hoa-det-gam',
-    title: 'Thêu Hoa Dệt Gấm — Tinh Hà "Say Hi" (Livestage 3 & Chung Kết)',
-    genre: 'Tinh Hà "Say Hi" · Dân Gian Hiện Đại',
+    id: 'free-thsh-secret',
+    title: 'Secret — Tinh Hà "Say Hi" (Livestage 3 · EP Trạm Đến Em)',
+    artists: 'Cody Nam Võ, Quang Hùng MasterD, Wren Evans, CONGB',
+    genre: 'Tinh Hà "Say Hi" · R&B Pop',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
-    bpm: 116,
-    semitoneShift: 1,
-    melodyVariant: 0,
-    description: 'Ca khúc nhóm của buitruonglinh, HURRYKNG, JSOL, CONGB tôn vinh văn hóa dệt gấm Việt Nam.',
+    bpm: 96,
+    semitoneShift: 3,
+    melodyVariant: 1,
+    description: 'Ca khúc trong EP Trạm Đến Em của Cody Nam Võ, Quang Hùng MasterD, Wren Evans, CONGB.',
     lyrics: [
-      'Từng đường kim mũi chỉ thêu hoa dệt nên tấm gấm rực rỡ sắc màu,',
-      'Kiên nhẫn trau dồi từng trang sách như nghệ nhân dệt lụa quý,',
-      'Thanh âm truyền thống cất cánh bay cao giữa nhịp điệu đương đại,',
-      'Kết tinh thành kiệt tác tri thức tỏa sáng khắp năm châu.',
+      'Kể từ khi gặp em trí nhớ hơi bị kém, những món ăn thân quen sao nay bỗng dưng chẳng thèm,',
+      'Dù bụng đói cồn cào lại chẳng thể nói lời nào vì gu em không thích người quá cao,',
+      'Tình đầu ngây thơ mà em đúng không, còn chưa nắm tay chưa về tới phòng,',
+      'Giữ một bí mật ngọt ngào chỉ hai ta biết dưới ánh trăng đêm nay.',
     ],
     lyricsEn: [
-      'Fine golden threads weave radiant blossoms into timeless silk brocade,',
-      'Polish each study page patiently like master artisans at work,',
-      'Traditional melodies soar high atop crisp contemporary grooves,',
-      'Crystallizing into a masterpiece of wisdom shining worldwide.',
+      'Ever since meeting you my memory gets dizzy, even favorite dishes suddenly lose their taste,',
+      'Heart fluttering wildly yet tongue-tied unable to speak a single smooth word,',
+      'Innocent sweet first love right here between us, keeping every shy heartbeat glowing,',
+      'Holding a tender secret shared only by two under tonight silver moon.',
     ],
-    preset: 'folk',
+    preset: 'lofi',
+    customNotes: [587.33, 659.25, 587.33, 523.25, 493.88, 523.25, 587.33, 0, 659.25, 783.99, 659.25, 587.33, 523.25, 493.88, 440.0, 0],
+    customBass: [87.31, 0, 130.81, 0, 98.0, 0, 146.83, 0, 110.0, 0, 164.81, 0, 98.0, 0, 87.31, 0],
+  },
+  {
+    id: 'free-thsh-mrt',
+    title: 'MRT — Tinh Hà "Say Hi" (Livestage 3 · EP Trạm Đến Em)',
+    artists: 'Xuân Định K.Y, buitruonglinh, Captain Boy, HYO',
+    genre: 'Tinh Hà "Say Hi" · Hip-Hop Dance',
+    region: 'Việt Nam · Tinh Hà "Say Hi"',
+    tier: 'free',
+    price: 0,
+    bpm: 132,
+    semitoneShift: 2,
+    melodyVariant: 2,
+    description: 'Ca khúc nhịp nhanh hiện đại thuộc EP Trạm Đến Em của Xuân Định K.Y, buitruonglinh, Captain Boy, HYO.',
+    lyrics: [
+      'Bước lên chuyến tàu MRT lao nhanh qua từng ga sáng rực ánh đèn đô thị,',
+      'Nhịp flow trẻ trung phá cách hòa cùng tiếng bass dồn dập chẳng kịp chớp mắt,',
+      'Gặp em ngay toa tàu cuối giờ làm trái tim lỡ nhịp muốn nói lời làm quen,',
+      'Băng qua cả thành phố chỉ để kịp đứng chung một sân ga với người thương.',
+    ],
+    lyricsEn: [
+      'Hopping aboard the MRT express tearing swiftly past sparkling midnight city stations,',
+      'Fresh playful flows ride crisp basslines faster than the blink of an eye,',
+      'Spotting you in the last train car stops my pulse making me long to say hello,',
+      'Crossing the entire skyline just to share one glowing platform beside you.',
+    ],
+    preset: 'phonk',
+    customNotes: [659.25, 659.25, 783.99, 0, 880.0, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 0],
+    customBass: [73.42, 73.42, 0, 110.0, 82.41, 82.41, 0, 123.47, 65.41, 65.41, 0, 98.0, 73.42, 0, 82.41, 0],
   },
   {
     id: 'free-thsh-tet-tinh',
     title: 'Tết Tình — Tinh Hà "Say Hi" (Livestage 3)',
+    artists: 'Đặng Hồng Hải, Dillan Hoàng Phan, Jaysonlei, Sơn.K',
     genre: 'Tinh Hà "Say Hi" · V-Pop Tươi Vui',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -659,74 +845,83 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 114,
     semitoneShift: 5,
     melodyVariant: 0,
-    description: 'Giai điệu rộn ràng sắc xuân thuộc EP Tình Thế Người của Liên quân Dương Domic.',
+    description: 'Ca khúc rộn ràng tươi vui của Đặng Hồng Hải, Dillan Hoàng Phan, Jaysonlei, Sơn.K tại Livestage 3.',
     lyrics: [
-      'Sắc đào mai nở rộ hòa cùng tiếng cười vang khắp phố phường,',
-      'Trao nhau câu chúc bình an và nguồn năng lượng tích cực mới,',
-      'Mỗi phong bao đỏ mở ra là thêm nghìn điểm kinh nghiệm quý,',
-      'Cả năm may mắn học hành tấn tới rạng danh gia đình.',
+      'Thế giới của chúng ta cũng chỉ bé thôi, một ngày có hai tư giờ thẫn thờ,',
+      'Đến lúc mặt trời ghé chơi chớp mắt ánh trăng cũng dần tan theo gió mới,',
+      'Hai bàn tay năm ngón ta đan nó vào cầu mong phước lành nơi đây,',
+      'Tình đầy nơi tim đời đẹp như phim muộn sầu vụt tan theo mây.',
     ],
     lyricsEn: [
-      'Spring blossoms bloom brightly as joyful laughter fills the streets,',
-      'Share warm wishes of peace and radiant positive energy today,',
-      'Every lucky envelope unlocks thousands of precious XP points,',
-      'Wishing a bright year of stellar grades and endless pride.',
+      'Our little world is wonderfully cozy across every twenty-four daydreaming hours,',
+      'Until the morning sun drops by to visit and soft moonlight melts gently away,',
+      'Interlacing five fingers hand in hand wishing warm blessings right here together,',
+      'Hearts brimming with joy, life sparkling like cinema as worries float off with the clouds.',
     ],
     preset: 'pop',
+    customNotes: [523.25, 587.33, 659.25, 783.99, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 659.25, 587.33, 523.25, 440.0, 0],
+    customBass: [130.81, 0, 196.0, 0, 146.83, 0, 220.0, 0, 110.0, 0, 164.81, 0, 98.0, 0, 130.81, 0],
   },
   {
     id: 'free-thsh-mot-nguoi-nhu-the',
     title: 'Một Người Như Thế — Tinh Hà "Say Hi" (Livestage 3)',
-    genre: 'Tinh Hà "Say Hi" · Ballad EP',
+    artists: 'WEAN, Pháp Kiều, CoolKid, HURRYKNG, Dương Domic',
+    genre: 'Tinh Hà "Say Hi" · Ballad (EP Tình Thế Người)',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 82,
     semitoneShift: -2,
     melodyVariant: 1,
-    description: 'Bản ballad giàu tự sự thuộc EP Tình Thế Người vòng Livestage 3.',
+    description: 'Ca khúc giàu tự sự thuộc EP Tình Thế Người của WEAN, Pháp Kiều, CoolKid, HURRYKNG, Dương Domic.',
     lyrics: [
-      'Lắng lòng nghe từng giai điệu sâu sắc giữa không gian tĩnh lặng,',
-      'Sự chân thành và nỗ lực bền bỉ luôn chạm tới trái tim mọi người,',
-      'Không ngừng hoàn thiện bản thân tốt hơn ngày hôm qua từng chút,',
-      'Thành công tự nhiên tìm đến với người không bao giờ bỏ cuộc.',
+      'Có một người như thế lặng lẽ bước qua cuộc đời mang theo bao điều chẳng nói thành lời,',
+      'Đứng giữa ngã tư dòng người hối hả vẫn ngoái nhìn tìm lại một dáng hình quen,',
+      'Tình thế người đổi thay theo năm tháng chỉ còn tiếng đàn chậm rãi giữ lại ký ức,',
+      'Một người như thế mãi nằm trong ngăn tủ kỷ niệm không bao giờ phai.',
     ],
     lyricsEn: [
-      'Listen closely to heartfelt chords echoing through quiet evening air,',
-      'Sincerity and steady effort always touch every watching heart,',
-      'Keep improving yourself little by little beyond yesterday,',
-      'Success naturally finds those who never give up their dreams.',
+      'Someone like that walked quietly through life carrying feelings never fully spoken,',
+      'Standing at bustling crossroads still glancing back hoping to recognize one familiar silhouette,',
+      'Changing seasons reshape every twist of fate while slow chords keep warm memories alive,',
+      'Someone like that forever stays tucked safely inside an unforgettable chapter.',
     ],
     preset: 'bolero',
+    customNotes: [440.0, 523.25, 587.33, 523.25, 493.88, 440.0, 392.0, 0, 440.0, 493.88, 523.25, 587.33, 493.88, 440.0, 329.63, 0],
+    customBass: [110.0, 0, 0, 164.81, 87.31, 0, 0, 130.81, 98.0, 0, 0, 146.83, 82.41, 0, 110.0, 0],
   },
   {
     id: 'free-thsh-nguoi-tren-day',
-    title: 'Người Trên Dây (Tightrope Walker) — Tinh Hà "Say Hi" (Livestage 3)',
-    genre: 'Tinh Hà "Say Hi" · Alt Rock EP',
+    title: 'Người Trên Dây — Tinh Hà "Say Hi" (Livestage 3)',
+    artists: 'Dương Domic, JSOL, Thể Thiên, Vương Bình',
+    genre: 'Tinh Hà "Say Hi" · Alt Rock Pop',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 122,
     semitoneShift: 0,
     melodyVariant: 2,
-    description: 'Ca khúc đầy kịch tính về bản lĩnh giữ thăng bằng vượt áp lực thuộc EP Livestage 3.',
+    description: 'Tiết mục kịch tính của Dương Domic, JSOL, Thể Thiên, Vương Bình tại Livestage 3 Tinh Hà "Say Hi".',
     lyrics: [
-      'Bước đi vững vàng trên sợi dây mỏng giữa bầu trời đầy gió lộng,',
-      'Giữ thăng bằng hoàn hảo bằng ý chí sắt đá và tâm thế bình an,',
-      'Không nhìn xuống vực sâu mà hướng thẳng về ánh sáng phía trước,',
-      'Chạm đích an toàn trong tiếng vỗ tay vang dội khắp khán phòng.',
+      'Bước đi chênh vênh như người trên dây giữa khoảng không đầy gió lộng,',
+      'Một bên là lý trí lạnh lùng một bên là con tim chẳng chịu nghe lời,',
+      'Chỉ một bước lỡ nhịp cũng đủ rơi xuống vực sâu của nỗi nhớ,',
+      'Vẫn cố giữ thăng bằng để đi trọn vẹn về phía ánh sáng có em.',
     ],
     lyricsEn: [
-      'Walk steadily across the high tightrope beneath sweeping winds,',
-      'Hold perfect balance with iron willpower and calm clarity,',
-      'Never glance down into doubt keep your eyes fixed on the light,',
-      'Cross the finish line safely as thunderous applause erupts.',
+      'Stepping precariously like a tightrope walker suspended high amid sweeping winds,',
+      'Cool reason pulling one side while a restless heart refuses to obey on the other,',
+      'A single misstep threatens to plunge straight into deep aching longing,',
+      'Still holding steady balance walking onward toward the bright glow where you wait.',
     ],
     preset: 'rock',
+    customNotes: [392.0, 440.0, 493.88, 587.33, 523.25, 493.88, 440.0, 392.0, 440.0, 523.25, 587.33, 659.25, 587.33, 523.25, 493.88, 0],
+    customBass: [98.0, 98.0, 146.83, 98.0, 110.0, 110.0, 164.81, 110.0, 87.31, 87.31, 130.81, 87.31, 98.0, 98.0, 146.83, 98.0],
   },
   {
     id: 'free-thsh-laviem',
     title: 'Laviêm — Tinh Hà "Say Hi" (Livestage 4)',
+    artists: 'Quang Hùng MasterD, Pháp Kiều, Captain Boy, CoolKid, Danny Chung',
     genre: 'Tinh Hà "Say Hi" · Drill & Performance',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -734,49 +929,55 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 132,
     semitoneShift: -1,
     melodyVariant: 2,
-    description: 'Bản hit Livestage 4 của Quang Hùng MasterD, Pháp Kiều, Captain Boy, CoolKid.',
+    description: 'Bản hit Livestage 4 của Quang Hùng MasterD, Pháp Kiều, Captain Boy, CoolKid, Danny Chung.',
     lyrics: [
-      'Nhịp bass dồn dập thắp sáng cả khán đài đêm bùng nổ,',
-      'Bước nhảy dứt khoát như từng nét bút giải trọn đề khó,',
-      'Giữ vững phong độ giữa muôn vàn thử thách đầy cam go,',
-      'Bùng nổ năng lượng thu về kho báu XP rực rỡ nhất.',
+      'Trái tim anh chẳng còn cần thiết nữa, nói chi đến đây cũng thừa rượu vang pha với cơn mưa,',
+      'Hàng trăm lý do cũng chẳng thể cứu vãn, biết sao hết cho vừa lòng nhau mới thấu đây em,',
+      'Dệt hàng triệu vết thương tự vùi mình trước gương nhìn một người từng thương sao nay xa lạ,',
+      'Cố gắng cũng chỉ bằng không, nước mắt ngược dòng chảy ngược tận sâu bên trong.',
     ],
     lyricsEn: [
-      'Heavy bass drops ignite the entire arena on an electric night,',
-      'Sharp choreography cuts cleanly like solving every hard problem,',
-      'Hold peak form across fierce challenges with fearless confidence,',
-      'Unleash unstoppable energy to claim the brightest XP treasure.',
+      'This battered heart feels numb beyond words, red wine swirling beside pouring midnight rain,',
+      'A hundred explanations fail to mend what broke, leaving silence echoing across the room,',
+      'Facing a reflection woven with scars wondering how someone once beloved grew so distant,',
+      'Trying in vain as quiet tears flow inward deep beneath the surface.',
     ],
     preset: 'trap',
+    customNotes: [493.88, 0, 587.33, 523.25, 493.88, 440.0, 392.0, 0, 440.0, 523.25, 493.88, 440.0, 392.0, 369.99, 329.63, 0],
+    customBass: [82.41, 0, 82.41, 0, 73.42, 0, 73.42, 0, 65.41, 0, 65.41, 0, 61.74, 0, 82.41, 0],
   },
   {
     id: 'free-thsh-5-thang',
     title: '5 Tháng — Tinh Hà "Say Hi" (Livestage 4)',
-    genre: 'Tinh Hà "Say Hi" · Acoustic Chill',
+    artists: 'Wren Evans, WEAN, Ali Hoàng Dương, Jaysonlei, Softserveboy',
+    genre: 'Tinh Hà "Say Hi" · Acoustic Pop',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
-    bpm: 86,
+    bpm: 88,
     semitoneShift: 2,
     melodyVariant: 3,
-    description: 'Bản Acoustic nhẹ nhàng sâu lắng của Wren Evans, Ali Hoàng Dương, WEAN, Jaysonlei.',
+    description: 'Bản nhạc giàu cảm xúc Livestage 4 của Wren Evans, WEAN, Ali Hoàng Dương, Jaysonlei.',
     lyrics: [
-      'Tiếng guitar mộc giản dị đếm từng tháng ngày gắn bó bên nhau,',
-      'Những kỷ niệm tập luyện thâu đêm hóa thành bài ca bất hủ,',
-      'Cảm ơn từng bước chân đã đồng hành qua bao mùa nắng gió,',
-      'Giữ mãi tình bạn đẹp như khúc nhạc mộc mạc ngân vang mãi.',
+      'Đừng quên rằng anh đã ở đây đến cuối, anh nâng niu nỗi nhớ về em,',
+      'Vì em mà lòng anh nay đóng cửa cài then chẳng ai muốn xem,',
+      'Chờ em càng lâu càng làm anh yếu đuối, anh gom đầy nỗi nhớ về em,',
+      'Khóa em vào lòng dù chỉ là trong giấc mơ vô vọng suốt năm tháng qua.',
     ],
     lyricsEn: [
-      'Warm acoustic guitar counts five unforgettable months together,',
-      'Late-night rehearsals turn softly into timeless shared melodies,',
-      'Thankful for every step walked together through sun and rain,',
-      'Cherish true friendship echoing like a gentle lifelong song.',
+      'Never forget I stood right here until the very end, treasuring every memory of you,',
+      'Because of you my heart locked its shutters tightly where nobody else can look inside,',
+      'Waiting longer only leaves me more fragile as longing piles higher day after day,',
+      'Holding you safe inside my heart even if only within distant dreams.',
     ],
     preset: 'folk',
+    customNotes: [523.25, 587.33, 659.25, 0, 587.33, 523.25, 493.88, 440.0, 392.0, 440.0, 493.88, 523.25, 440.0, 392.0, 329.63, 0],
+    customBass: [130.81, 0, 196.0, 0, 110.0, 0, 164.81, 0, 87.31, 0, 130.81, 0, 98.0, 0, 130.81, 0],
   },
   {
     id: 'free-thsh-vuot-nguong-tinh-yeu',
     title: 'Vượt Ngưỡng Tình Yêu — Tinh Hà "Say Hi" (Livestage 4)',
+    artists: 'HURRYKNG, Dương Domic, KIMLONG, Xuân Định K.Y, FrancisGotHeat',
     genre: 'Tinh Hà "Say Hi" · Pop Alternative',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -784,24 +985,27 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 118,
     semitoneShift: -3,
     melodyVariant: 1,
-    description: 'Pop-alternative kết hợp múa đương đại của HURRYKNG, Dương Domic, Xuân Định K.Y, KIMLONG.',
+    description: 'Tiết mục Livestage 4 của HURRYKNG, Dương Domic, KIMLONG, Xuân Định K.Y, FrancisGotHeat.',
     lyrics: [
-      'Vượt qua mọi giới hạn cảm xúc để chạm tới tầng cao nghệ thuật,',
-      'Âm thanh alternative mạnh mẽ hòa cùng chuyển động tinh tế,',
-      'Dám mơ lớn dám hành động để biến điều không thể thành có thể,',
-      'Tỏa sáng rực rỡ khi trái tim và trí tuệ cùng chung nhịp.',
+      'Nếu như có lần sau ánh mắt ta chạm nhau, anh sẽ ôm chặt em chẳng buông đâu,',
+      'Dẫu bão giông bủa vây có anh luôn ở đây, chẳng điều gì quý giá hơn chính em lúc này,',
+      'Còn nhiều điều vẫn chưa dám nói chỉ đành dở dang để một tình yêu đẹp bay theo trời xa,',
+      'Hóa ra bao giấc mơ đành ngậm ngùi tan vỡ vượt ngưỡng tình yêu.',
     ],
     lyricsEn: [
-      'Push past every boundary to reach new heights of artistry,',
-      'Bold alternative chords blend seamlessly with graceful motion,',
-      'Dare to dream big and act boldly turning impossible into real,',
-      'Shine brilliantly when heart and mind beat in total harmony.',
+      'If fate grants one more glance where our eyes meet, I will hold you close and never let go,',
+      'Though fierce storms surround us I stand right beside you, nothing shines brighter than you right now,',
+      'So many unspoken words left unfinished watching a beautiful romance drift into distant skies,',
+      'Bittersweet dreams shattering gently beyond the threshold of love.',
     ],
     preset: 'rock',
+    customNotes: [440.0, 523.25, 659.25, 587.33, 523.25, 440.0, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 0],
+    customBass: [110.0, 0, 110.0, 0, 87.31, 0, 87.31, 0, 130.81, 0, 130.81, 0, 98.0, 0, 98.0, 0],
   },
   {
     id: 'free-thsh-giai-cuu-the-gioi',
     title: 'Giải Cứu Thế Giới — Tinh Hà "Say Hi" (Livestage 4)',
+    artists: 'JSOL, Sơn.K, IVAN, HYO, Softest Hard',
     genre: 'Tinh Hà "Say Hi" · Tech House EDM',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -809,24 +1013,27 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 134,
     semitoneShift: 0,
     melodyVariant: 3,
-    description: 'Tech House & EDM pha chất liệu dân gian của JSOL, Sơn.K, HYO, IVAN.',
+    description: 'Bản hit Tech House EDM rộn ràng Livestage 4 của JSOL, Sơn.K, IVAN, HYO, Softest Hard.',
     lyrics: [
-      'Khi tín hiệu khẩn cấp vang lên giữa không gian đa vũ trụ,',
-      'Biệt đội tri thức sẵn sàng xuất kích không chút ngại ngần,',
-      'Nhịp Tech House bùng nổ xua tan mọi màn sương mờ mịt,',
-      'Bảo vệ hành tinh xanh bằng trí tuệ và lòng quả cảm.',
+      'Có phải anh đã cứu thế giới ở một cuộc đời trước đây, nên là em mới bước tới dịu dàng và nắm tay,',
+      'Đi qua bão giông đang cuộn xoay những tâm tư bủa vây, người đã vì anh mà ôm lấy,',
+      'Và giờ thì cả thế giới của anh đang ở đây, là người con gái đứng trước mắt anh lúc này,',
+      'Tưởng như chính anh đang nằm mơ có đâu ngờ mình may mắn đến nhường này!',
     ],
     lyricsEn: [
-      'When the cosmic signal rings across infinite digital worlds,',
-      'Our fearless squad launches forward without hesitation,',
-      'Explosive Tech House drops clear away every cloud of doubt,',
-      'Protect our bright green planet with wisdom and brave hearts.',
+      'Must I have saved the entire world in some past life for you to walk gently up and hold my hand,',
+      'Stepping past swirling storms and heavy doubts while you wrapped your arms softly around me,',
+      'Now my whole bright universe stands right here before my eyes tonight,',
+      'Pinching myself wondering if I am dreaming to be this endlessly fortunate!',
     ],
     preset: 'edm',
+    customNotes: [523.25, 659.25, 783.99, 783.99, 880.0, 783.99, 659.25, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 987.77, 880.0, 783.99],
+    customBass: [130.81, 130.81, 87.31, 87.31, 110.0, 110.0, 98.0, 98.0, 130.81, 130.81, 87.31, 87.31, 98.0, 98.0, 130.81, 98.0],
   },
   {
     id: 'free-thsh-perfume',
     title: 'Perfume — Tinh Hà "Say Hi" (Livestage 4)',
+    artists: 'CONGB, buitruonglinh, Đặng Hồng Hải, Cody Nam Võ, Dylan Matthew',
     genre: 'Tinh Hà "Say Hi" · Pop Funk',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
@@ -834,250 +1041,224 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     bpm: 122,
     semitoneShift: 4,
     melodyVariant: 0,
-    description: 'Pop Funk vũ đạo cuốn hút của CONGB, buitruonglinh, Cody Nam Võ, Đặng Hồng Hải.',
+    description: 'Pop Funk quyến rũ của CONGB, buitruonglinh, Đặng Hồng Hải, Cody Nam Võ, Dylan Matthew tại Livestage 4.',
     lyrics: [
-      'Hương thơm âm nhạc lan tỏa khắp không gian đầy sắc màu trẻ trung,',
-      'Nhịp bass funk sôi động khiến đôi chân muốn nhún nhảy không ngừng,',
-      'Phong thái tự tin cuốn hút tạo dấu ấn riêng khó phai mờ,',
-      'Quay thêm lượt mới đón nhận làn gió may mắn ngập tràn.',
+      'Mùi hương nước hoa em thoáng qua làm cả không gian bỗng trở nên vấn vương khó tả,',
+      'Mỗi chuyển động nhịp nhàng theo tiếng bass pop funk đánh thức mọi giác quan,',
+      'Chỉ một ánh nhìn lướt qua đã lưu giữ trọn vẹn hương thơm ấy trong tâm trí,',
+      'Đêm nay ánh đèn sân khấu hòa cùng dư vị ngọt ngào chẳng thể nào quên.',
     ],
     lyricsEn: [
-      'Vibrant musical fragrance fills the room with youthful color,',
-      'Groovy funk basslines spark effortless energy in every step,',
-      'Radiant confidence leaves an unforgettable signature vibe,',
-      'Spin another fresh round to welcome endless waves of luck.',
+      'A passing trace of your signature perfume fills the entire room with irresistible charm,',
+      'Smooth pop-funk basslines awaken every sense in effortless rhythmic motion,',
+      'One fleeting glance captures that sweet lingering scent forever inside memory,',
+      'Stage spotlights shimmer softly with an unforgettable sweet afterglow tonight.',
     ],
     preset: 'pop',
+    customNotes: [587.33, 739.99, 880.0, 739.99, 659.25, 0, 587.33, 659.25, 739.99, 880.0, 987.77, 880.0, 739.99, 659.25, 587.33, 0],
+    customBass: [146.83, 0, 146.83, 0, 123.47, 0, 123.47, 0, 98.0, 0, 98.0, 0, 110.0, 0, 110.0, 0],
   },
   {
-    id: 'free-thsh-secret',
-    title: 'Secret — Tinh Hà "Say Hi" (Livestage)',
-    genre: 'Tinh Hà "Say Hi" · R&B Midnight Mix',
+    id: 'free-thsh-theu-hoa-det-gam',
+    title: 'Thêu Hoa Dệt Gấm — Tinh Hà "Say Hi" (Chung Kết)',
+    artists: 'buitruonglinh, HURRYKNG, JSOL, CONGB',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết · Dân Gian Hiện Đại',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
-    bpm: 96,
-    semitoneShift: 3,
-    melodyVariant: 1,
-    description: 'Giai điệu R&B huyền bí từ vòng đối đầu Tinh Hà "Say Hi", mượt mà và cuốn hút.',
-    lyrics: [
-      'Bí mật ẩn sau dải ngân hà lấp lánh ánh tím mộng mơ,',
-      'Tiếng đàn êm ái đưa tâm trí vào trạng thái tập trung sâu,',
-      'Mở từng ô chữ bí ẩn như giải mã công thức kỳ diệu,',
-      'Chiến thắng thầm lặng tạo nên kỳ tích khiến mọi người bất ngờ.',
-    ],
-    lyricsEn: [
-      'Hidden secrets shimmer behind purple stardust in the galaxy,',
-      'Silky melodies guide your mind into effortless deep flow,',
-      'Unlock each mystery card like solving a brilliant formula,',
-      'Quiet dedication builds miracles that amaze everyone around.',
-    ],
-    preset: 'lofi',
-  },
-  {
-    id: 'free-thsh-the-stars',
-    title: 'The Stars — Tinh Hà "Say Hi" (Final Stage)',
-    genre: 'Tinh Hà "Say Hi" · Synth Pop Epic',
-    region: 'Việt Nam · Tinh Hà "Say Hi"',
-    tier: 'free',
-    price: 0,
-    bpm: 126,
-    semitoneShift: 4,
-    melodyVariant: 0,
-    description: 'Âm thanh hòa âm dàn đồng ca đêm trao giải Tinh Hà "Say Hi", hào hùng và chạm cảm xúc.',
-    lyrics: [
-      'Vươn tay chạm tới những vì tinh tú sáng nhất bầu trời đêm,',
-      'Mồ hôi hôm qua nay hóa thành vương miện lấp lánh trên vai,',
-      'Mỗi lượt đóng dấu là một dấu chân tiến gần tới vinh quang,',
-      'Khắc tên mình vào bảng vàng rực rỡ của thế hệ tiên phong.',
-    ],
-    lyricsEn: [
-      'Reach out high to touch the brightest stars across the night sky,',
-      'Yesterday hard work transforms into a shining crown tonight,',
-      'Every passport stamp steps closer toward dazzling glory,',
-      'Carve your name proudly onto the golden roll of pioneers.',
-    ],
-    preset: 'epic',
-  },
-  {
-    id: 'free-thsh-all-eyes-on-us',
-    title: 'All Eyes On Us — Tinh Hà "Say Hi"',
-    genre: 'Tinh Hà "Say Hi" · Future Bass EDM',
-    region: 'Việt Nam · Tinh Hà "Say Hi"',
-    tier: 'free',
-    price: 0,
-    bpm: 128,
+    bpm: 116,
     semitoneShift: 1,
-    melodyVariant: 3,
-    description: 'Drop EDM cực cháy chuẩn phong thái nhóm trưởng sân khấu Tinh Hà "Say Hi".',
+    melodyVariant: 0,
+    description: 'Tiết mục Chung Kết (Livestage 5) của buitruonglinh, HURRYKNG, JSOL, CONGB kết hợp dân gian truyền thống.',
     lyrics: [
-      'Mọi ánh nhìn đều hướng về tâm điểm sân khấu rực lửa,',
-      'Tự tin tỏa khí chất dẫn đầu trong từng quyết định thông minh,',
-      'Âm thanh điện tử cuộn trào tiếp thêm sức mạnh bứt phá,',
-      'Chạm mốc Huyền Thoại chỉ trong khoảnh khắc quay rực sáng.',
+      'Khéo tay nâng sợi tơ vương tình mình kết nên một chữ duyên, thêu hoa dệt gấm,',
+      'Thêu hoa dệt gấm như trăng với sao tình tứ cho nhau, ta đan mắt môi thề với non sâu,',
+      'Ngập tràn bao ánh dương nhẹ ôm lấy nơi trái tim anh lâu ngày khi dáng em nhẹ bước qua đây,',
+      'Ngàn hoa thơm ngát hương nguyện đan lót trong gấm nhung may mối duyên mình giữ trong tay.',
     ],
     lyricsEn: [
-      'All eyes turn straight toward the blazing center of the stage,',
-      'Radiate leader energy through every smart decisive move,',
-      'Surging future bass lifts your momentum past every hurdle,',
-      'Hit Legendary tier inside a single dazzling golden spin.',
+      'Skillful hands lift golden silk threads weaving fate into blossoming brocade,',
+      'Embroidering flowers like moon and stars whispering vows beneath ancient mountains,',
+      'Radiant sunlight warms my waiting heart the moment your graceful footsteps pass near,',
+      'Fragrant blossoms woven softly into velvet silk keeping our destined bond forever in hand.',
     ],
-    preset: 'edm',
+    preset: 'folk',
+    customNotes: [523.25, 587.33, 783.99, 659.25, 587.33, 523.25, 440.0, 523.25, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 0],
+    customBass: [130.81, 0, 196.0, 0, 110.0, 0, 164.81, 0, 146.83, 0, 220.0, 0, 98.0, 0, 130.81, 0],
   },
   {
-    id: 'free-thsh-the-real-aura',
-    title: 'The Real Aura — Tinh Hà "Say Hi"',
-    genre: 'Tinh Hà "Say Hi" · Synthwave',
+    id: 'free-thsh-sau-hinh-bong-ay',
+    title: 'Sau Hình Bóng Ấy (Sau Hình Bóng Khác) — Tinh Hà "Say Hi" (Chung Kết)',
+    artists: 'Dương Domic, Captain Boy, Jaysonlei, Cody Nam Võ ft. LYHAN',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết · R&B Trap Ballad',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
-    bpm: 120,
-    semitoneShift: -3,
-    melodyVariant: 1,
-    description: 'Hào quang synth retro hiện đại mang dấu ấn trình diễn đỉnh cao Tinh Hà "Say Hi".',
-    lyrics: [
-      'Hào quang chân thật đến từ nỗ lực bền bỉ mỗi ngày,',
-      'Ánh neon phản chiếu qua lớp kính tạo nên sắc màu riêng,',
-      'Không cần ồn ào chỉ cần kết quả nói lên bản lĩnh thật,',
-      'Nâng cấp liên hoàn chinh phục mọi thử thách phía trước.',
-    ],
-    lyricsEn: [
-      'True golden aura grows naturally from steady daily effort,',
-      'Neon reflections gleam cleanly painting your own unique style,',
-      'No need to boast let brilliant results speak for themselves,',
-      'Level up smoothly and master every challenge waiting ahead.',
-    ],
-    preset: 'synthwave',
-  },
-  {
-    id: 'free-thsh-mrt',
-    title: 'MRT — Tinh Hà "Say Hi" (Crew Cypher)',
-    genre: 'Tinh Hà "Say Hi" · Hip-Hop Phonk',
-    region: 'Việt Nam · Tinh Hà "Say Hi"',
-    tier: 'free',
-    price: 0,
-    bpm: 136,
-    semitoneShift: 2,
+    bpm: 94,
+    semitoneShift: 0,
     melodyVariant: 2,
-    description: 'Nhịp flow dồn dập tốc độ cao kiểu đường tàu điện đêm từ Tinh Hà "Say Hi".',
+    description: 'Tiết mục Chung Kết (Livestage 5) của Dương Domic, Captain Boy, Jaysonlei, Cody Nam Võ ft. LYHAN.',
     lyrics: [
-      'Chuyến tàu tốc hành xuyên qua thành phố rực sáng ánh đèn,',
-      'Từng nhịp flow sắc lẹm chạy đua với kim đồng hồ đang quay,',
-      'Không chần chừ chốt ngay đáp án đúng với tốc độ ánh sáng,',
-      'Về đích đầu tiên mang theo trọn bộ phần thưởng siêu hiếm.',
+      'Hàng triệu cơn mưa đang rơi xuống lòng mình vỡ nát rồi, thật khó để quên đi hình bóng ấy,',
+      'Hình bóng ấy đang ở nơi đâu, nếu người còn nghe được thì hãy tin,',
+      'Giữ nguyên cả thế giới lại mất đi hình bóng nàng, đâu hay ngày em đi cơ đồ hóa tro tàn,',
+      'Giữa muôn trùng phương hướng hằng hà nỗi nhớ anh cất lên, xin cho anh câu trả lời.',
     ],
     lyricsEn: [
-      'Express midnight metro tears swiftly through sparkling city lights,',
-      'Razor-sharp rap flows race cleanly against the ticking clock,',
-      'Lock in the right answer immediately at the speed of light,',
-      'Cross the finish line first holding every ultra-rare prize.',
+      'A million raindrops pour down leaving my heart shattered, unable to forget that silhouette,',
+      'Where has that shadow gone across the distance — if you can still hear, please believe me,',
+      'Holding the entire world while losing your trace, watching kingdoms turn to ashes when you left,',
+      'Across endless horizons my longing cries out hoping to receive one final answer.',
     ],
-    preset: 'phonk',
+    preset: 'trap',
+    customNotes: [440.0, 0, 523.25, 493.88, 440.0, 392.0, 349.23, 392.0, 440.0, 523.25, 587.33, 523.25, 493.88, 440.0, 329.63, 0],
+    customBass: [110.0, 0, 0, 110.0, 87.31, 0, 0, 87.31, 65.41, 0, 0, 65.41, 82.41, 0, 110.0, 0],
+  },
+  {
+    id: 'free-thsh-buc-tranh-thang-sau',
+    title: 'Bức Tranh Tháng Sáu — Tinh Hà "Say Hi" (Chung Kết)',
+    artists: 'CoolKid, Wren Evans, Pháp Kiều, Đặng Hồng Hải',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết · Pop R&B',
+    region: 'Việt Nam · Tinh Hà "Say Hi"',
+    tier: 'free',
+    price: 0,
+    bpm: 112,
+    semitoneShift: 2,
+    melodyVariant: 1,
+    description: 'Tiết mục Chung Kết (Livestage 5) tươi sáng của CoolKid, Wren Evans, Pháp Kiều, Đặng Hồng Hải.',
+    lyrics: [
+      'Chắc đây là yêu vì người làm anh ngẩn ngơ mỗi sớm mai, dệt những thanh âm đắp lên bức tranh tình yêu,',
+      'Yêu đấy thương đấy vấn vương mãi theo cô nàng ẩm ương ấy, đầu lâng lâng trên mây,',
+      'Từ ngày em bước tới cho cuộc đời màu áo mới, để cô đơn nó ghen tuông với ta và nàng,',
+      'Anh mang tất cả chân thành đổi lấy trái tim em dành riêng cho anh.',
+    ],
+    lyricsEn: [
+      'Surely this is love leaving me daydreaming every sunrise, weaving bright melodies onto our canvas,',
+      'Fond and smitten chasing your playful heart, floating weightlessly above the clouds,',
+      'Since you arrived painting life in vibrant new hues even loneliness envies the two of us,',
+      'Offering every ounce of sincerity just to win your heart completely.',
+    ],
+    preset: 'pop',
+    customNotes: [523.25, 659.25, 587.33, 523.25, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 659.25, 783.99, 659.25, 587.33, 523.25],
+    customBass: [130.81, 0, 196.0, 0, 110.0, 0, 164.81, 0, 87.31, 0, 130.81, 0, 98.0, 0, 146.83, 0],
   },
   {
     id: 'free-thsh-casting',
     title: 'Casting — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Quang Hùng MasterD',
+    artists: 'Quang Hùng MasterD (ft. Pháo Northside)',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 124,
     semitoneShift: 3,
     melodyVariant: 2,
-    description: 'Tiết mục Chung kết Solo của Quán quân Quang Hùng MasterD (hỗ trợ: Pháo Northside).',
+    description: 'Tiết mục Chung kết Solo của Quang Hùng MasterD (hỗ trợ: Pháo Northside) tại Tinh Hà "Say Hi".',
     lyrics: [
-      'Ánh đèn máy quay bật sáng cho vai diễn xuất sắc nhất đời mình,',
-      'Từng giai điệu bắt tai mang đậm dấu ấn sáng tạo riêng biệt,',
-      'Tự tin bước lên sân khấu lớn chinh phục ngôi vị Quán quân,',
-      'Ghi tên vào trang sử vàng rực rỡ bằng tài năng và nhiệt huyết.',
+      'Em ơi có khi nào con tim này lỡ lạc vào ngàn vì sao kiêu sa lấp lánh trong đôi mắt em,',
+      'Gọi cho anh khi em muốn khóc anh sẽ bay nhanh như cơn lốc xóa sạch bao nỗi buồn trong em,',
+      'Giận hờn nhau xin em đừng block, bao ngày qua xem như công cốc đừng xem anh như kẻ ngốc,',
+      'Nếu anh là nhân vật chính trong phim ngôn tình, là đạo diễn em có đặc cách cho anh casting?',
     ],
     lyricsEn: [
-      'Stage spotlights turn on for the defining role of a lifetime,',
-      'Catchy signature melodies reveal fearless creative brilliance,',
-      'Step boldly onto the grand stage claiming the champion crown,',
-      'Etch your name in gold through pure talent and burning passion.',
+      'Oh darling has my heart wandered among a thousand sparkling stars shining inside your eyes,',
+      'Call me whenever you want to cry and I will race swift as wind to sweep sorrow away,',
+      'Never block me when upset leaving all those days wasted — do not treat me like a fool,',
+      'If I starred as lead in your romance film, as director would you pass me through casting?',
     ],
     preset: 'trap',
+    customNotes: [587.33, 698.46, 783.99, 698.46, 587.33, 0, 523.25, 587.33, 698.46, 880.0, 783.99, 698.46, 587.33, 523.25, 440.0, 0],
+    customBass: [146.83, 0, 146.83, 0, 110.0, 0, 110.0, 0, 116.54, 0, 116.54, 0, 130.81, 0, 146.83, 0],
   },
   {
     id: 'free-thsh-tell-me-why',
     title: 'Tell Me Why — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Dương Domic',
+    artists: 'Dương Domic',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 116,
     semitoneShift: 1,
     melodyVariant: 1,
-    description: 'Tiết mục Chung kết Solo đầy bùng nổ của Á quân Dương Domic tại Tinh Hà "Say Hi".',
+    description: 'Tiết mục Chung kết Solo của Dương Domic tại Tinh Hà "Say Hi".',
     lyrics: [
-      'Đặt câu hỏi cho chính mình để tìm ra đáp án chân thật nhất,',
-      'Giọng hát nội lực vang vọng làm bừng sáng cả đêm chung kết,',
-      'Mỗi khó khăn qua đi đều giúp đôi cánh ước mơ thêm cứng cáp,',
-      'Tiến thẳng về phía ánh sáng rực rỡ của thành công.',
+      'Đề bài này sai hay do anh sai sao cứ mãi vô nghiệm giữa bao dòng suy nghĩ ngổn ngang,',
+      'Tell me why why, anh tìm mọi công thức vẫn không tìm ra em ở nơi đâu,',
+      'Đêm dài trôi qua từng phép thử đều quay về con số không lạnh lẽo,',
+      'Tell me why, hãy nói một lời cho anh biết đáp án thật sự của trái tim em.',
     ],
     lyricsEn: [
-      'Ask every bold question until you uncover the brightest truth,',
-      'Powerful vocals soar high illuminating the grand finale night,',
-      'Every hurdle conquered strengthens your wings for higher flight,',
-      'March straight toward the shining horizon of success.',
+      'Is this equation flawed or did I miscalculate, forever left with no solution in tangled thoughts,',
+      'Tell me why, searching every known formula yet still unable to solve where you are,',
+      'Long nights tick by as every experiment returns back to a cold zero,',
+      'Tell me why — speak one honest word revealing the real answer inside your heart.',
     ],
     preset: 'pop',
+    customNotes: [493.88, 587.33, 659.25, 0, 739.99, 659.25, 587.33, 493.88, 440.0, 523.25, 587.33, 659.25, 587.33, 523.25, 493.88, 0],
+    customBass: [123.47, 0, 123.47, 0, 98.0, 0, 98.0, 0, 110.0, 0, 110.0, 0, 82.41, 0, 98.0, 0],
   },
   {
     id: 'free-thsh-top-1',
     title: 'TOP 1 (Trong Mắt Em) — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo buitruonglinh',
+    artists: 'buitruonglinh',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 108,
     semitoneShift: 2,
     melodyVariant: 3,
-    description: 'Tiết mục Chung kết Solo ngọt ngào của buitruonglinh tại Live Stage 5.',
+    description: 'Tiết mục Chung kết Solo của buitruonglinh tại Live Stage 5 Tinh Hà "Say Hi".',
     lyrics: [
-      'Luôn phấn đấu giữ vững vị trí số một bằng sự tử tế và tài năng,',
-      'Giai điệu ngọt ngào sâu lắng sưởi ấm trái tim người nghe,',
-      'Nỗ lực từng ngày để luôn tự hào khi nhìn vào ánh mắt tin yêu,',
-      'Vững bước lên bục cao nhất với nụ cười rạng rỡ.',
+      'Chẳng cần đứng đầu bảng xếp hạng thế giới, anh chỉ mong được làm Top 1 ở trong mắt em,',
+      'Dịu dàng giữ lấy từng khoảnh khắc bình yên khi hai bàn tay khẽ đan vào nhau,',
+      'Bao sóng gió ngoài kia đều hóa nhỏ bé khi nhìn thấy nụ cười em tỏa nắng,',
+      'Trong mắt em anh mãi là người duy nhất chẳng gì thay thế được.',
     ],
     lyricsEn: [
-      'Strive every day to earn top rank through kindness and skill,',
-      'Sweet heartfelt melodies wrap listeners in genuine warmth,',
-      'Work tirelessly to shine brightly in those trusting eyes,',
-      'Step proudly onto the top podium with a radiant smile.',
+      'Never mind topping global charts, I only wish to stay number one in your eyes,',
+      'Tenderly holding every peaceful moment when our fingers gently intertwine,',
+      'All storms outside shrink away the instant your bright smile lights the room,',
+      'Inside your eyes I hope to remain the irreplaceable one forever.',
     ],
     preset: 'pop',
+    customNotes: [523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 0, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 0],
+    customBass: [130.81, 0, 196.0, 0, 146.83, 0, 220.0, 0, 110.0, 0, 164.81, 0, 87.31, 0, 98.0, 0],
   },
   {
     id: 'free-thsh-1000-thac-mac',
     title: '1000 Thắc Mắc — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo HURRYKNG',
+    artists: 'HURRYKNG (ft. Vương Bình)',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 98,
     semitoneShift: -1,
     melodyVariant: 0,
-    description: 'Tiết mục Chung kết Solo của HURRYKNG (hỗ trợ: Vương Bình) tại Tinh Hà "Say Hi".',
+    description: 'Tiết mục Chung kết Solo của HURRYKNG (ft. Vương Bình) tại Tinh Hà "Say Hi".',
     lyrics: [
-      'Một nghìn câu hỏi lớn dẫn lối ta khám phá thế giới rộng mở,',
-      'Lời rap tinh tế hòa cùng giọng hát ấm áp đầy chiều sâu,',
-      'Không ngại tò mò tìm hiểu đến tận cùng gốc rễ tri thức,',
-      'Mỗi câu trả lời đúng mang lại niềm vui bất tận.',
+      'Một nghìn thắc mắc xoay quanh câu chuyện hai ta chẳng biết hỏi ai cho thấu hết,',
+      'Từ những ngày ngây ngô đầu tiên đến khi trưởng thành vẫn giữ nguyên sự chân thành,',
+      'Flow rap tự sự hòa cùng giọng hát ấm áp gợi lại bao câu hỏi chưa có lời đáp,',
+      'Để âm nhạc thay lời giải bày tất cả nỗi lòng bấy lâu cất giữ.',
     ],
     lyricsEn: [
-      'A thousand curious questions guide us through a boundless world,',
-      'Thoughtful lyricism blends seamlessly with warm soulful vocals,',
-      'Never hesitate to explore deep down to the roots of wisdom,',
-      'Every solved question sparks pure joy and steady confidence.',
+      'A thousand lingering questions swirl around our story with nobody else able to explain,',
+      'From naive early days into growing older still keeping every ounce of honesty,',
+      'Reflective rap verses blend with warm vocals echoing questions still awaiting answers,',
+      'Letting music softly voice everything held quiet inside the heart.',
     ],
     preset: 'lofi',
+    customNotes: [440.0, 493.88, 523.25, 440.0, 392.0, 440.0, 493.88, 0, 523.25, 587.33, 659.25, 587.33, 523.25, 493.88, 440.0, 0],
+    customBass: [110.0, 0, 164.81, 0, 98.0, 0, 146.83, 0, 87.31, 0, 130.81, 0, 82.41, 0, 110.0, 0],
   },
   {
     id: 'free-thsh-vo-tinh-danh-roi',
     title: 'Vô Tình Đánh Rơi — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Captain Boy',
+    artists: 'Captain Boy',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
@@ -1086,293 +1267,412 @@ export const SPIN_MUSIC_CATALOG: SpinMusicTrack[] = [
     melodyVariant: 2,
     description: 'Tiết mục Chung kết Solo của Captain Boy tại Live Stage 5 Tinh Hà "Say Hi".',
     lyrics: [
-      'Nhặt lại những mảnh ghép cảm xúc vô tình rơi trên lối cũ,',
-      'Biến từng nốt nhạc nhẹ nhàng thành chiếc cầu nối ước mơ,',
-      'Chậm rãi lắng nghe nhịp tim để chọn đúng con đường tỏa sáng,',
-      'Mọi cố gắng âm thầm rồi sẽ nở hoa rực rỡ.',
+      'Hà Nội lang thang chiều nay cớ sao chẳng thấy em ở đây, tình cảm lâu nay chỉ thế thôi à,',
+      'Chợt nhận ra nước mắt rơi trong lòng anh mới biết tình yêu ấy chỉ có ở đa vũ trụ,',
+      'Dù gì thì anh cũng vẫn phải bước tiếp thôi, giật mình nhận ra anh đã vô tình đánh rơi,',
+      'Đánh rơi bông tuyết trên đời, chẳng có cơ hội anh đã đánh mất em rồi.',
     ],
     lyricsEn: [
-      'Gather every precious memory gently dropped along yesterday path,',
-      'Turn delicate melodies into bright bridges toward your dreams,',
-      'Listen closely to your heartbeat to choose the shining road,',
-      'Every quiet effort blooms brightly when its season arrives.',
+      'Wandering Hanoi streets this evening wondering why you are nowhere in sight,',
+      'Swallowing quiet tears realizing our love could only survive in some alternate universe,',
+      'No matter what I must keep walking on, startled to realize I accidentally dropped you,',
+      'Dropped a delicate snowflake in this life, missing my chance and losing you forever.',
     ],
     preset: 'pop',
+    customNotes: [392.0, 440.0, 523.25, 493.88, 440.0, 392.0, 329.63, 0, 392.0, 440.0, 523.25, 587.33, 523.25, 493.88, 440.0, 0],
+    customBass: [130.81, 0, 196.0, 0, 98.0, 0, 146.83, 0, 110.0, 0, 164.81, 0, 87.31, 0, 98.0, 0],
   },
   {
     id: 'free-thsh-yeu',
     title: 'YEU — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Wren Evans',
+    artists: 'Wren Evans (ft. itsnk)',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 122,
     semitoneShift: 4,
     melodyVariant: 1,
-    description: 'Tiết mục Chung kết Solo mang màu sắc điện tử thời thượng của Wren Evans.',
+    description: 'Tiết mục Chung kết Solo điện tử phá cách của Wren Evans (ft. itsnk) tại Tinh Hà "Say Hi".',
     lyrics: [
-      'Ba chữ đơn giản nhưng chứa đựng cả bầu trời cảm xúc mãnh liệt,',
-      'Chất nhạc synth hiện đại phá cách tạo nên làn gió tươi mới,',
-      'Yêu hết mình từng trang sách từng phút giây học tập sáng tạo,',
-      'Biến đam mê thành sức mạnh phi thường chinh phục đỉnh cao.',
+      'Bóng dáng em yêu kiều mình đăm chiêu nhìn em phiêu chẳng thể phớt lờ,',
+      'Tình đơn phương mình đã tới đây rồi anh muốn thấy em quan tâm đừng có để mình bơ vơ,',
+      'Nhịp synth bùng cháy cuốn theo từng rung động chân thật không giấu giếm,',
+      'Ba chữ đơn giản mà gói trọn cả bầu trời cảm xúc dành cho em.',
     ],
     lyricsEn: [
-      'Three simple letters holding a universe of vibrant feeling,',
-      'Avant-garde synth grooves bring a bold fresh wave of sound,',
-      'Love every creative study hour with wholehearted passion,',
-      'Turn deep dedication into unstoppable strength reaching the top.',
+      'Watching your graceful silhouette leaves me spellbound unable to look away,',
+      'Secret devotion brought me right here hoping you notice instead of leaving me adrift,',
+      'Electric synth waves carry raw unfiltered heartbeat rhythms straight into the night,',
+      'Three simple letters holding an entire sky full of affection for you.',
     ],
     preset: 'synthwave',
+    customNotes: [587.33, 587.33, 739.99, 880.0, 739.99, 659.25, 587.33, 0, 659.25, 739.99, 880.0, 987.77, 880.0, 739.99, 659.25, 0],
+    customBass: [146.83, 146.83, 146.83, 146.83, 110.0, 110.0, 110.0, 110.0, 123.47, 123.47, 123.47, 123.47, 98.0, 98.0, 98.0, 98.0],
   },
   {
     id: 'free-thsh-khong-tin-vao-anh',
-    title: 'Không Tin Vào Anh Thì Anh Đây Tin Vào Ai — Tinh Hà "Say Hi"',
-    genre: 'Tinh Hà "Say Hi" · Solo WEAN',
+    title: 'Không Tin Vào Anh Thì Anh Đây Tin Vào Ai — Tinh Hà "Say Hi" (Chung Kết Solo)',
+    artists: 'WEAN',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 130,
     semitoneShift: -2,
     melodyVariant: 3,
-    description: 'Tiết mục Chung kết Solo cực chất đầy tự tin của WEAN tại Live Stage 5.',
+    description: 'Tiết mục Chung kết Solo của WEAN tại Live Stage 5 Tinh Hà "Say Hi".',
     lyrics: [
-      'Đặt trọn niềm tin vào bản lĩnh và hành trình ta đã chọn,',
-      'Flow rap dứt khoát thổi bay mọi nghi ngờ còn vương vấn,',
-      'Tự tay mở khóa tương lai bằng chính thực lực của bản thân,',
-      'Đứng vững giữa bão giông để vươn tới ánh mặt trời.',
+      'Âm nhạc anh từ tim âm nhạc anh nào đâu từ stream, cứ thấy núi là trèo rồi cứ thế vượt đèo,',
+      'Sau bao lần đi kiếm nó anh công nhận anh hiếm có, ăn no mà đói mau dù chưa bao giờ đói flow,',
+      'Baby woah không tin vào anh thì anh đây tin vào ai, không tin vào anh tin vào ai,',
+      'Tự tin bước lên bằng chính con người thật và niềm đam mê cháy bỏng của mình.',
     ],
     lyricsEn: [
-      'Place complete faith inside the courage and path you chose,',
-      'Confident rapid-fire flow sweeps every lingering doubt away,',
-      'Unlock your own bright future through authentic hard-won skill,',
-      'Stand tall through any storm rising smoothly into sunlight.',
+      'My music comes straight from the heart never chased for streams, climbing every mountain peak ahead,',
+      'Through countless miles I earned my rare voice, forever hungry to drop razor-sharp flows,',
+      'If I do not believe in myself then who on earth am I supposed to trust,',
+      'Standing tall on authentic truth and burning creative passion.',
     ],
     preset: 'trap',
+    customNotes: [523.25, 0, 523.25, 622.25, 587.33, 523.25, 466.16, 0, 523.25, 622.25, 698.46, 622.25, 587.33, 523.25, 466.16, 0],
+    customBass: [65.41, 0, 65.41, 0, 77.78, 0, 77.78, 0, 58.27, 0, 58.27, 0, 65.41, 0, 77.78, 0],
   },
   {
     id: 'free-thsh-cho-chut',
     title: 'Chờ Chút... — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo CONGB',
+    artists: 'CONGB',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 118,
     semitoneShift: 5,
     melodyVariant: 0,
-    description: 'Tiết mục Chung kết Solo sôi động trẻ trung của CONGB tại Tinh Hà "Say Hi".',
+    description: 'Tiết mục Chung kết Solo của CONGB tại Live Stage 5 Tinh Hà "Say Hi".',
     lyrics: [
-      'Chờ một chút thôi điều kỳ diệu tuyệt vời nhất sắp sửa xuất hiện,',
-      'Nụ cười rạng rỡ mang nguồn năng lượng tích cực lan tỏa khắp nơi,',
-      'Mỗi bước nhảy tràn đầy sức sống tiếp thêm hứng khởi ôn bài,',
-      'Sẵn sàng bùng nổ khi cánh cổng phần thưởng mở ra.',
+      'Đêm đêm anh vẫn ngồi đếm còn bao tháng ngày trôi qua thì mình sẽ hết yêu xa,',
+      'Trời bên ấy tạnh mưa chưa vẫn còn đây một chút nắng gửi đến em thay anh ở bên cạnh em,',
+      'Chờ anh chút thôi khi mùa đông vừa sang xếp lại hết ngổn ngang rồi anh sẽ tìm tới,',
+      'Vẫn gần em thôi dù xa cách khung trời, bước thêm vài bước anh đã về đây rồi.',
     ],
     lyricsEn: [
-      'Hold on just a second the greatest wonder is about to appear,',
-      'Bright smiles radiate waves of positive energy everywhere,',
-      'Lively rhythms fill every study session with pure excitement,',
-      'Ready to shine brightly as the reward gates swing wide open.',
+      'Night after night I count how many days remain until long distance finally ends,',
+      'Has the rain stopped where you are — sending warm sunshine across to keep you company,',
+      'Hold on just a little longer as winter arrives, tidying every worry till I rush to your side,',
+      'Still close at heart despite distant skies, just a few more steps and I am home.',
     ],
     preset: 'pop',
+    customNotes: [659.25, 783.99, 880.0, 0, 783.99, 659.25, 587.33, 659.25, 783.99, 880.0, 987.77, 880.0, 783.99, 659.25, 587.33, 0],
+    customBass: [130.81, 0, 130.81, 0, 146.83, 0, 146.83, 0, 164.81, 0, 164.81, 0, 110.0, 0, 146.83, 0],
   },
   {
     id: 'free-thsh-do-4-love',
     title: 'Do 4 Love — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Cody Nam Võ',
+    artists: 'Cody Nam Võ',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 125,
     semitoneShift: 2,
     melodyVariant: 2,
-    description: 'Tiết mục Chung kết Solo bùng nổ vũ đạo của Cody Nam Võ tại Live Stage 5.',
+    description: 'Tiết mục Chung kết Solo vũ đạo bùng nổ của Cody Nam Võ tại Live Stage 5.',
     lyrics: [
-      'Làm hết mình vì đam mê lớn cháy bỏng trong lồng ngực,',
-      'Giai điệu dance bốc lửa nâng nhịp tim lên cao hứng khởi,',
-      'Không ngại thử thách mới để mỗi ngày đều tiến bộ vượt bậc,',
-      'Nhận về thành quả ngọt ngào xứng đáng với bao công sức.',
+      'I am so lonely, màn sương mù che phủ kín cả lối về, tìm em mà sao anh lại không thấy,',
+      'Hằng đêm thầm mong được em cạnh bên để không lạnh buốt đôi vai,',
+      'Anh đi từng bước chậm nhưng anh sẽ không dừng chân, so do not you ever give up,',
+      'Hãy theo anh baby, follow me — tất cả những gì anh làm đều vì tình yêu.',
     ],
     lyricsEn: [
-      'Give everything you have for the burning passion inside your chest,',
-      'High-energy dance beats raise your spirit to peak excitement,',
-      'Embrace bold new challenges growing stronger day by day,',
-      'Claim sweet rewards worthy of all your dedicated effort.',
+      'Mist blankets the path home as I wander lonely searching everywhere for a glimpse of you,',
+      'Nightly wishing you were beside me keeping the winter chill away from my shoulders,',
+      'Taking steady steps forward without ever halting my stride, never giving up,',
+      'Follow my lead tonight — every move I make is purely out of love.',
     ],
     preset: 'edm',
+    customNotes: [587.33, 698.46, 783.99, 0, 880.0, 783.99, 698.46, 587.33, 523.25, 587.33, 698.46, 783.99, 880.0, 783.99, 698.46, 0],
+    customBass: [146.83, 146.83, 116.54, 116.54, 130.81, 130.81, 110.0, 110.0, 146.83, 146.83, 116.54, 116.54, 130.81, 130.81, 110.0, 110.0],
   },
   {
     id: 'free-thsh-2179',
     title: '2179 — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo JSOL',
+    artists: 'JSOL',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 114,
     semitoneShift: 1,
     melodyVariant: 3,
-    description: 'Tiết mục Chung kết Solo mang âm hưởng tương lai của JSOL tại Live Stage 5.',
+    description: 'Tiết mục Chung kết Solo mang màu sắc viễn tưởng của JSOL tại Live Stage 5 Tinh Hà "Say Hi".',
     lyrics: [
-      'Du hành tới tương lai nơi công nghệ và âm nhạc hòa làm một,',
-      'Ánh sáng viễn tưởng rực rỡ soi chiếu hành trình khám phá mới,',
-      'Học hôm nay để làm chủ thế giới rộng lớn ngày mai,',
-      'Bước đi hiên ngang mở ra kỷ nguyên tri thức thông minh.',
+      'Du hành xuyên thời gian đến năm hai một bảy chín giữa không gian rực rỡ ánh sao,',
+      'Dẫu thế giới ngoài kia thay hình đổi dạng qua hàng trăm năm dài đằng đẵng,',
+      'Ký ức và lời hẹn ước ngày hôm nay vẫn phát sáng như tín hiệu vượt thiên hà,',
+      'Gửi lại một bản tình ca tương lai cho người anh luôn thương nhớ.',
     ],
     lyricsEn: [
-      'Voyage toward the future where music and vision merge as one,',
-      'Futuristic neon skies illuminate bold new realms of discovery,',
-      'Master wisdom today to shape tomorrow brilliant world,',
-      'Step forward boldly launching a smart new age of knowledge.',
+      'Voyaging forward across time into 2179 beneath luminous futuristic constellations,',
+      'Though cities and skies transform beyond recognition across an entire century,',
+      'Today cherished promises still beam brightly like signals crossing deep space,',
+      'Leaving behind a timeless future love song for the one always in mind.',
     ],
     preset: 'synthwave',
+    customNotes: [440.0, 587.33, 659.25, 880.0, 659.25, 587.33, 523.25, 440.0, 493.88, 659.25, 783.99, 987.77, 783.99, 659.25, 587.33, 0],
+    customBass: [110.0, 110.0, 110.0, 110.0, 98.0, 98.0, 98.0, 98.0, 87.31, 87.31, 87.31, 87.31, 82.41, 82.41, 82.41, 82.41],
   },
   {
     id: 'free-thsh-bot-xinh-yeu',
     title: 'Bớt Xinh Yêu — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Pháp Kiều',
+    artists: 'Pháp Kiều',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 128,
     semitoneShift: 3,
     melodyVariant: 1,
-    description: 'Tiết mục Chung kết Solo cá tính và sắc sảo của Pháp Kiều tại Tinh Hà "Say Hi".',
+    description: 'Tiết mục Chung kết Solo cuốn hút của Pháp Kiều tại Live Stage 5 Tinh Hà "Say Hi".',
     lyrics: [
-      'Tỏa sáng tự tin với cá tính độc đáo không hòa lẫn vào đâu,',
-      'Nhịp điệu thời thượng đầy năng lượng khuấy động cả bầu không khí,',
-      'Thông minh sắc sảo xử lý nhanh gọn mọi tình huống bất ngờ,',
-      'Khẳng định dấu ấn riêng rực rỡ trên mọi đấu trường.',
+      'Đồ rê mi pha ly sangria khi em yêu đang đi qua, lỡ anh muốn ở đây cả đêm,',
+      'Mùi hương ấy nồng nàn làm xao xuyến, là anh say em chứ không phải say men,',
+      'Bớt xinh lại bớt xinh yêu lại đi, bớt xinh lại em bớt xinh anh bớt nhìn,',
+      'Nhịp trap sắc sảo hòa cùng điệu nhảy quyến rũ khuấy đảo cả khán phòng.',
     ],
     lyricsEn: [
-      'Sparkle boldly with fearless personality that stands apart,',
-      'Trendsetting high-energy beats electrify the whole atmosphere,',
-      'Sharp wit and speed handle every sudden twist effortlessly,',
-      'Stamp your unmistakable signature shine across every arena.',
+      'Do-re-mi pouring sweet sangria the moment you stroll by making me want to stay all night,',
+      'That captivating fragrance steals my breath — intoxicated by you, never by the glass,',
+      'Tone down that dazzling charm just a bit before I cannot take my eyes off you,',
+      'Sharp trap rhythms fuse with magnetic poise lighting up the whole arena.',
     ],
     preset: 'trap',
+    customNotes: [523.25, 587.33, 659.25, 698.46, 0, 659.25, 587.33, 523.25, 659.25, 698.46, 783.99, 698.46, 659.25, 587.33, 523.25, 0],
+    customBass: [73.42, 0, 73.42, 0, 82.41, 0, 82.41, 0, 65.41, 0, 65.41, 0, 73.42, 0, 82.41, 0],
   },
   {
     id: 'free-thsh-ta-khong-nen',
     title: 'Ta Không Nên — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Jaysonlei',
+    artists: 'Jaysonlei ft. Saabirose',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 90,
     semitoneShift: -3,
     melodyVariant: 2,
-    description: 'Tiết mục Chung kết Solo của Jaysonlei (ft. Saabirose) tại Live Stage 5.',
+    description: 'Tiết mục Chung kết Solo của Jaysonlei ft. Saabirose tại Live Stage 5 Tinh Hà "Say Hi".',
     lyrics: [
-      'Đừng bao giờ để sự lười biếng cản bước tiến của ngày hôm nay,',
-      'Giai điệu êm đềm nhắc ta giữ vững kỷ luật từng phút giây,',
-      'Tập trung hoàn thành mục tiêu nhỏ để dựng xây thành công lớn,',
-      'Vững tâm tiến bước về phía tương lai tươi sáng.',
+      'Ta không nên thấy nhau vào một ngày nắng vì sợ chói chang lên tiếng yêu từ con tim,',
+      'Ta không nên nắm tay vào một chiều mưa vì niềm đau sẽ đến sau ngàn lời hứa,',
+      'Tiếng yêu nơi ánh mặt trời rọi vào từng giọt lệ để thấy cuộc đời đang gọi mời,',
+      'Lý trí cấu xé bảo rằng ta không nên để con tim cả hai phải đau thương thêm.',
     ],
     lyricsEn: [
-      'Never let fleeting hesitation slow your progress down today,',
-      'Smooth calming melodies remind us to stay disciplined each hour,',
-      'Finish small daily goals carefully to build grand victories,',
-      'Keep moving steadily forward into a bright tomorrow.',
+      'We should not meet on a blazing sunny day lest bright light exposes every trembling beat,',
+      'We should not hold hands beneath evening rain fearing hurt behind countless promises,',
+      'Love bathed in sunlight glistens through falling tears as life keeps calling out,',
+      'Reason whispers torn warnings telling both hearts not to ache any deeper.',
     ],
     preset: 'lofi',
+    customNotes: [440.0, 523.25, 493.88, 440.0, 392.0, 349.23, 392.0, 0, 440.0, 493.88, 523.25, 587.33, 523.25, 493.88, 440.0, 0],
+    customBass: [110.0, 0, 164.81, 0, 87.31, 0, 130.81, 0, 98.0, 0, 146.83, 0, 82.41, 0, 110.0, 0],
   },
   {
     id: 'free-thsh-cay-cau-tinh-ai',
     title: 'Cây Cầu Tình Ái — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Sơn.K',
+    artists: 'Sơn.K (ft. Yeolan)',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 96,
     semitoneShift: 0,
     melodyVariant: 1,
-    description: 'Tiết mục Chung kết Solo giàu chất thơ dân gian của Sơn.K tại Tinh Hà "Say Hi".',
+    description: 'Tiết mục Chung kết Solo mang âm hưởng trữ tình của Sơn.K (ft. Yeolan) tại Tinh Hà "Say Hi".',
     lyrics: [
-      'Nhịp cầu nối liền hai bờ thương nhớ bằng âm nhạc dịu dàng,',
-      'Giai điệu ngọt ngào mang hơi thở quê hương thật gần gũi,',
-      'Kết nối bạn bè bốn phương cùng học hỏi và chia sẻ niềm vui,',
-      'Lan tỏa điều tốt đẹp qua từng bài ca đầy cảm xúc.',
+      'Đợi lá vào thu anh về gặp em, một chiều không mưa nắng rơi tóc mềm,',
+      'Đò ai qua sông ngóng trông màu mắt, mắt em cười thương nhớ ai,',
+      'Mắt em cười thương nhớ tôi — tình yêu là chi hỡi người tình ơi,',
+      'Cây cầu tình ái bắc qua dòng sông quê dịu dàng ngân vang câu hát.',
     ],
     lyricsEn: [
-      'A gentle musical bridge connects distant shores in warm harmony,',
-      'Sweet folk nuances bring the tender breath of home close by,',
-      'Unite learners from everywhere sharing knowledge and bright joy,',
-      'Spread kindness and inspiration through every heartfelt song.',
+      'Waiting until autumn leaves fall to meet you on a rainless afternoon with sunlight in your hair,',
+      'A riverboat glides quietly by watching your smiling eyes, wondering who they miss,',
+      'Smiling softly remembering me — oh love, what spell do you cast on this heart,',
+      'A gentle bridge of affection spans across calm waters echoing sweet folk melodies.',
     ],
     preset: 'folk',
+    customNotes: [523.25, 587.33, 659.25, 587.33, 523.25, 440.0, 392.0, 440.0, 523.25, 659.25, 783.99, 659.25, 587.33, 440.0, 392.0, 0],
+    customBass: [130.81, 0, 196.0, 0, 146.83, 0, 220.0, 0, 110.0, 0, 164.81, 0, 98.0, 0, 130.81, 0],
   },
   {
     id: 'free-thsh-ai-cung-muon-lam-phao-hoa',
     title: 'Ai Cũng Muốn Làm Pháo Hoa — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Đặng Hồng Hải',
+    artists: 'Đặng Hồng Hải',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 112,
     semitoneShift: 2,
     melodyVariant: 0,
-    description: 'Tiết mục Chung kết Solo bừng sáng khát vọng của Đặng Hồng Hải tại Live Stage 5.',
+    description: 'Tiết mục Chung kết Solo bừng sáng khát vọng của Đặng Hồng Hải tại Live Stage 5 Tinh Hà "Say Hi".',
     lyrics: [
-      'Ai cũng mang trong tim ước mơ được bung nở rực rỡ như pháo hoa,',
-      'Dù chỉ một khoảnh khắc trên bầu trời đêm cũng cháy hết mình,',
-      'Rèn luyện âm thầm hôm nay để ngày mai tỏa sáng muôn màu,',
-      'Thắp sáng niềm tự hào cho gia đình thầy cô và bạn bè.',
+      'Từng nghĩ phải rực rỡ trở thành vì sao sáng nhất mà bước chân thời gian khiến bao lần ta lung lay,',
+      'Ai cũng chỉ muốn mình được trở thành pháo hoa rực sáng ngay trong màn đêm giữa những tinh hà,',
+      'Nhưng sẽ có ai ở đây ngắm lấy bầu trời đêm nay như là anh thắp sáng hy vọng trong tim,',
+      'Và chẳng thể nào tàn nhanh, ngọn đuốc ấm áp nơi tình yêu luôn luôn cháy mãi.',
     ],
     lyricsEn: [
-      'Everyone carries a bright wish to bloom like midnight fireworks,',
-      'Even for one brilliant moment across the sky shine your brightest,',
-      'Train quietly today so tomorrow bursts in dazzling colors,',
-      'Ignite lasting pride for family teachers and lifelong friends.',
+      'Once dreaming of becoming the brightest star even when passing time tested every step,',
+      'Everyone longs to bloom like brilliant fireworks illuminating midnight skies among constellations,',
+      'Who will look up tonight watching the sky glow as I kindle warm hope deep inside,',
+      'Never fading out too fast, an eternal warm torch of love forever burning bright.',
     ],
     preset: 'epic',
+    customNotes: [440.0, 523.25, 659.25, 783.99, 880.0, 0, 783.99, 659.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 880.0, 783.99, 0],
+    customBass: [110.0, 0, 110.0, 164.81, 87.31, 0, 87.31, 130.81, 130.81, 0, 130.81, 196.0, 98.0, 0, 146.83, 0],
   },
   {
     id: 'free-thsh-1-ke-dang-thuong',
-    title: '1 Kẻ Đáng Thương 1 Người Đáng Trách — Tinh Hà "Say Hi"',
-    genre: 'Tinh Hà "Say Hi" · Solo CoolKid',
+    title: '1 Kẻ Đáng Thương 1 Người Đáng Trách — Tinh Hà "Say Hi" (Chung Kết Solo)',
+    artists: 'CoolKid (ft. Ánh Sáng AZA)',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 85,
     semitoneShift: -2,
     melodyVariant: 3,
-    description: 'Tiết mục Chung kết Solo giàu nội tâm của CoolKid tại Live Stage 5 Tinh Hà "Say Hi".',
+    description: 'Tiết mục Chung kết Solo giàu nội tâm của CoolKid (ft. Ánh Sáng AZA) tại Live Stage 5.',
     lyrics: [
-      'Khép lại những tiếc nuối cũ để mở lòng đón lấy bài học mới,',
-      'Tiếng đàn chậm rãi vỗ về tâm hồn sau giờ học căng thẳng,',
-      'Biết nhận ra thiếu sót để ngày một trưởng thành vững vàng,',
-      'Bước qua quá khứ hướng tới phiên bản hoàn hảo hơn.',
+      'Lòng vu vơ với mớ tâm sự rất đời, tình cảm em trao lâu nay chỉ là nhất thời,',
+      'Mây đen phủ trời nắng tắt một màu bi thương, quán cũ anh ghé vào lối cũ hoài niệm cô liêu,',
+      'Vậy ta phải trách kẻ vô tình hay là trách mình ngu ngốc trao em trọn trái tim,',
+      'Họ nhìn anh như một kẻ đáng thương, ương bướng đâm đầu thương kẻ đáng trách.',
     ],
     lyricsEn: [
-      'Close past regrets gently to welcome fresh lessons ahead,',
-      'Slow comforting keys soothe your tired spirit after hard study,',
-      'Learn honestly from every mistake to grow wiser and stronger,',
-      'Step beyond yesterday becoming the brightest version of yourself.',
+      'Drifting through quiet heavy thoughts realizing your fleeting affection lasted just a season,',
+      'Dark clouds gather as sunlight fades over the familiar old cafe filled with lonely echoes,',
+      'Should we blame the heartless one or blame ourselves for giving away a whole fragile heart,',
+      'Looking on as one pitiable fool stubbornly keeps loving someone unworthy of blame.',
     ],
     preset: 'lofi',
+    customNotes: [392.0, 440.0, 493.88, 440.0, 392.0, 329.63, 293.66, 0, 349.23, 392.0, 440.0, 392.0, 349.23, 329.63, 293.66, 0],
+    customBass: [82.41, 0, 123.47, 0, 110.0, 0, 164.81, 0, 87.31, 0, 130.81, 0, 98.0, 0, 82.41, 0],
   },
   {
     id: 'free-thsh-u-thi-anh-da-lon',
     title: 'Ừ Thì Anh Đã Lớn — Tinh Hà "Say Hi" (Chung Kết Solo)',
-    genre: 'Tinh Hà "Say Hi" · Solo Xuân Định K.Y',
+    artists: 'Xuân Định K.Y',
+    genre: 'Tinh Hà "Say Hi" · Chung Kết Solo',
     region: 'Việt Nam · Tinh Hà "Say Hi"',
     tier: 'free',
     price: 0,
     bpm: 95,
     semitoneShift: 1,
     melodyVariant: 2,
-    description: 'Tiết mục Chung kết Solo trưởng thành sâu lắng của Xuân Định K.Y tại Tinh Hà "Say Hi".',
+    description: 'Tiết mục Chung kết Solo của Xuân Định K.Y tại Live Stage 5 Tinh Hà "Say Hi".',
     lyrics: [
-      'Thời gian trôi qua giúp ta biết trân trọng từng phút giây quý giá,',
-      'Trưởng thành hơn sau mỗi kỳ thi và những đêm miệt mài đèn sách,',
-      'Biến ước mơ tuổi nhỏ thành trách nhiệm vững vàng hôm nay,',
-      'Mỉm cười bước tiếp trên con đường rộng mở phía trước.',
+      'Lối vào tim em hơi quanh co nhiều cạm bẫy lấp ló bày trò chẳng điều gì cản được tình anh,',
+      'Người hẹn anh sang bên Đông mà người chạy sang bên Tây, khi con tim chẳng muốn nghe lời,',
+      'Đừng vờn anh như thế bé anh chẳng chịu được đâu, mới gặp nhau mà sao em cứ vẩn vơ trong đầu,',
+      'Ừ thì anh đã lớn bé đừng có phụ tình anh, dập dìu như con sóng đánh em vỗ về lòng anh.',
     ],
     lyricsEn: [
-      'Passing seasons teach us to treasure every precious hour,',
-      'Growing wiser after every exam and dedicated midnight study,',
-      'Turn childhood dreams into steady purpose standing strong today,',
-      'Smile warmly walking forward down the wide-open road ahead.',
+      'The path to your heart winds through playful twists yet nothing holds my devotion back,',
+      'Promising to meet in the east while dashing west whenever a restless heart refuses rules,',
+      'Quit teasing me like that before I lose my cool — just met yet filling every thought,',
+      'Yes I have grown up so never break my trust, let gentle waves soothe my beating heart.',
     ],
     preset: 'pop',
+    customNotes: [523.25, 587.33, 659.25, 587.33, 523.25, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 493.88, 0],
+    customBass: [130.81, 0, 130.81, 0, 98.0, 0, 98.0, 0, 110.0, 0, 110.0, 0, 87.31, 0, 98.0, 0],
+  },
+  {
+    id: 'free-thsh-the-stars',
+    title: 'The Stars — Anh Trai "Say Hi" (Theme Song Mùa 1)',
+    artists: '30 Anh Trai "Say Hi"',
+    genre: 'Vũ Trụ "Say Hi" · Theme Anthem',
+    region: 'Việt Nam · Vũ Trụ "Say Hi"',
+    tier: 'free',
+    price: 0,
+    bpm: 126,
+    semitoneShift: 4,
+    melodyVariant: 0,
+    description: 'Ca khúc chủ đề chính thức của Anh Trai "Say Hi" Mùa 1, hòa giọng bùng nổ cùng 30 Anh Trai.',
+    lyrics: [
+      'Bầu trời đêm bừng sáng bởi ánh hào quang của những ngôi sao không ngại thử thách,',
+      'Đứng chung một sân khấu cất cao lời ca tuổi trẻ rực rỡ chẳng thể phai mờ,',
+      'Vươn tay chạm tới những vì tinh tú sáng nhất giữa biển lightstick lung linh,',
+      'Say Hi chào đón hành trình mới viết nên kỳ tích âm nhạc Việt Nam.',
+    ],
+    lyricsEn: [
+      'Midnight skies blaze bright with radiant starlight from fearless dreamers,',
+      'Standing together on one grand stage raising youthful anthems that never fade,',
+      'Reaching skyward to touch the brightest stars above shimmering oceans of lightsticks,',
+      'Say Hi to a bold new chapter writing milestones across Vietnamese music.',
+    ],
+    preset: 'epic',
+    customNotes: [523.25, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25, 783.99, 880.0, 987.77, 1046.5, 880.0, 783.99, 659.25, 587.33, 0],
+    customBass: [130.81, 0, 130.81, 0, 110.0, 0, 110.0, 0, 87.31, 0, 87.31, 0, 98.0, 0, 98.0, 0],
+  },
+  {
+    id: 'free-thsh-all-eyes-on-us',
+    title: 'All Eyes On Us — Anh Trai "Say Hi" Mùa 2 (Final Stage)',
+    artists: '30 Anh Trai "Say Hi" Mùa 2',
+    genre: 'Vũ Trụ "Say Hi" · Future Bass EDM',
+    region: 'Việt Nam · Vũ Trụ "Say Hi"',
+    tier: 'free',
+    price: 0,
+    bpm: 128,
+    semitoneShift: 1,
+    melodyVariant: 3,
+    description: 'Ca khúc trình diễn chung đêm Chung Kết của 30 Anh Trai "Say Hi" Mùa 2.',
+    lyrics: [
+      'Mọi ánh nhìn đều hướng về tâm điểm sân khấu rực lửa trong đêm chung kết,',
+      'Từng bước nhảy đồng điệu bùng nổ năng lượng mạnh mẽ chẳng thể cản bước,',
+      'All eyes on us — tỏa khí chất dẫn đầu khẳng định bản lĩnh thế hệ mới,',
+      'Cùng nhau nâng cúp vinh quang giữa biển reo hò rực sáng.',
+    ],
+    lyricsEn: [
+      'All eyes lock straight onto the blazing grand finale stage tonight,',
+      'Synchronized choreography unleashes unstoppable electric momentum across the arena,',
+      'All eyes on us — radiating bold leadership and fearless next-generation flair,',
+      'Celebrating radiant triumph together beneath thunderous cheers.',
+    ],
+    preset: 'edm',
+    customNotes: [659.25, 659.25, 783.99, 880.0, 659.25, 0, 587.33, 659.25, 783.99, 880.0, 1046.5, 880.0, 783.99, 659.25, 587.33, 0],
+    customBass: [110.0, 110.0, 87.31, 87.31, 130.81, 130.81, 98.0, 98.0, 110.0, 110.0, 87.31, 87.31, 130.81, 130.81, 98.0, 98.0],
+  },
+  {
+    id: 'free-thsh-the-real-aura',
+    title: 'The Real Aura — Em Xinh "Say Hi" (Theme Song)',
+    artists: 'Dàn Em Xinh "Say Hi"',
+    genre: 'Vũ Trụ "Say Hi" · Synthwave',
+    region: 'Việt Nam · Vũ Trụ "Say Hi"',
+    tier: 'free',
+    price: 0,
+    bpm: 120,
+    semitoneShift: -3,
+    melodyVariant: 1,
+    description: 'Ca khúc chủ đề The Real Aura thuộc chương trình Em Xinh "Say Hi" trong Vũ Trụ "Say Hi".',
+    lyrics: [
+      'Tỏa ra hào quang chân thật từ chính phong cách và bản lĩnh riêng biệt,',
+      'Ánh đèn neon rực rỡ phản chiếu nét cuốn hút đầy tự tin trên sân khấu,',
+      'Không rập khuôn bất kỳ ai, mỗi cô gái là một mảnh ghép tỏa sáng độc bản,',
+      'The Real Aura — bừng sáng rạng ngời trong từng giai điệu hiện đại.',
+    ],
+    lyricsEn: [
+      'Radiating an authentic golden aura born from fearless originality and poise,',
+      'Bright neon lights reflect magnetic confidence shining across the stage,',
+      'Breaking every mold as each artist sparkles with unmistakable individuality,',
+      'The Real Aura — glowing brightly through sleek modern synth grooves.',
+    ],
+    preset: 'synthwave',
+    customNotes: [523.25, 659.25, 587.33, 523.25, 493.88, 523.25, 659.25, 783.99, 659.25, 587.33, 523.25, 493.88, 440.0, 523.25, 587.33, 0],
+    customBass: [110.0, 110.0, 110.0, 110.0, 130.81, 130.81, 130.81, 130.81, 87.31, 87.31, 87.31, 87.31, 98.0, 98.0, 98.0, 98.0],
   },
 
   // ======================== 100 BÀI NHẠC VIP ĐA THỂ LOẠI THẾ GIỚI ========================
@@ -3778,13 +4078,80 @@ export function playPresetSynthTick(
   ctx: AudioContext,
   preset: MusicSynthPreset,
   stepIndex: number,
-  track?: Pick<SpinMusicTrack, 'semitoneShift' | 'melodyVariant'>
+  track?: Pick<SpinMusicTrack, 'semitoneShift' | 'melodyVariant' | 'customNotes' | 'customBass'>
 ) {
   const now = ctx.currentTime;
   const barStep = stepIndex % 16;
   const chordIdx = Math.floor(barStep / 4);
   const shift = track?.semitoneShift || 0;
   const variant = track?.melodyVariant || 0;
+  const customNotes = track?.customNotes;
+  const customBass = track?.customBass;
+  const hasCustomMel = Boolean(customNotes && customNotes.length > 0);
+  const hasCustomBass = Boolean(customBass && customBass.length > 0);
+
+  if (hasCustomMel && customNotes) {
+    const rawMel = customNotes[stepIndex % customNotes.length];
+    if (rawMel > 0) {
+      const cMel = shiftFreq(rawMel, shift);
+      switch (preset) {
+        case 'lofi':
+          triggerTone(ctx, now, cMel, 0.42, 'sine', 0.052, 1200);
+          break;
+        case 'rpg':
+        case 'classical':
+          triggerTone(ctx, now, cMel, 0.38, 'sine', 0.052, 2700);
+          break;
+        case 'bolero':
+          triggerTone(ctx, now, cMel, 0.52, 'sine', 0.058, 2100);
+          break;
+        case 'edm':
+          triggerTone(ctx, now, cMel, 0.22, 'sawtooth', 0.042, 3800);
+          break;
+        case 'synthwave':
+          triggerTone(ctx, now, cMel, 0.24, 'square', 0.034, 3000);
+          break;
+        case 'phonk':
+          triggerCowbell(ctx, now, cMel, 0.075);
+          break;
+        case 'rock':
+        case 'metal':
+          triggerTone(ctx, now, cMel, 0.21, 'sawtooth', 0.046, 2500, true);
+          break;
+        case 'indian':
+          triggerTone(ctx, now, cMel, 0.26, 'sawtooth', 0.038, 2600);
+          break;
+        case 'epic':
+          triggerTone(ctx, now, cMel, 0.4, 'sawtooth', 0.044, 2000);
+          break;
+        case 'celtic':
+        case 'afrobeat':
+          triggerTone(ctx, now, cMel, 0.25, 'sine', 0.055, 2800);
+          break;
+        default:
+          triggerTone(ctx, now, cMel, 0.28, 'triangle', 0.055, 3100);
+          break;
+      }
+    }
+  }
+
+  if (hasCustomBass && customBass) {
+    const rawBass = customBass[stepIndex % customBass.length];
+    if (rawBass > 0) {
+      const cBass = shiftFreq(rawBass, shift);
+      if (preset === 'edm' || preset === 'synthwave') {
+        triggerTone(ctx, now, cBass, 0.2, 'sawtooth', 0.062, 760);
+      } else if (preset === 'rock' || preset === 'metal') {
+        triggerTone(ctx, now, cBass, 0.2, 'sawtooth', 0.055, 1100, true);
+      } else if (preset === 'phonk' || preset === 'trap') {
+        triggerTone(ctx, now, cBass, 0.36, 'sine', 0.12, 320, preset === 'phonk');
+      } else if (preset === 'lofi' || preset === 'bolero' || preset === 'reggae' || preset === 'latin') {
+        triggerTone(ctx, now, cBass, 0.32, 'sine', 0.075, 680);
+      } else {
+        triggerTone(ctx, now, cBass, 0.28, 'triangle', 0.07, 720);
+      }
+    }
+  }
 
   switch (preset) {
     case 'lofi': {
@@ -3823,9 +4190,11 @@ export function playPresetSynthTick(
       if (barStep === 0 || barStep === 6 || barStep === 8) triggerKick(ctx, now, 0.16, 110, 44);
       if (barStep === 4 || barStep === 12) triggerSnare(ctx, now, 0.06, false);
       if (barStep % 2 === 1) triggerHat(ctx, now, 0.022);
-      const lofiLead = [659.25, 0, 587.33, 523.25, 440, 0, 523.25, 493.88, 523.25, 0, 440, 392, 329.63, 0, 392, 440];
-      const n = pickMelNote(lofiLead, barStep, variant, shift);
-      if (n) triggerTone(ctx, now, n, 0.42, 'sine', 0.045, 1100);
+      if (!hasCustomMel) {
+        const lofiLead = [659.25, 0, 587.33, 523.25, 440, 0, 523.25, 493.88, 523.25, 0, 440, 392, 329.63, 0, 392, 440];
+        const n = pickMelNote(lofiLead, barStep, variant, shift);
+        if (n) triggerTone(ctx, now, n, 0.42, 'sine', 0.045, 1100);
+      }
       break;
     }
 
@@ -3837,9 +4206,11 @@ export function playPresetSynthTick(
         [164.81, 196, 246.94, 329.63],
       ];
       triggerTone(ctx, now, shiftFreq(harpSets[chordIdx][barStep % 4], shift), 0.3, 'triangle', 0.042, 2400);
-      const flute = [659.25, 659.25, 783.99, 880, 698.46, 0, 659.25, 587.33, 587.33, 659.25, 783.99, 587.33, 523.25, 0, 493.88, 440];
-      const f = pickMelNote(flute, barStep, variant, shift);
-      if (f) triggerTone(ctx, now, f, 0.34, 'sine', 0.052, 2600);
+      if (!hasCustomMel) {
+        const flute = [659.25, 659.25, 783.99, 880, 698.46, 0, 659.25, 587.33, 587.33, 659.25, 783.99, 587.33, 523.25, 0, 493.88, 440];
+        const f = pickMelNote(flute, barStep, variant, shift);
+        if (f) triggerTone(ctx, now, f, 0.34, 'sine', 0.052, 2600);
+      }
       if (barStep === 0 || barStep === 8) triggerKick(ctx, now, 0.14, 120, 52);
       if (barStep === 4 || barStep === 12) triggerHat(ctx, now, 0.025);
       break;
@@ -3866,16 +4237,20 @@ export function playPresetSynthTick(
       if (barStep === 0 || barStep === 6 || barStep === 8) triggerKick(ctx, now, 0.19, 145, 45);
       if (barStep === 4 || barStep === 12) triggerSnare(ctx, now, 0.09, true);
       triggerHat(ctx, now, barStep % 2 === 0 ? 0.035 : 0.018);
-      const popMel = [523.25, 659.25, 783.99, 783.99, 880, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 698.46, 659.25, 587.33, 523.25];
-      triggerTone(ctx, now, pickMelNote(popMel, barStep, variant, shift), 0.24, 'triangle', 0.048, 3400);
+      if (!hasCustomMel) {
+        const popMel = [523.25, 659.25, 783.99, 783.99, 880, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 698.46, 659.25, 587.33, 523.25];
+        triggerTone(ctx, now, pickMelNote(popMel, barStep, variant, shift), 0.24, 'triangle', 0.048, 3400);
+      }
       break;
     }
 
     case 'folk': {
-      const danTranh = [587.33, 440, 392, 329.63, 293.66, 392, 440, 587.33, 659.25, 587.33, 440, 392, 440, 329.63, 293.66, 0];
-      const f = pickMelNote(danTranh, barStep, variant, shift);
-      if (f) triggerTone(ctx, now, f, 0.36, 'triangle', 0.06, 2800);
-      if (barStep % 8 === 0) {
+      if (!hasCustomMel) {
+        const danTranh = [587.33, 440, 392, 329.63, 293.66, 392, 440, 587.33, 659.25, 587.33, 440, 392, 440, 329.63, 293.66, 0];
+        const f = pickMelNote(danTranh, barStep, variant, shift);
+        if (f) triggerTone(ctx, now, f, 0.36, 'triangle', 0.06, 2800);
+      }
+      if (!hasCustomBass && barStep % 8 === 0) {
         triggerTone(ctx, now, shiftFreq(barStep === 0 ? 146.83 : 196.0, shift), 1.4, 'sine', 0.055, 800);
       }
       if (barStep === 0 || barStep === 10) triggerKick(ctx, now, 0.1, 100, 55);
@@ -3884,18 +4259,22 @@ export function playPresetSynthTick(
 
     case 'cpop': {
       // Pentatonic Guzheng + Erhu vibrato feel
-      const guzheng = [523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 523.25, 587.33, 659.25, 880, 1046.5, 880, 783.99, 659.25, 587.33];
-      const gNote = pickMelNote(guzheng, barStep, variant, shift);
-      if (gNote) triggerTone(ctx, now, gNote, 0.32, 'triangle', 0.055, 3100);
-      if (barStep % 4 === 0) triggerTone(ctx, now, shiftFreq(chordIdx % 2 === 0 ? 130.81 : 196, shift), 0.9, 'sine', 0.05, 950);
+      if (!hasCustomMel) {
+        const guzheng = [523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 523.25, 587.33, 659.25, 880, 1046.5, 880, 783.99, 659.25, 587.33];
+        const gNote = pickMelNote(guzheng, barStep, variant, shift);
+        if (gNote) triggerTone(ctx, now, gNote, 0.32, 'triangle', 0.055, 3100);
+      }
+      if (!hasCustomBass && barStep % 4 === 0) triggerTone(ctx, now, shiftFreq(chordIdx % 2 === 0 ? 130.81 : 196, shift), 0.9, 'sine', 0.05, 950);
       if (barStep === 0 || barStep === 8) triggerKick(ctx, now, 0.12, 115, 48);
       break;
     }
 
     case 'bolero': {
-      const bass = [110, 164.81, 146.83, 164.81];
-      if (barStep === 0 || barStep === 6 || barStep === 8 || barStep === 12) {
-        triggerTone(ctx, now, shiftFreq(bass[chordIdx], shift), 0.45, 'sine', 0.07, 700);
+      if (!hasCustomBass) {
+        const bass = [110, 164.81, 146.83, 164.81];
+        if (barStep === 0 || barStep === 6 || barStep === 8 || barStep === 12) {
+          triggerTone(ctx, now, shiftFreq(bass[chordIdx], shift), 0.45, 'sine', 0.07, 700);
+        }
       }
       const boleroChord = [
         [220, 261.63, 329.63],
@@ -3914,9 +4293,11 @@ export function playPresetSynthTick(
           1600
         );
       }
-      const lead = [659.25, 0, 698.46, 659.25, 587.33, 523.25, 493.88, 0, 587.33, 0, 659.25, 587.33, 523.25, 493.88, 440, 0];
-      const l = pickMelNote(lead, barStep, variant, shift);
-      if (l) triggerTone(ctx, now, l, 0.55, 'sine', 0.055, 2000);
+      if (!hasCustomMel) {
+        const lead = [659.25, 0, 698.46, 659.25, 587.33, 523.25, 493.88, 0, 587.33, 0, 659.25, 587.33, 523.25, 493.88, 440, 0];
+        const l = pickMelNote(lead, barStep, variant, shift);
+        if (l) triggerTone(ctx, now, l, 0.55, 'sine', 0.055, 2000);
+      }
       break;
     }
 
@@ -3941,11 +4322,15 @@ export function playPresetSynthTick(
           2800
         );
       }
-      const bassNotes = [110, 110, 87.31, 87.31, 130.81, 130.81, 98, 98];
-      triggerTone(ctx, now, shiftFreq(bassNotes[Math.floor(barStep / 2)], shift), 0.18, 'sawtooth', 0.06, 650);
-      const lead = [880, 0, 880, 783.99, 659.25, 0, 783.99, 880, 1046.5, 0, 987.77, 880, 783.99, 659.25, 587.33, 659.25];
-      const n = pickMelNote(lead, barStep, variant, shift);
-      if (n) triggerTone(ctx, now, n, 0.21, 'sawtooth', 0.036, 3800);
+      if (!hasCustomBass) {
+        const bassNotes = [110, 110, 87.31, 87.31, 130.81, 130.81, 98, 98];
+        triggerTone(ctx, now, shiftFreq(bassNotes[Math.floor(barStep / 2)], shift), 0.18, 'sawtooth', 0.06, 650);
+      }
+      if (!hasCustomMel) {
+        const lead = [880, 0, 880, 783.99, 659.25, 0, 783.99, 880, 1046.5, 0, 987.77, 880, 783.99, 659.25, 587.33, 659.25];
+        const n = pickMelNote(lead, barStep, variant, shift);
+        if (n) triggerTone(ctx, now, n, 0.21, 'sawtooth', 0.036, 3800);
+      }
       break;
     }
 
@@ -3953,20 +4338,28 @@ export function playPresetSynthTick(
       // 80s analog rolling bass + lush retro arpeggio + snare
       if (barStep % 4 === 0) triggerKick(ctx, now, 0.24, 145, 42);
       if (barStep === 4 || barStep === 12) triggerSnare(ctx, now, 0.11, false);
-      const rolling = [110, 110, 110, 110, 87.31, 87.31, 87.31, 87.31, 130.81, 130.81, 130.81, 130.81, 98, 98, 98, 98];
-      triggerTone(ctx, now, shiftFreq(rolling[barStep], shift), 0.19, 'sawtooth', 0.055, 820);
-      const arp = [440, 523.25, 659.25, 880, 349.23, 440, 523.25, 698.46, 523.25, 659.25, 783.99, 1046.5, 392, 493.88, 587.33, 783.99];
-      triggerTone(ctx, now, pickMelNote(arp, barStep, variant, shift), 0.22, 'square', 0.028, 2900);
+      if (!hasCustomBass) {
+        const rolling = [110, 110, 110, 110, 87.31, 87.31, 87.31, 87.31, 130.81, 130.81, 130.81, 130.81, 98, 98, 98, 98];
+        triggerTone(ctx, now, shiftFreq(rolling[barStep], shift), 0.19, 'sawtooth', 0.055, 820);
+      }
+      if (!hasCustomMel) {
+        const arp = [440, 523.25, 659.25, 880, 349.23, 440, 523.25, 698.46, 523.25, 659.25, 783.99, 1046.5, 392, 493.88, 587.33, 783.99];
+        triggerTone(ctx, now, pickMelNote(arp, barStep, variant, shift), 0.22, 'square', 0.028, 2900);
+      }
       break;
     }
 
     case 'phonk': {
-      const cowbellMel = [523.25, 0, 523.25, 622.25, 523.25, 0, 698.46, 622.25, 523.25, 0, 783.99, 698.46, 622.25, 523.25, 466.16, 0];
-      const cb = pickMelNote(cowbellMel, barStep, variant, shift);
-      if (cb) triggerCowbell(ctx, now, cb, 0.075);
+      if (!hasCustomMel) {
+        const cowbellMel = [523.25, 0, 523.25, 622.25, 523.25, 0, 698.46, 622.25, 523.25, 0, 783.99, 698.46, 622.25, 523.25, 466.16, 0];
+        const cb = pickMelNote(cowbellMel, barStep, variant, shift);
+        if (cb) triggerCowbell(ctx, now, cb, 0.075);
+      }
       if (barStep === 0 || barStep === 3 || barStep === 8 || barStep === 11) {
         triggerKick(ctx, now, 0.3, 140, 36);
-        triggerTone(ctx, now, shiftFreq(barStep < 8 ? 65.41 : 77.78, shift), 0.36, 'sine', 0.14, 300, true);
+        if (!hasCustomBass) {
+          triggerTone(ctx, now, shiftFreq(barStep < 8 ? 65.41 : 77.78, shift), 0.36, 'sine', 0.14, 300, true);
+        }
       }
       if (barStep === 4 || barStep === 12) triggerSnare(ctx, now, 0.12, true);
       triggerHat(ctx, now, barStep % 2 === 0 ? 0.04 : 0.025);
@@ -3977,22 +4370,28 @@ export function playPresetSynthTick(
       // Rolling hi-hats + booming 808 + dark bell melody
       if (barStep === 0 || barStep === 6 || barStep === 10) {
         triggerKick(ctx, now, 0.28, 130, 35);
-        triggerTone(ctx, now, shiftFreq(barStep < 8 ? 55 : 65.41, shift), 0.45, 'sine', 0.14, 260);
+        if (!hasCustomBass) {
+          triggerTone(ctx, now, shiftFreq(barStep < 8 ? 55 : 65.41, shift), 0.45, 'sine', 0.14, 260);
+        }
       }
       if (barStep === 4 || barStep === 12) triggerSnare(ctx, now, 0.11, true);
       triggerHat(ctx, now, barStep % 2 === 0 ? 0.04 : 0.028);
       if (barStep === 13 || barStep === 14 || barStep === 15) triggerHat(ctx, now + 0.05, 0.025);
-      const bell = [659.25, 0, 783.99, 0, 622.25, 0, 587.33, 0, 523.25, 0, 622.25, 0, 493.88, 0, 659.25, 0];
-      const b = pickMelNote(bell, barStep, variant, shift);
-      if (b) triggerTone(ctx, now, b, 0.38, 'triangle', 0.045, 3400);
+      if (!hasCustomMel) {
+        const bell = [659.25, 0, 783.99, 0, 622.25, 0, 587.33, 0, 523.25, 0, 622.25, 0, 493.88, 0, 659.25, 0];
+        const b = pickMelNote(bell, barStep, variant, shift);
+        if (b) triggerTone(ctx, now, b, 0.38, 'triangle', 0.045, 3400);
+      }
       break;
     }
 
     case 'rock': {
-      const riffRoot = [164.81, 164.81, 196.0, 220.0, 246.94, 220.0, 196.0, 164.81, 146.83, 164.81, 196.0, 220.0, 246.94, 246.94, 293.66, 220.0];
-      const f = shiftFreq(riffRoot[(barStep + variant * 2) % 16], shift);
-      triggerTone(ctx, now, f, 0.2, 'sawtooth', 0.045, 2200, true);
-      triggerTone(ctx, now, f * 1.5, 0.2, 'sawtooth', 0.032, 2200, true);
+      if (!hasCustomMel) {
+        const riffRoot = [164.81, 164.81, 196.0, 220.0, 246.94, 220.0, 196.0, 164.81, 146.83, 164.81, 196.0, 220.0, 246.94, 246.94, 293.66, 220.0];
+        const f = shiftFreq(riffRoot[(barStep + variant * 2) % 16], shift);
+        triggerTone(ctx, now, f, 0.2, 'sawtooth', 0.045, 2200, true);
+        triggerTone(ctx, now, f * 1.5, 0.2, 'sawtooth', 0.032, 2200, true);
+      }
       if (barStep === 0 || barStep === 6 || barStep === 8 || barStep === 10) triggerKick(ctx, now, 0.25, 155, 45);
       if (barStep === 4 || barStep === 12) triggerSnare(ctx, now, 0.13, true);
       triggerHat(ctx, now, 0.035, barStep === 0 || barStep === 8);
@@ -4001,10 +4400,12 @@ export function playPresetSynthTick(
 
     case 'metal': {
       // Fast palm-muted chug + harmonic minor shred + double kick
-      const shred = [164.81, 164.81, 174.61, 164.81, 207.65, 196.0, 164.81, 146.83, 164.81, 164.81, 220.0, 207.65, 246.94, 207.65, 196.0, 174.61];
-      const f = shiftFreq(shred[(barStep + variant * 3) % 16], shift);
-      triggerTone(ctx, now, f, 0.17, 'sawtooth', 0.05, 2500, true);
-      triggerTone(ctx, now, f * 1.5, 0.17, 'sawtooth', 0.035, 2500, true);
+      if (!hasCustomMel) {
+        const shred = [164.81, 164.81, 174.61, 164.81, 207.65, 196.0, 164.81, 146.83, 164.81, 164.81, 220.0, 207.65, 246.94, 207.65, 196.0, 174.61];
+        const f = shiftFreq(shred[(barStep + variant * 3) % 16], shift);
+        triggerTone(ctx, now, f, 0.17, 'sawtooth', 0.05, 2500, true);
+        triggerTone(ctx, now, f * 1.5, 0.17, 'sawtooth', 0.035, 2500, true);
+      }
       if (barStep % 2 === 0) triggerKick(ctx, now, 0.24, 160, 42);
       if (barStep === 4 || barStep === 12) triggerSnare(ctx, now, 0.14, true);
       triggerHat(ctx, now, 0.03);
@@ -4013,8 +4414,10 @@ export function playPresetSynthTick(
 
     case 'jazz': {
       // Walking bass + 7th comping + ride swing + mellow horn lead
-      const walk = [130.81, 164.81, 196, 220, 174.61, 220, 261.63, 246.94, 146.83, 174.61, 220, 261.63, 196, 246.94, 293.66, 220];
-      triggerTone(ctx, now, shiftFreq(walk[barStep], shift), 0.34, 'triangle', 0.068, 650);
+      if (!hasCustomBass) {
+        const walk = [130.81, 164.81, 196, 220, 174.61, 220, 261.63, 246.94, 146.83, 174.61, 220, 261.63, 196, 246.94, 293.66, 220];
+        triggerTone(ctx, now, shiftFreq(walk[barStep], shift), 0.34, 'triangle', 0.068, 650);
+      }
       if (barStep === 0 || barStep === 6 || barStep === 10) {
         const jChords = [
           [261.63, 329.63, 392, 493.88],
@@ -4033,9 +4436,11 @@ export function playPresetSynthTick(
         );
       }
       if (barStep % 2 === 0) triggerHat(ctx, now, 0.025, barStep % 4 === 2);
-      const sax = [523.25, 0, 587.33, 659.25, 0, 523.25, 440, 0, 587.33, 659.25, 783.99, 0, 659.25, 587.33, 523.25, 0];
-      const s = pickMelNote(sax, barStep, variant, shift);
-      if (s) triggerTone(ctx, now, s, 0.38, 'triangle', 0.045, 2100);
+      if (!hasCustomMel) {
+        const sax = [523.25, 0, 587.33, 659.25, 0, 523.25, 440, 0, 587.33, 659.25, 783.99, 0, 659.25, 587.33, 523.25, 0];
+        const s = pickMelNote(sax, barStep, variant, shift);
+        if (s) triggerTone(ctx, now, s, 0.38, 'triangle', 0.045, 2100);
+      }
       break;
     }
 
@@ -4047,10 +4452,14 @@ export function playPresetSynthTick(
       if (barStep === 0 || barStep === 3 || barStep === 6 || barStep === 10 || barStep === 12) {
         triggerHat(ctx, now, 0.03);
       }
-      const latinBass = [130.81, 0, 0, 196, 174.61, 0, 0, 130.81, 146.83, 0, 0, 220, 196, 0, 0, 146.83];
-      if (latinBass[barStep]) triggerTone(ctx, now, shiftFreq(latinBass[barStep], shift), 0.3, 'sine', 0.068, 700);
-      const guitar = [523.25, 659.25, 783.99, 659.25, 698.46, 587.33, 523.25, 440, 587.33, 698.46, 880, 698.46, 659.25, 587.33, 523.25, 493.88];
-      triggerTone(ctx, now, pickMelNote(guitar, barStep, variant, shift), 0.25, 'triangle', 0.05, 2600);
+      if (!hasCustomBass) {
+        const latinBass = [130.81, 0, 0, 196, 174.61, 0, 0, 130.81, 146.83, 0, 0, 220, 196, 0, 0, 146.83];
+        if (latinBass[barStep]) triggerTone(ctx, now, shiftFreq(latinBass[barStep], shift), 0.3, 'sine', 0.068, 700);
+      }
+      if (!hasCustomMel) {
+        const guitar = [523.25, 659.25, 783.99, 659.25, 698.46, 587.33, 523.25, 440, 587.33, 698.46, 880, 698.46, 659.25, 587.33, 523.25, 493.88];
+        triggerTone(ctx, now, pickMelNote(guitar, barStep, variant, shift), 0.25, 'triangle', 0.05, 2600);
+      }
       break;
     }
 
@@ -4075,17 +4484,21 @@ export function playPresetSynthTick(
       }
       if (barStep === 0 || barStep === 8) triggerKick(ctx, now, 0.22, 115, 44);
       if (barStep === 8) triggerSnare(ctx, now, 0.09, false);
-      const dubBass = [130.81, 0, 130.81, 196, 174.61, 0, 174.61, 130.81, 196, 0, 196, 146.83, 110, 0, 130.81, 164.81];
-      if (dubBass[barStep]) triggerTone(ctx, now, shiftFreq(dubBass[barStep], shift), 0.35, 'sine', 0.095, 520);
+      if (!hasCustomBass) {
+        const dubBass = [130.81, 0, 130.81, 196, 174.61, 0, 174.61, 130.81, 196, 0, 196, 146.83, 110, 0, 130.81, 164.81];
+        if (dubBass[barStep]) triggerTone(ctx, now, shiftFreq(dubBass[barStep], shift), 0.35, 'sine', 0.095, 520);
+      }
       break;
     }
 
     case 'celtic': {
       // Jig/reel rhythmic whistle + harp drone
-      const reel = [587.33, 659.25, 739.99, 880, 783.99, 739.99, 659.25, 587.33, 659.25, 739.99, 880, 987.77, 880, 739.99, 659.25, 587.33];
-      triggerTone(ctx, now, pickMelNote(reel, barStep, variant, shift), 0.25, 'sine', 0.055, 2900);
+      if (!hasCustomMel) {
+        const reel = [587.33, 659.25, 739.99, 880, 783.99, 739.99, 659.25, 587.33, 659.25, 739.99, 880, 987.77, 880, 739.99, 659.25, 587.33];
+        triggerTone(ctx, now, pickMelNote(reel, barStep, variant, shift), 0.25, 'sine', 0.055, 2900);
+      }
       if (barStep % 4 === 0) {
-        triggerTone(ctx, now, shiftFreq(146.83, shift), 0.55, 'triangle', 0.045, 900);
+        if (!hasCustomBass) triggerTone(ctx, now, shiftFreq(146.83, shift), 0.55, 'triangle', 0.045, 900);
         triggerKick(ctx, now, 0.13, 105, 52);
       }
       break;
@@ -4093,9 +4506,11 @@ export function playPresetSynthTick(
 
     case 'indian': {
       // Sitar raga twang + tabla bounce
-      const raga = [293.66, 311.13, 392, 440, 466.16, 587.33, 466.16, 440, 392, 440, 466.16, 587.33, 622.25, 587.33, 440, 392];
-      triggerTone(ctx, now, pickMelNote(raga, barStep, variant, shift), 0.26, 'sawtooth', 0.036, 2600);
-      if (barStep % 8 === 0) triggerTone(ctx, now, shiftFreq(146.83, shift), 1.3, 'sine', 0.05, 750);
+      if (!hasCustomMel) {
+        const raga = [293.66, 311.13, 392, 440, 466.16, 587.33, 466.16, 440, 392, 440, 466.16, 587.33, 622.25, 587.33, 440, 392];
+        triggerTone(ctx, now, pickMelNote(raga, barStep, variant, shift), 0.26, 'sawtooth', 0.036, 2600);
+      }
+      if (!hasCustomBass && barStep % 8 === 0) triggerTone(ctx, now, shiftFreq(146.83, shift), 1.3, 'sine', 0.05, 750);
       if (barStep === 0 || barStep === 3 || barStep === 8 || barStep === 11 || barStep === 14) {
         triggerKick(ctx, now, 0.16, 175, 65);
       }
@@ -4105,8 +4520,10 @@ export function playPresetSynthTick(
 
     case 'arabic': {
       // Hijaz scale Oud + Darbuka rhythm (Dum Tek Tek Dum Tek)
-      const hijaz = [293.66, 311.13, 392, 415.3, 466.16, 554.37, 587.33, 554.37, 466.16, 415.3, 392, 311.13, 293.66, 415.3, 392, 311.13];
-      triggerTone(ctx, now, pickMelNote(hijaz, barStep, variant, shift), 0.28, 'triangle', 0.055, 2400);
+      if (!hasCustomMel) {
+        const hijaz = [293.66, 311.13, 392, 415.3, 466.16, 554.37, 587.33, 554.37, 466.16, 415.3, 392, 311.13, 293.66, 415.3, 392, 311.13];
+        triggerTone(ctx, now, pickMelNote(hijaz, barStep, variant, shift), 0.28, 'triangle', 0.055, 2400);
+      }
       if (barStep === 0 || barStep === 8) triggerKick(ctx, now, 0.19, 130, 52);
       if (barStep === 2 || barStep === 4 || barStep === 10 || barStep === 14) triggerSnare(ctx, now, 0.07, true);
       break;
@@ -4120,8 +4537,10 @@ export function playPresetSynthTick(
         [174.61, 220, 261.63, 349.23],
         [196, 246.94, 293.66, 392],
       ];
-      const note = shiftFreq(clChords[chordIdx][barStep % 4], shift);
-      triggerTone(ctx, now, note, 0.36, 'triangle', 0.05, 2600);
+      if (!hasCustomBass) {
+        const note = shiftFreq(clChords[chordIdx][barStep % 4], shift);
+        triggerTone(ctx, now, note, 0.36, 'triangle', 0.05, 2600);
+      }
       if (barStep % 4 === 0) {
         triggerChordPad(
           ctx,
@@ -4133,9 +4552,11 @@ export function playPresetSynthTick(
           1400
         );
       }
-      const mel = [783.99, 0, 659.25, 587.33, 523.25, 0, 587.33, 659.25, 698.46, 0, 659.25, 523.25, 493.88, 0, 587.33, 783.99];
-      const top = pickMelNote(mel, barStep, variant, shift);
-      if (top) triggerTone(ctx, now, top, 0.45, 'sine', 0.045, 2800);
+      if (!hasCustomMel) {
+        const mel = [783.99, 0, 659.25, 587.33, 523.25, 0, 587.33, 659.25, 698.46, 0, 659.25, 523.25, 493.88, 0, 587.33, 783.99];
+        const top = pickMelNote(mel, barStep, variant, shift);
+        if (top) triggerTone(ctx, now, top, 0.45, 'sine', 0.045, 2800);
+      }
       break;
     }
 
@@ -4145,11 +4566,15 @@ export function playPresetSynthTick(
         triggerKick(ctx, now, 0.22, 120, 44);
       }
       if (barStep % 2 === 1) triggerHat(ctx, now, 0.032);
-      const logBass = [110, 0, 110, 146.83, 0, 130.81, 110, 0, 98, 0, 98, 130.81, 0, 146.83, 110, 0];
-      if (logBass[barStep]) triggerTone(ctx, now, shiftFreq(logBass[barStep], shift), 0.24, 'triangle', 0.085, 620);
-      const marimba = [440, 0, 523.25, 659.25, 0, 587.33, 523.25, 0, 440, 523.25, 0, 659.25, 783.99, 0, 659.25, 523.25];
-      const m = pickMelNote(marimba, barStep, variant, shift);
-      if (m) triggerTone(ctx, now, m, 0.22, 'sine', 0.052, 2500);
+      if (!hasCustomBass) {
+        const logBass = [110, 0, 110, 146.83, 0, 130.81, 110, 0, 98, 0, 98, 130.81, 0, 146.83, 110, 0];
+        if (logBass[barStep]) triggerTone(ctx, now, shiftFreq(logBass[barStep], shift), 0.24, 'triangle', 0.085, 620);
+      }
+      if (!hasCustomMel) {
+        const marimba = [440, 0, 523.25, 659.25, 0, 587.33, 523.25, 0, 440, 523.25, 0, 659.25, 783.99, 0, 659.25, 523.25];
+        const m = pickMelNote(marimba, barStep, variant, shift);
+        if (m) triggerTone(ctx, now, m, 0.22, 'sine', 0.052, 2500);
+      }
       break;
     }
 
@@ -4175,9 +4600,11 @@ export function playPresetSynthTick(
       if (barStep === 3 || barStep === 7 || barStep === 11 || barStep === 14 || barStep === 15) {
         triggerSnare(ctx, now, 0.08, false);
       }
-      const brass = [440, 0, 523.25, 659.25, 587.33, 0, 523.25, 440, 523.25, 0, 659.25, 783.99, 880, 0, 783.99, 659.25];
-      const br = pickMelNote(brass, barStep, variant, shift);
-      if (br) triggerTone(ctx, now, br, 0.42, 'sawtooth', 0.04, 1850);
+      if (!hasCustomMel) {
+        const brass = [440, 0, 523.25, 659.25, 587.33, 0, 523.25, 440, 523.25, 0, 659.25, 783.99, 880, 0, 783.99, 659.25];
+        const br = pickMelNote(brass, barStep, variant, shift);
+        if (br) triggerTone(ctx, now, br, 0.42, 'sawtooth', 0.04, 1850);
+      }
       break;
     }
   }

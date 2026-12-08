@@ -186,7 +186,7 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
         }
       })
       .catch(() => {});
-  }, [isOpen]);
+  }, [isOpen, initialGenreFilter]);
 
   const WORLD_GENRE_CHIPS = [
     { id: 'all', label: 'Tất cả thế giới' },
@@ -244,7 +244,7 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
       const lyricsVi = getTrackLyrics(t, 'vi').join(' ');
       const lyricsEn = getTrackLyrics(t, 'en').join(' ');
       const haystack = normalizeSearch(
-        `${t.title} ${t.genre} ${t.region} ${t.description} ${lyricsVi} ${lyricsEn} ${
+        `${t.title} ${t.artists || ''} ${t.genre} ${t.region} ${t.description} ${lyricsVi} ${lyricsEn} ${
           t.tier === 'free' ? 'free miễn phí' : 'vip trả phí'
         }`
       );
@@ -397,6 +397,11 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold text-white truncate">{track.title}</span>
           </div>
+          {track.artists && (
+            <p className="text-[11px] font-medium text-amber-300/90 truncate">
+              {track.artists}
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
             <span>{track.genre}</span>
             <span aria-hidden="true">·</span>
