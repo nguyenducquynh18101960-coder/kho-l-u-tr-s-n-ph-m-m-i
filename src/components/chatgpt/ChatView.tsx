@@ -88,6 +88,8 @@ import {
   SLASH_COMMANDS,
   loadGlobalStudyProfile,
 } from '../../data/globalStudySystem';
+import { HolidayMax10Avatar, openHolidayShowcasePage } from './HolidayMax10Avatar';
+import { getActiveMonthHoliday } from './holidayShowcaseData';
 
 interface ChatViewProps {
   grade: GradeLevel;
@@ -208,6 +210,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onApplyCurriculumSetup,
 }) => {
   const activeCountry = getCountryCulture(countryCode);
+  const activeHolidayProfile = React.useMemo(() => getActiveMonthHoliday(), []);
   const effectiveStudyProfile =
     globalStudyProfile || loadGlobalStudyProfile(userName, grade, countryCode);
   const [autoSpeakTutor, setAutoSpeakTutor] = useState<boolean>(true);
@@ -970,24 +973,31 @@ export const ChatView: React.FC<ChatViewProps> = ({
             : 'bg-white/75 border-slate-200/60 text-slate-800'
         } backdrop-blur-xl z-20`}
       >
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setShowModelDropdown(!showModelDropdown)}
-            className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-xs sm:text-sm font-bold text-slate-800 dark:text-zinc-100 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Bot className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>
-              {selectedModel === 'deepthink'
-                ? 'Max10 DeepThink (Soi Bẫy 10/10)'
-                : selectedModel === 'allinone'
-                ? 'Max10 Đa Năng (Code · Dịch · Viết)'
-                : selectedModel === 'studio'
-                ? 'Max10 Studio (Ảnh & Video AI)'
-                : 'Max10 AI Ultra — Thế Hệ Mới'}
-            </span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          </button>
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowModelDropdown(!showModelDropdown)}
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-xs sm:text-sm font-bold text-slate-800 dark:text-zinc-100 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <HolidayMax10Avatar
+                holiday={activeHolidayProfile}
+                size="xs"
+                blinking={true}
+                clickable={false}
+                showBadge={false}
+              />
+              <span>
+                {selectedModel === 'deepthink'
+                  ? 'Max10 DeepThink (Soi Bẫy 10/10)'
+                  : selectedModel === 'allinone'
+                  ? 'Max10 Đa Năng (Code · Dịch · Viết)'
+                  : selectedModel === 'studio'
+                  ? 'Max10 Studio (Ảnh & Video AI)'
+                  : 'Max10 AI Ultra — Thế Hệ Mới'}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            </button>
 
           {showModelDropdown && (
             <>
@@ -1097,6 +1107,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
               </div>
             </>
           )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openHolidayShowcasePage(activeHolidayProfile.holidayId)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap hover:-translate-y-0.5 ${
+              isDark
+                ? 'bg-slate-900/90 border-amber-400/35 text-amber-200 hover:border-amber-300'
+                : 'bg-amber-50/90 border-amber-300/80 text-amber-900 hover:bg-amber-100/80'
+            }`}
+            title={`Xem trang giới thiệu riêng về ${activeHolidayProfile.shortName}`}
+          >
+            <span aria-hidden="true">{activeHolidayProfile.emoji}</span>
+            <span className="hidden sm:inline">{activeHolidayProfile.shortName}</span>
+            <span className="sm:hidden">{activeHolidayProfile.monthLabel}</span>
+            <span className="hidden md:inline opacity-75">· {activeHolidayProfile.monthLabel}</span>
+          </button>
         </div>
 
         {/* Right: Quota Counter + Fullscreen Button */}
@@ -1438,32 +1465,68 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 />
 
                 <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-                  {/* Student Identity + Greeting */}
+                  {/* Student & Max10 Holiday Identity + Greeting */}
                   <div className="flex items-start sm:items-center gap-4 min-w-0">
-                    <button
-                      type="button"
-                      onClick={onOpenNameModal}
-                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 shadow-lg shadow-emerald-500/20 shrink-0 cursor-pointer hover:scale-105 transition-transform"
-                      title="Chỉnh sửa hồ sơ học sinh"
-                    >
-                      <img
-                        src={currentUser?.avatar || userAvatar || '/max10-avatar.jpg'}
-                        alt={studentDisplayName}
-                        className="w-full h-full object-cover rounded-[14px]"
-                        referrerPolicy="no-referrer"
-                      />
-                    </button>
+                    <div className="relative shrink-0 flex items-center gap-2">
+                      {!currentUser?.avatar && !userAvatar ? (
+                        <HolidayMax10Avatar
+                          holiday={activeHolidayProfile}
+                          size="lg"
+                          blinking={true}
+                          onClick={() => openHolidayShowcasePage(activeHolidayProfile.holidayId)}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={onOpenNameModal}
+                          className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 shadow-lg shadow-emerald-500/20 shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                          title="Chỉnh sửa hồ sơ học sinh"
+                        >
+                          <img
+                            src={currentUser?.avatar || userAvatar || '/max10-avatar.jpg'}
+                            alt={studentDisplayName}
+                            className="w-full h-full object-cover rounded-[14px]"
+                            referrerPolicy="no-referrer"
+                          />
+                        </button>
+                      )}
+                    </div>
 
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1">
-                        Max10 AI · Gia sư điểm 10 THCS · Tác giả: Mạc Khánh Duy
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                          Max10 AI · Gia sư điểm 10 THCS · Tác giả: Mạc Khánh Duy
+                        </span>
                       </div>
                       <h1 className="font-display text-xl sm:text-2xl md:text-[26px] font-black tracking-tight text-slate-900 dark:text-white leading-snug">
                         Chào {studentDisplayName} — {studentClassLabel}
                       </h1>
-                      <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-300 mt-1">
-                        Bảng điều khiển học tập cá nhân · Giải chi tiết từng bước &amp; Săn điểm 10 mỗi ngày
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-1.5">
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-300">
+                          Bảng điều khiển học tập cá nhân · Giải chi tiết từng bước &amp; Săn điểm 10 mỗi ngày
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => openHolidayShowcasePage(activeHolidayProfile.holidayId)}
+                          className={`inline-flex items-center gap-2 px-3 py-1 rounded-xl border text-xs font-extrabold transition-all cursor-pointer hover:-translate-y-0.5 ${
+                            isDark
+                              ? 'bg-amber-500/12 border-amber-400/35 text-amber-200 hover:bg-amber-500/20'
+                              : 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100/80'
+                          }`}
+                        >
+                          <HolidayMax10Avatar
+                            holiday={activeHolidayProfile}
+                            size="xs"
+                            blinking={true}
+                            clickable={false}
+                            showBadge={false}
+                          />
+                          <span>
+                            {activeHolidayProfile.emoji} {activeHolidayProfile.shortName} ({activeHolidayProfile.monthLabel})
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1779,14 +1842,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           {msg.buddyMeta.avatarEmoji}
                         </div>
                       ) : (
-                        <div className="w-9 h-9 rounded-2xl overflow-hidden shrink-0 mt-1 shadow-xs select-none border border-emerald-500/35 bg-emerald-500/10">
-                          <img
-                            src="/max10-avatar.jpg"
-                            alt="Max10"
-                            className="w-full h-full object-cover"
-                            referrerPolicy="no-referrer"
-                          />
-                        </div>
+                        <HolidayMax10Avatar
+                          holiday={activeHolidayProfile}
+                          size="sm"
+                          blinking={true}
+                          clickable={true}
+                          className="mt-1"
+                        />
                       )}
 
                       <div className="flex-1 overflow-hidden">
@@ -2385,14 +2447,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               {loading && (
                 <div className="flex items-start gap-3.5 pt-2">
-                  <div className="w-8 h-8 rounded-xl overflow-hidden shadow-xs shrink-0 border border-emerald-500/30 bg-emerald-500/10">
-                    <img
-                      src="/max10-avatar.jpg"
-                      alt="Max10"
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  </div>
+                  <HolidayMax10Avatar
+                    holiday={activeHolidayProfile}
+                    size="sm"
+                    blinking={true}
+                    isThinking={true}
+                    clickable={true}
+                  />
                   {pendingMediaKind === 'diagram' ? (
                     <div
                       className={`w-full max-w-md rounded-2xl border p-4 space-y-2.5 backdrop-blur-2xl shadow-lg ${
@@ -2555,11 +2616,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         </span>
                       </div>
                     </div>
-                  ) : (
-                    <div className="py-1 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
-                      <span>Max10 đang giải bài tập chi tiết từng bước &amp; quét bẫy điểm 10...</span>
-                    </div>
-                  )}
+                  ) : null}
                 </div>
               )}
 

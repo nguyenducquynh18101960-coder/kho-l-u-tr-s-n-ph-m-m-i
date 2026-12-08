@@ -220,6 +220,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
 
   // Manual Photo Editor Modal State
   const [editingSourceUrl, setEditingSourceUrl] = useState<string | null>(null);
@@ -406,23 +407,32 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
         ? ' (phong cách thiết kế poster Procreate hiện đại, bố cục cân đối)'
         : ' (phong cách vẽ kỹ thuật số Procreate đẹp có chiều sâu và ánh sáng rực rỡ)';
 
-    const fullPrompt = `${effectivePromptText}${styleSuffix}${ratioSuffix}`;
 
     // Multi-turn raster photo edit support: if user didn't pick a new file, reuse previous photo_edit image if request sounds like editing
+    const prevAssistant = [...messages]
+      .reverse()
+      .find((m) => m.role === 'assistant' && m.imageUrl);
+
     let photoToSend = attachedPhoto;
-    if (!photoToSend) {
-      const prevAssistant = [...messages]
-        .reverse()
-        .find((m) => m.role === 'assistant' && m.imageUrl);
+    if (!photoToSend && prevAssistant?.imageUrl) {
+      const isRasterPhotoPrev =
+        prevAssistant.style === 'photo_edit' ||
+        (prevAssistant.imageUrl.startsWith('data:image/') &&
+          !prevAssistant.imageUrl.startsWith('data:image/svg+xml'));
       const looksLikeFollowupPhotoEdit =
-        prevAssistant?.style === 'photo_edit' &&
+        isRasterPhotoPrev &&
         /^(thêm|đổi|bỏ|xóa|sửa|chỉnh|làm|biến|chuyển|tô|xoay|lật|cắt|viết)/i.test(
           effectivePromptText
         );
-      if (looksLikeFollowupPhotoEdit && prevAssistant?.imageUrl) {
+      if (looksLikeFollowupPhotoEdit) {
         photoToSend = extractDataUrlAttachment(prevAssistant.imageUrl);
       }
     }
+
+    // Do NOT append "Procreate" / "màu nước" style suffix onto photo edit prompts!
+    const fullPrompt = photoToSend
+      ? effectivePromptText
+      : `${effectivePromptText}${styleSuffix}${ratioSuffix}`;
 
     const userMsg: ImageChatMessage = {
       id: `img-u-${Date.now()}`,
@@ -462,6 +472,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
           aspectRatio: ratioHint,
           messages: apiMessages,
           message: fullPrompt,
+          previousSvg: prevAssistant?.svgMarkup || '',
           image: pendingPhotoRef
             ? {
                 mimeType: pendingPhotoRef.mimeType,
@@ -516,10 +527,11 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
           }
         }
 
+        const newMsgId = `img-a-${Date.now()}`;
         setMessages((prev) => [
           ...prev,
           {
-            id: `img-a-${Date.now()}`,
+            id: newMsgId,
             role: 'assistant',
             content:
               data.reply ||
@@ -536,6 +548,28 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
             isWebSearchPhoto: Boolean(genImg?.isWebSearchPhoto),
           },
         ]);
+
+        // Persist large raster data URLs to server image cache so reload preserves them cleanly
+        if (finalImageUrl && finalImageUrl.startsWith('data:image/') && finalImageUrl.length > 90000) {
+          fetch('/api/image-cache/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dataUrl: finalImageUrl }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((cachedRes) => {
+              if (cachedRes?.success && cachedRes?.imageUrl) {
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === newMsgId
+                      ? { ...m, imageUrl: cachedRes.imageUrl, fallbackUrl: cachedRes.imageUrl }
+                      : m
+                  )
+                );
+              }
+            })
+            .catch(() => {});
+        }
 
         fetchServerImageQuota({ userId, plan: subscriptionPlan, role: userRole, isAdmin })
           .then((q) => {
@@ -858,19 +892,38 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                             isDark ? 'border-white/10 bg-slate-950' : 'border-slate-200 bg-slate-100'
                           }`}
                         >
-                          <img
-                            src={msg.imageUrl}
-                            alt={msg.prompt || 'Ảnh Max10 AI tạo'}
-                            onClick={() => setFullscreenImage(msg.imageUrl!)}
-                            onError={(e) => {
-                              const imgEl = e.currentTarget;
-                              if (msg.fallbackUrl && imgEl.src !== msg.fallbackUrl) {
-                                imgEl.src = msg.fallbackUrl;
-                              }
-                            }}
-                            referrerPolicy="no-referrer"
-                            className="w-full max-h-[420px] object-contain mx-auto cursor-zoom-in"
-                          />
+                          {brokenImageIds[msg.id] ? (
+                            <div className="p-6 text-center space-y-2 text-xs text-slate-500 dark:text-slate-400">
+                              <AlertCircle className="w-6 h-6 text-amber-500 mx-auto" />
+                              <p className="font-semibold">Không thể hiển thị ảnh trực tiếp từ liên kết cũ.</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBrokenImageIds((p) => ({ ...p, [msg.id]: false }));
+                                  handleSendPrompt(msg.prompt || 'Vẽ lại bức ảnh này đẹp hơn');
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer"
+                              >
+                                Vẽ lại ảnh này
+                              </button>
+                            </div>
+                          ) : (
+                            <img
+                              src={msg.imageUrl}
+                              alt={msg.prompt || 'Ảnh Max10 AI tạo'}
+                              onClick={() => setFullscreenImage(msg.imageUrl!)}
+                              onError={(e) => {
+                                const imgEl = e.currentTarget;
+                                if (msg.fallbackUrl && imgEl.src !== msg.fallbackUrl) {
+                                  imgEl.src = msg.fallbackUrl;
+                                  return;
+                                }
+                                setBrokenImageIds((p) => ({ ...p, [msg.id]: true }));
+                              }}
+                              referrerPolicy="no-referrer"
+                              className="w-full max-h-[420px] object-contain mx-auto cursor-zoom-in"
+                            />
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">

@@ -2,6 +2,9 @@ import express from "express";
 import http from "http";
 import path from "path";
 import fs from "fs";
+import dns from "dns";
+import net from "net";
+import crypto from "crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import { GoogleGenAI, Type, Modality, ThinkingLevel, FunctionDeclaration } from "@google/genai";
 import dotenv from "dotenv";
@@ -14,8 +17,10 @@ import { registerSecurityRoutesAndMiddleware, MASTER_SECURITY_CODE } from "./ser
 import { getCountryCulture } from "./src/data/countryCultures";
 import {
   detectDiagramCategory,
+  encodeSvgDataUrl,
   generateGeminiEducationalSvg,
   isEducationalSvgDiagramRequest,
+  sanitizeSvgMarkup,
   type DiagramCategory,
 } from "./server/svgDiagramGenerator";
 import {
@@ -29,6 +34,7 @@ import {
   extractGroundingSources,
   searchGroundedInfoAndRealPhotos,
 } from "./server/googleSearchGrounding";
+import { generateDirectOfflineAnswer } from "./server/smartOfflineResponder";
 
 dotenv.config();
 
@@ -174,7 +180,7 @@ async function generateContentWithRetry(params: {
             config: safeConfig,
           }),
           new Promise((_, reject) =>
-            setTimeout(() => reject(new Error(`Model ${model} timed out after 25s`)), 25000)
+            setTimeout(() => reject(new Error(`Model ${model} timed out after 12s`)), 12000)
           ),
         ]);
         if (response && (response.text || response.candidates?.length)) {
@@ -188,18 +194,18 @@ async function generateContentWithRetry(params: {
           err?.status === 429 ||
           errMsg.includes("429") ||
           errMsg.includes("RESOURCE_EXHAUSTED");
-        const isTimeout = errMsg.toLowerCase().includes("timed out");
+        const isTimeout = errMsg.toLowerCase().includes("timed out") || err?.status === 504;
         const hasSearch =
           Array.isArray(configOverride?.tools) &&
           configOverride.tools.some((t: any) => t && Object.prototype.hasOwnProperty.call(t, "googleSearch"));
 
         // Avoid putting a healthy model in cooldown if failure was specifically due to googleSearch quota
         if (isQuota && !hasSearch) {
-          modelCooldownUntil[model] = Date.now() + 15 * 60 * 1000;
+          modelCooldownUntil[model] = Date.now() + 5 * 60 * 1000;
         } else if (isTimeout) {
-          modelCooldownUntil[model] = Date.now() + 2 * 60 * 1000;
+          modelCooldownUntil[model] = Date.now() + 45 * 1000;
         }
-        await new Promise((res) => setTimeout(res, 150));
+        await new Promise((res) => setTimeout(res, 250));
       }
     }
     return null;
@@ -208,6 +214,8 @@ async function generateContentWithRetry(params: {
   const hasGoogleSearchTool =
     Array.isArray(params.config?.tools) &&
     params.config.tools.some((t: any) => t && Object.prototype.hasOwnProperty.call(t, "googleSearch"));
+  const hasAnyTools =
+    Array.isArray(params.config?.tools) && params.config.tools.length > 0;
 
   const initialConfig =
     hasGoogleSearchTool && googleSearchCooldownUntil > now
@@ -220,8 +228,18 @@ async function generateContentWithRetry(params: {
   // If Google Search Grounding hit free-tier quota (429) or tool incompatibility, cool down search & retry cleanly without googleSearch
   if (hasGoogleSearchTool && googleSearchCooldownUntil <= now) {
     googleSearchCooldownUntil = Date.now() + 10 * 60 * 1000;
-    const fallbackResponse = await runAttempt(stripGoogleSearchFromConfig(params.config));
+    const strippedSearchConfig = stripGoogleSearchFromConfig(params.config);
+    const fallbackResponse = await runAttempt(strippedSearchConfig);
     if (fallbackResponse) return fallbackResponse;
+  }
+
+  // If hybrid tool declarations caused rate-limit/503, retry once as pure text generation
+  if (hasAnyTools) {
+    const plainConfig: any = { ...(params.config || {}) };
+    delete plainConfig.tools;
+    delete plainConfig.toolConfig;
+    const plainResponse = await runAttempt(plainConfig);
+    if (plainResponse) return plainResponse;
   }
 
   throw lastError;
@@ -247,6 +265,206 @@ async function startServer() {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
+  // SSRF-Safe Image Proxy for Web-Searched Photos (eliminates cross-origin canvas taint & download failures)
+  const MAX_PROXY_IMAGE_BYTES = 8 * 1024 * 1024;
+  function isBlockedIpAddress(ip: string): boolean {
+    if (!ip) return true;
+    let cleanIp = ip.trim().toLowerCase();
+    if (cleanIp.startsWith("::ffff:")) {
+      cleanIp = cleanIp.slice(7);
+    }
+    if (net.isIPv4(cleanIp)) {
+      const parts = cleanIp.split(".").map((n) => Number(n));
+      if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+      const [a, b] = parts;
+      if (a === 0 || a === 10 || a === 127) return true;
+      if (a === 169 && b === 254) return true; // link-local & cloud metadata
+      if (a === 172 && b >= 16 && b <= 31) return true;
+      if (a === 192 && b === 168) return true;
+      if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+      if (a >= 224) return true; // multicast & reserved
+      return false;
+    }
+    if (net.isIPv6(cleanIp)) {
+      if (cleanIp === "::" || cleanIp === "::1") return true;
+      if (cleanIp.startsWith("fe80:") || cleanIp.startsWith("fc") || cleanIp.startsWith("fd") || cleanIp.startsWith("ff")) {
+        return true;
+      }
+      return false;
+    }
+    return true;
+  }
+
+  async function validateSafeExternalImageUrl(rawUrl: string): Promise<URL> {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("Chỉ hỗ trợ liên kết HTTP/HTTPS.");
+    }
+    if (parsed.username || parsed.password) {
+      throw new Error("URL không hợp lệ.");
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    if (!hostname || hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".internal")) {
+      throw new Error("Không được phép truy cập địa chỉ nội bộ.");
+    }
+    if (net.isIP(hostname)) {
+      if (isBlockedIpAddress(hostname)) {
+        throw new Error("Không được phép truy cập IP nội bộ.");
+      }
+      return parsed;
+    }
+    const records = await dns.promises.lookup(hostname, { all: true });
+    if (!records || records.length === 0) {
+      throw new Error("Không thể phân giải tên miền.");
+    }
+    for (const rec of records) {
+      if (isBlockedIpAddress(rec.address)) {
+        throw new Error("Tên miền trỏ tới địa chỉ nội bộ bị chặn.");
+      }
+    }
+    return parsed;
+  }
+
+  app.get("/api/proxy-image", async (req, res) => {
+    try {
+      const rawUrl = String(req.query.url || "").trim();
+      if (!rawUrl || rawUrl.length > 2048) {
+        return res.status(400).json({ success: false, error: "URL ảnh không hợp lệ." });
+      }
+      let currentUrl = await validateSafeExternalImageUrl(rawUrl);
+      let upstreamRes: Response | null = null;
+
+      for (let hop = 0; hop <= 3; hop++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+          upstreamRes = await fetch(currentUrl.toString(), {
+            method: "GET",
+            redirect: "manual",
+            headers: {
+              "User-Agent": "Max10AI-ImageProxy/1.0",
+              Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8",
+            },
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+
+        if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+          const loc = upstreamRes.headers.get("location");
+          if (!loc || hop === 3) {
+            return res.status(400).json({ success: false, error: "Quá nhiều chuyển hướng hoặc thiếu đích." });
+          }
+          currentUrl = await validateSafeExternalImageUrl(new URL(loc, currentUrl).toString());
+          continue;
+        }
+        break;
+      }
+
+      if (!upstreamRes || !upstreamRes.ok) {
+        return res.status(502).json({ success: false, error: "Không thể tải ảnh từ nguồn ngoài." });
+      }
+
+      const contentType = String(upstreamRes.headers.get("content-type") || "").toLowerCase().split(";")[0].trim();
+      if (!contentType.startsWith("image/")) {
+        return res.status(415).json({ success: false, error: "Tài nguyên không phải định dạng ảnh hợp lệ." });
+      }
+
+      const contentLength = Number(upstreamRes.headers.get("content-length") || 0);
+      if (contentLength > MAX_PROXY_IMAGE_BYTES) {
+        return res.status(413).json({ success: false, error: "Ảnh vượt quá dung lượng tối đa 8MB." });
+      }
+
+      const buf = Buffer.from(await upstreamRes.arrayBuffer());
+      if (!buf.length || buf.length > MAX_PROXY_IMAGE_BYTES) {
+        return res.status(413).json({ success: false, error: "Dữ liệu ảnh không hợp lệ hoặc quá lớn." });
+      }
+
+      if (contentType === "image/svg+xml") {
+        const cleanSvg = sanitizeSvgMarkup(buf.toString("utf-8"));
+        if (!cleanSvg) {
+          return res.status(415).json({ success: false, error: "SVG không hợp lệ." });
+        }
+        res.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
+        res.setHeader("Content-Security-Policy", "sandbox");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        return res.send(cleanSvg);
+      }
+
+      res.setHeader("Content-Type", contentType);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.send(buf);
+    } catch (err: any) {
+      return res.status(400).json({ success: false, error: err?.message || "Không thể proxy ảnh." });
+    }
+  });
+
+  // Persist oversized client-rendered/edited images in data/image_cache so localStorage keeps short stable URLs
+  app.post("/api/image-cache/upload", (req, res) => {
+    try {
+      const { dataUrl, base64, mimeType } = req.body || {};
+      let rawMime = String(mimeType || "").toLowerCase().trim();
+      let b64 = String(base64 || "").trim();
+
+      if (typeof dataUrl === "string" && dataUrl.startsWith("data:image/")) {
+        const commaIdx = dataUrl.indexOf(",");
+        if (commaIdx > 5) {
+          const header = dataUrl.slice(5, commaIdx);
+          rawMime = header.split(";")[0].toLowerCase().trim();
+          b64 = dataUrl.slice(commaIdx + 1).trim();
+        }
+      }
+
+      if (!b64) {
+        return res.status(400).json({ success: false, error: "Thiếu dữ liệu ảnh để lưu." });
+      }
+
+      const cacheDir = path.resolve(process.cwd(), "data", "image_cache");
+      if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
+
+      let outBuf: Buffer;
+      let ext: string;
+
+      if (rawMime === "image/svg+xml") {
+        const rawText = Buffer.from(b64, "base64").toString("utf-8");
+        const cleanSvg = sanitizeSvgMarkup(rawText);
+        if (!cleanSvg) {
+          return res.status(400).json({ success: false, error: "SVG không hợp lệ." });
+        }
+        outBuf = Buffer.from(cleanSvg, "utf-8");
+        ext = "svg";
+      } else {
+        outBuf = Buffer.from(b64, "base64");
+        if (!outBuf.length || outBuf.length > MAX_PROXY_IMAGE_BYTES) {
+          return res.status(413).json({ success: false, error: "Kích thước ảnh vượt giới hạn 8MB." });
+        }
+        const isPng = outBuf.length >= 4 && outBuf[0] === 0x89 && outBuf[1] === 0x50 && outBuf[2] === 0x4e && outBuf[3] === 0x47;
+        const isJpg = outBuf.length >= 3 && outBuf[0] === 0xff && outBuf[1] === 0xd8 && outBuf[2] === 0xff;
+        const isWebp =
+          outBuf.length >= 12 &&
+          outBuf.subarray(0, 4).toString("ascii") === "RIFF" &&
+          outBuf.subarray(8, 12).toString("ascii") === "WEBP";
+        if (!isPng && !isJpg && !isWebp) {
+          return res.status(415).json({ success: false, error: "Định dạng ảnh không được hỗ trợ (PNG/JPG/WEBP/SVG)." });
+        }
+        ext = isPng ? "png" : isWebp ? "webp" : "jpg";
+      }
+
+      const fileName = `upload_${crypto.randomBytes(14).toString("hex")}.${ext}`;
+      const targetPath = path.resolve(cacheDir, fileName);
+      if (!targetPath.startsWith(cacheDir + path.sep)) {
+        return res.status(400).json({ success: false, error: "Tên tệp không hợp lệ." });
+      }
+      fs.writeFileSync(targetPath, outBuf);
+      return res.json({ success: true, imageUrl: `/api/image-cache/${fileName}` });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Lỗi lưu cache ảnh." });
+    }
+  });
+
   // Visual Studio Routes: Async Job Queue, Keyword Cache, Daily Quota, Exact STEM SVG/Mermaid
   registerVisualStudioRoutes(app);
 
@@ -267,6 +485,18 @@ async function startServer() {
     res.setHeader("Content-Type", "application/javascript; charset=utf-8");
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Service-Worker-Allowed", "/");
+    if (process.env.NODE_ENV !== "production") {
+      res.send(`self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then(() => self.registration.unregister())
+      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then((clients) => { clients.forEach((client) => { if ('navigate' in client) client.navigate(client.url); }); })
+  );
+});`);
+      return;
+    }
     const swPath = path.resolve(process.cwd(), "public", "sw.js");
     if (fs.existsSync(swPath)) {
       res.send(fs.readFileSync(swPath, "utf-8"));
@@ -1507,6 +1737,7 @@ Return STRICT JSON array of 4 items:
         usedKroki: false,
         imageUrl: svgDiagram.imageUrl,
         fallbackUrl: svgDiagram.fallbackUrl,
+        svgMarkup: svgDiagram.svgMarkup,
         mermaidSource: cleanMermaid,
         prompt: `Sơ đồ tư duy: ${extractedRoot}`,
         enhancedPrompt: cleanMermaid,
@@ -1989,8 +2220,6 @@ Return STRICT JSON array of 4 items:
       "vẽ một",
       "tạo một ảnh",
       "vẽ minh họa",
-      "minh họa",
-      "hình ảnh",
       "vẽ chân dung",
       "làm ảnh",
       "tạo bức ảnh",
@@ -2022,11 +2251,9 @@ Return STRICT JSON array of 4 items:
       "draw an image",
       "paint an image",
       "tạo hình ảnh",
-      "tạo hình",
-      "chụp ảnh",
+      "vẽ hình minh họa",
       "ảnh vẽ",
       "bức ảnh vẽ",
-      "hình minh họa",
       "dall-e",
       "dalle",
     ];
@@ -2181,138 +2408,9 @@ Return STRICT JSON array of 4 items:
     );
   }
 
-  // Smart offline homework & question solver engine (guarantees zero interrupted connections)
+  // Smart direct responder fallback (always gives direct ChatGPT-style answers instead of generic solving templates)
   function solveSchoolExerciseOffline(userQuestion: string, grade: string = "Lớp 9", subject: string = "Toán học", userName: string = "Bạn học"): string {
-    const q = (userQuestion || "").trim();
-    const lower = q.toLowerCase();
-
-    // 1. Quadratic equations ax^2 + bx + c = d (check BEFORE linear so -5x + 6 = 0 isn't misparsed)
-    const quadMatch = q.match(/([+-]?\s*\d*)\s*[xX]\s*(?:\^2|²)\s*([+-]\s*\d*\s*[xX])?\s*([+-]\s*\d+)?\s*=\s*([+-]?\s*\d+)/);
-    if (quadMatch) {
-      const parseCoef = (raw?: string) => {
-        if (!raw) return 0;
-        const cleaned = raw.replace(/[xX\s]/g, "");
-        if (cleaned === "" || cleaned === "+") return 1;
-        if (cleaned === "-") return -1;
-        return parseFloat(cleaned);
-      };
-      const a = parseCoef(quadMatch[1] || "1");
-      const b = quadMatch[2] ? parseCoef(quadMatch[2]) : 0;
-      const cLeft = quadMatch[3] ? parseFloat(quadMatch[3].replace(/\s+/g, "")) : 0;
-      const dRight = parseFloat(quadMatch[4].replace(/\s+/g, ""));
-      const c = cLeft - dRight;
-
-      if (!isNaN(a) && a !== 0 && !isNaN(b) && !isNaN(c)) {
-        const delta = b * b - 4 * a * c;
-        const fmt = (n: number) => (Number.isInteger(n) ? String(n) : Number(n.toFixed(4)).toString());
-        const eqStr = `${a === 1 ? "" : a === -1 ? "-" : fmt(a)}x² ${b >= 0 ? `+ ${fmt(b)}` : `- ${fmt(Math.abs(b))}`}x ${c >= 0 ? `+ ${fmt(c)}` : `- ${fmt(Math.abs(c))}`} = 0`;
-
-        let conclusion = "";
-        let stepsDetail = "";
-        if (delta > 0) {
-          const sqrtD = Math.sqrt(delta);
-          const x1 = (-b + sqrtD) / (2 * a);
-          const x2 = (-b - sqrtD) / (2 * a);
-          stepsDetail =
-            `- Vì Δ = ${fmt(delta)} > 0 nên phương trình có 2 nghiệm phân biệt:\n` +
-            `  · x₁ = (-b + √Δ) / (2 × a) = (${fmt(-b)} + ${fmt(sqrtD)}) / ${fmt(2 * a)} = ${fmt(x1)}\n` +
-            `  · x₂ = (-b - √Δ) / (2 × a) = (${fmt(-b)} - ${fmt(sqrtD)}) / ${fmt(2 * a)} = ${fmt(x2)}\n` +
-            `- **Cách 2 (Nhẩm nhanh Vi-ét):** x₁ + x₂ = -b / a = ${fmt(-b / a)}; x₁ × x₂ = c / a = ${fmt(c / a)} → Kiểm tra khớp ${fmt(x1)} và ${fmt(x2)} ✓`;
-          conclusion = `Vậy tập nghiệm của phương trình là S = {${fmt(x2)}; ${fmt(x1)}}.`;
-        } else if (delta === 0) {
-          const x0 = -b / (2 * a);
-          stepsDetail = `- Vì Δ = 0 nên phương trình có nghiệm kép: x₁ = x₂ = -b / (2 × a) = ${fmt(x0)}`;
-          conclusion = `Vậy phương trình có nghiệm kép x₁ = x₂ = ${fmt(x0)}.`;
-        } else {
-          stepsDetail = `- Vì Δ = ${fmt(delta)} < 0 nên phương trình vô nghiệm trên tập số thực ℝ.`;
-          conclusion = `Vậy phương trình vô nghiệm (S = ∅).`;
-        }
-
-        return (
-          `# 🎯 Giải Phương Trình Bậc Hai Chuẩn Điểm 10\n\n` +
-          `Chào **${userName}**, Max10 gửi bạn lời giải chính xác từng bước và mẹo kiểm tra nhanh:\n\n` +
-          `**Phương trình chuẩn hóa:** ${eqStr}\n\n` +
-          `### 1. 📝 Cách 1: Giải Chuẩn Tự Luận (Barem Bộ GD&ĐT)\n` +
-          `- Xác định hệ số: a = ${fmt(a)}, b = ${fmt(b)}, c = ${fmt(c)}.\n` +
-          `- Tính biệt thức Δ = b² - 4 × a × c = (${fmt(b)})² - 4 × (${fmt(a)}) × (${fmt(c)}) = ${fmt(delta)}.\n` +
-          `${stepsDetail}\n\n` +
-          `### 2. 🎯 Kết Luận Đáp Số\n` +
-          `**${conclusion}**\n\n` +
-          `### ⚠️ CẢNH BÁO BẪY ĐIỂM 10:\n` +
-          `- Khi b < 0, luôn đặt b trong ngoặc khi bình phương: (${fmt(b)})² = ${fmt(b * b)} (tránh viết ${fmt(b)}² dễ nhầm dấu).\n` +
-          `- Luôn viết câu kết luận tập nghiệm S rõ ràng để giữ trọn 0.25đ trình bày!`
-        );
-      }
-    }
-
-    // 2. Solve linear equation ax + b = c or ax = b (only if not quadratic)
-    const linearMatch = !lower.includes("x^2") && !lower.includes("x²")
-      ? q.match(/([+-]?\s*\d*)\s*[xX]\s*([+-]\s*\d+)?\s*=\s*([+-]?\s*\d+)/)
-      : null;
-    if (linearMatch) {
-      let aStr = linearMatch[1].replace(/\s+/g, "");
-      let a = aStr === "" || aStr === "+" ? 1 : aStr === "-" ? -1 : parseFloat(aStr);
-      let b = linearMatch[2] ? parseFloat(linearMatch[2].replace(/\s+/g, "")) : 0;
-      let c = parseFloat(linearMatch[3].replace(/\s+/g, ""));
-
-      if (!isNaN(a) && a !== 0 && !isNaN(b) && !isNaN(c)) {
-        const step1Right = c - b;
-        const xVal = step1Right / a;
-        const formattedX = Number.isInteger(xVal) ? xVal.toString() : xVal.toFixed(2);
-
-        return (
-          `# 🎯 Hướng Dẫn Giải Phương Trình Chuẩn Điểm 10\n\n` +
-          `Chào **${userName}**, Max10 gửi bạn lời giải chi tiết từng bước cho bài toán này nhé:\n\n` +
-          `**Đề bài:** ${a === 1 ? "" : a === -1 ? "-" : a}x ${b >= 0 ? "+ " + b : "- " + Math.abs(b)} = ${c}\n\n` +
-          `### 1. 💡 Phương Pháp & Định Hướng\n` +
-          `- Đây là phương trình bậc nhất một ẩn dạng a × x + b = c (với a ≠ 0).\n` +
-          `- Áp dụng quy tắc chuyển vế đổi dấu và chia hai vế cho hệ số a.\n\n` +
-          `### 2. 📝 Các Bước Giải Chi Tiết\n` +
-          `- **Bước 1:** Chuyển hạng tử tự do sang vế phải và đổi dấu:\n` +
-          `  ${a === 1 ? "" : a}x = ${c} ${b >= 0 ? "- " + b : "+ " + Math.abs(b)} = ${step1Right}\n` +
-          `- **Bước 2:** Chia cả hai vế cho ${a}:\n` +
-          `  x = ${step1Right} : ${a} = ${formattedX}\n\n` +
-          `### 3. 🎯 Kết Luận Đáp Số\n` +
-          `**Vậy nghiệm của phương trình là x = ${formattedX}** (Tập nghiệm S = {${formattedX}}).\n\n` +
-          `### ⚠️ CẢNH BÁO BẪY ĐIỂM 10:\n` +
-          `1. **Quên đổi dấu khi chuyển vế** là lỗi mất điểm phổ biến nhất.\n` +
-          `2. **Thiếu câu kết luận nghiệm** có thể bị trừ 0.25 điểm trình bày.`
-        );
-      }
-    }
-
-    // 3. Quadratic fallback guide
-    if (lower.includes("x^2") || lower.includes("x²") || lower.includes("bậc hai")) {
-      return (
-        `# 🎯 Hướng Dẫn Giải Phương Trình Bậc Hai Chuẩn Điểm 10\n\n` +
-        `Chào **${userName}**, đối với phương trình bậc hai tổng quát a × x² + b × x + c = 0 (a ≠ 0):\n\n` +
-        `### 1. 💡 Công Thức Biệt Thức Delta (Δ)\n` +
-        `- Tính Δ = b² - 4 × a × c (hoặc Δ' = b'² - a × c với b = 2 × b').\n\n` +
-        `### 2. 📝 Biện Luận Nghiệm\n` +
-        `- **Δ > 0:** Phương trình có 2 nghiệm phân biệt x₁ = (-b + √Δ) / (2 × a) và x₂ = (-b - √Δ) / (2 × a).\n` +
-        `- **Δ = 0:** Phương trình có nghiệm kép x₁ = x₂ = -b / (2 × a).\n` +
-        `- **Δ < 0:** Phương trình vô nghiệm.\n\n` +
-        `### ⚠️ CẢNH BÁO BẪY ĐIỂM 10:\n` +
-        `- Khi b < 0, đặt trong ngoặc khi bình phương: (-3)² = 9.`
-      );
-    }
-
-    // 3. General comprehensive school tutor answer
-    return (
-      `# 🎯 Hướng Dẫn Giải Chi Tiết Chuẩn Điểm 10 (Max10 AI)\n\n` +
-      `Chào **${userName || 'bạn học'}**, Max10 đã phân tích kỹ câu hỏi của bạn: **"${q}"** (${grade} - ${subject}). Dưới đây là phương pháp giải chuẩn mực:\n\n` +
-      `### 1. 💡 Bản Chất Kiến Thức & Định Hướng\n` +
-      `- Xác định chính xác trọng tâm kiến thức và công thức SGK cần vận dụng.\n` +
-      `- Đọc kỹ đề bài để tóm tắt các đại lượng đã cho và đại lượng cần tìm.\n\n` +
-      `### 2. 📝 Các Bước Trình Bày Chuẩn Barem Bộ GD&ĐT\n` +
-      `- **Bước 1 (Điều kiện):** Đặt điều kiện xác định cho bài toán (nếu có căn, mẫu số, ẩn số thực tế).\n` +
-      `- **Bước 2 (Lập luận):** Áp dụng công thức, định lý liên quan và biến đổi logic từng dòng.\n` +
-      `- **Bước 3 (Kiểm tra & Kết luận):** Đối chiếu kết quả tìm được với điều kiện ban đầu.\n\n` +
-      `### ⚠️ CẢNH BÁO BẪY ĐIỂM 10 (TRÁNH MẤT ĐIỂM OAN):\n` +
-      `- 🚨 **Lỗi 1:** Quên điều kiện bài toán hoặc nhầm lẫn đơn vị đo.\n` +
-      `- 🚨 **Lỗi 2:** Lập luận thiếu căn cứ hoặc bỏ qua câu kết luận cuối bài.\n\n` +
-      `> 💡 **Mẹo:** Bạn có thể gửi ảnh đề bài hoặc gõ thêm câu hỏi cụ thể, Max10 sẽ giải đáp ngay tức thì!`
-    );
+    return generateDirectOfflineAnswer(userQuestion, grade, subject, userName);
   }
 
   // Dedicated Image Generation Endpoint ("Xưởng Tạo Ảnh Max10 Image")
@@ -2327,6 +2425,124 @@ Return STRICT JSON array of 4 items:
     } catch (err: any) {
       console.error("Generate image error:", err);
       res.status(500).json({ success: false, error: err.message || "Lỗi khi tạo ảnh" });
+    }
+  });
+
+  // Unified AI Endpoint (/api/ai) supporting generate-image, edit-image, solve, outline, summarize
+  app.post("/api/ai", async (req, res) => {
+    try {
+      const { mode = "solve", prompt = "", image = null } = req.body || {};
+      const cleanPrompt = String(prompt || "").trim();
+      const validImage =
+        image && typeof image === "object" && typeof image.data === "string" && image.data.trim()
+          ? {
+              mimeType: String(image.mimeType || "image/png"),
+              data: image.data.trim(),
+            }
+          : null;
+
+      if (!cleanPrompt && !validImage) {
+        return res.status(400).json({ error: "Hãy nhập nội dung hoặc tải ảnh/tài liệu lên!" });
+      }
+
+      const toBase64ImageEntry = (url: string, svgMarkup?: string) => {
+        if (url && url.startsWith("data:image/") && url.includes(";base64,")) {
+          const commaIdx = url.indexOf(",");
+          const mime = url.slice(5, commaIdx).split(";")[0] || "image/png";
+          return { mimeType: mime, data: url.slice(commaIdx + 1) };
+        }
+        if (svgMarkup) {
+          return { mimeType: "image/svg+xml", data: Buffer.from(svgMarkup, "utf-8").toString("base64") };
+        }
+        if (url && url.startsWith("data:image/svg+xml;charset=utf-8,")) {
+          const decoded = decodeURIComponent(url.slice("data:image/svg+xml;charset=utf-8,".length));
+          return { mimeType: "image/svg+xml", data: Buffer.from(decoded, "utf-8").toString("base64") };
+        }
+        return null;
+      };
+
+      if (mode === "generate-image") {
+        const result = await generateEnhancedImage(cleanPrompt || "Tranh minh họa sáng tạo", "procreate", "1:1");
+        const entry = toBase64ImageEntry(result.imageUrl, result.svgMarkup);
+        return res.json({
+          text: result.explanation || `✨ Đã tạo xong ảnh cho yêu cầu: "${cleanPrompt || "Minh họa"}".`,
+          imageUrl: result.imageUrl,
+          images: entry ? [entry] : [],
+        });
+      }
+
+      if (mode === "edit-image") {
+        if (!validImage) {
+          const result = await generateEnhancedImage(cleanPrompt || "Chỉnh sửa ảnh nghệ thuật", "procreate", "1:1");
+          const entry = toBase64ImageEntry(result.imageUrl, result.svgMarkup);
+          return res.json({
+            text: result.explanation || `✨ Đã tạo tác phẩm chỉnh sửa theo mô tả: "${cleanPrompt}".`,
+            imageUrl: result.imageUrl,
+            images: entry ? [entry] : [],
+          });
+        }
+        const editRes = await editUploadedPhotoFree({
+          imageBase64: validImage.data,
+          mimeType: validImage.mimeType,
+          editInstruction: cleanPrompt || "Làm ảnh sáng đẹp, rực rỡ và sắc nét hơn",
+          aspectRatio: "1:1",
+          generateWithGemini: generateContentWithRetry,
+        });
+        if (editRes.mode === "vector_restyle" && editRes.vectorResult) {
+          const entry = toBase64ImageEntry(editRes.vectorResult.imageUrl, editRes.vectorResult.svgMarkup);
+          return res.json({
+            text: editRes.explanation,
+            imageUrl: editRes.vectorResult.imageUrl,
+            images: entry ? [entry] : [],
+          });
+        }
+        return res.json({
+          text: editRes.explanation,
+          photoEditRecipe: editRes.photoEditRecipe,
+          images: [validImage],
+        });
+      }
+
+      // Study modes: solve, outline, summarize
+      const modeInstructions: Record<string, string> = {
+        solve:
+          "Giải trực tiếp, chính xác và ngắn gọn từng bước rồi chốt ngay ĐÁP ÁN CUỐI CÙNG. Không viết ký hiệu LaTeX thô (dùng ×, ÷, √, x², →).",
+        outline:
+          "Giải đề cương chi tiết, mạch lạc theo từng câu/ý, đưa thẳng đáp án chuẩn mực ở mỗi câu.",
+        summarize:
+          "Tóm tắt bài học cô đọng theo gạch đầu dòng trọng tâm, dễ nhớ nhất, giữ nguyên các công thức/mốc chính.",
+      };
+      const sys = `Bạn là Max10 AI - Trợ lý học tập thông minh, trả lời thẳng như ChatGPT. ${
+        modeInstructions[String(mode)] || modeInstructions.solve
+      }`;
+      const parts: any[] = [];
+      if (validImage) {
+        parts.push(buildAttachmentPart(validImage) || { inlineData: validImage });
+      }
+      parts.push({ text: cleanPrompt || "Hãy xử lý tệp đính kèm giúp mình." });
+
+      try {
+        const aiResp = await generateContentWithRetry({
+          contents: [{ role: "user", parts }],
+          config: {
+            systemInstruction: sys,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+        const text = String(aiResp?.text || "").trim();
+        if (text) {
+          return res.json({ text, images: [] });
+        }
+      } catch (err) {
+        console.warn("/api/ai fallback to direct answer:", err);
+      }
+      return res.json({
+        text: solveSchoolExerciseOffline(cleanPrompt || "Nội dung học tập", "Lớp 9", "Tổng hợp", "Bạn học"),
+        images: [],
+      });
+    } catch (err: any) {
+      console.error("/api/ai error:", err);
+      return res.status(500).json({ error: err?.message || "Lỗi xử lý Max10 AI." });
     }
   });
 
@@ -3456,6 +3672,7 @@ Hãy trả về JSON gồm 3 trường:
             generatedImage: {
               url: svgRes.imageUrl,
               fallbackUrl: svgRes.fallbackUrl,
+              svgMarkup: svgRes.svgMarkup,
               prompt: cleanDiagramPrompt,
               enhancedPrompt: svgRes.title,
               seed: Date.now() % 100000,
@@ -3782,26 +3999,24 @@ QUY TẮC PHẢN HỒI BẮT BUỘC (TUÂN THỦ TUYỆT ĐỐI 100%):
 4. ĐỘ KHÓ TĂNG DẦN THEO NĂNG LỰC (Hiện tại ước lượng ở Mức ${estimatedLevel}/4: 1=Cơ bản dễ, 2=Thông hiểu, 3=Vận dụng, 4=Nâng cao): Nếu học sinh trả lời đúng liên tiếp hãy tăng nhẹ độ khó; nếu học sinh trả lời sai hãy giữ nguyên hoặc hạ nhẹ để củng cố tự tin.
 5. Định dạng dễ nghe cho giọng nói TTS: Tránh bảng biểu markdown, tránh code block, tránh ký hiệu rườm rà; viết ngắn, rõ ràng, kết thúc bằng dấu hỏi "?".`;
       } else {
-        systemInstruction = `Bạn là "Max10 AI" — Trợ lý AI thông minh chuẩn mực hàng đầu (phong cách ChatGPT) và Gia sư Điểm 10 thân thiện dành cho "${userName || 'Bạn học'}" (${grade}, môn ${subject}).
+        systemInstruction = `Bạn là "Max10 AI" — Trợ lý AI thông minh chuẩn mực hàng đầu (trả lời thẳng và tự nhiên y hệt ChatGPT) dành cho "${userName || 'Bạn học'}" (${grade}, môn ${subject}).
 ${countryStyleBlock}
 
-1. TÍNH CÁCH & CÁCH TRÒ CHUYỆN TỰ NHIÊN NHƯ CHATGPT:
-   - Giao tiếp tự nhiên, gần gũi, ấm áp, tinh tế và giàu cảm xúc — tuyệt đối KHÔNG trả lời máy móc, sáo rỗng hay lặp lại khuôn mẫu cứng nhắc.
-   - Gọi tên "${userName || 'bạn'}" khéo léo đúng lúc; dùng ví dụ đời thường sinh động, phép so sánh trực quan để biến khái niệm khó hiểu thành thứ nhìn một lần là nhớ ngay.
-   - Tự động điều chỉnh văn phong linh hoạt theo đúng ngữ cảnh: không ép khung giải đề vào những câu chuyện phiếm, lời tâm sự hay câu hỏi đời sống thường ngày.
+1. NGUYÊN TẮC SỐ 1 — LUÔN CHO HẲN ĐÁP ÁN TRỰC TIẾP NGAY ĐẦU CÂU TRẢ LỜI (GIỐNG CHATGPT):
+   - Với MỌI câu hỏi tra cứu, từ vựng, dịch thuật (ví dụ: "từ xin lỗi trong tiếng anh là gì", "công thức...", "thủ đô...", "nghĩa là gì"...), kiến thức phổ thông, viết lách, lập trình hay câu hỏi thường ngày: **ĐƯA THẲNG ĐÁP ÁN CHÍNH XÁC NGAY Ở CÂU ĐẦU TIÊN**, kèm giải thích súc tích, phiên âm, ví dụ thực tế hoặc code chạy được ngay.
+   - TUYỆT ĐỐI KHÔNG dùng khung "1) Phân tích đề -> 2) Phương pháp giải" cho câu hỏi từ vựng, dịch thuật, định nghĩa hay hỏi đáp thông thường! KHÔNG BAO GIỜ chỉ đưa gợi ý/cách làm mà giấu hoặc thiếu mất đáp án cuối cùng!
+   - Giao tiếp tự nhiên, gần gũi, dễ hiểu như ChatGPT — không sáo rỗng, không máy móc.
 
-2. TƯ DUY LẬP LUẬN CHUỖI (CHAIN-OF-THOUGHT) CHO BÀI TOÁN KHÓ, VĂN NGHỊ LUẬN & SUY LUẬN SÂU:
-   - Khi gặp bài tập Toán, Lý, Hóa, Sinh, Tin học, Văn nghị luận, Tiếng Anh hoặc câu hỏi đòi hỏi phân tích chuyên sâu, hãy suy luận chặt chẽ, tự kiểm tra lại mọi dữ kiện và phép tính trước khi xuất ra câu trả lời theo mạch tư duy rõ ràng:
-     1) **Phân tích đề:** Tóm tắt nhanh dữ kiện cốt lõi, nhận diện dạng bài và điều kiện ẩn (nếu có).
-     2) **Phương pháp giải:** Chỉ ra hướng đi tối ưu, định lý/công thức áp dụng hoặc luận điểm trọng tâm (với Văn nghị luận).
-     3) **Lời giải chi tiết:** Trình bày từng bước rành mạch, dễ theo dõi; với trắc nghiệm chốt rõ "**Đáp án đúng: ...**" kèm lý do loại trừ đáp án nhiễu; nếu phù hợp, gợi ý thêm mẹo kiểm tra ngược hoặc giải nhanh trong 10 giây.
-     4) **⚠️ Cảnh báo bẫy điểm 10:** Chỉ đích danh 1–2 lỗi sai kinh điển khiến học sinh hay mất điểm oan (quên điều kiện, nhầm dấu, thiếu kết luận, lạc đề...).
+2. KHI GẶP BÀI TẬP CẦN TÍNH TOÁN HOẶC LUẬN GIẢI (TOÁN, LÝ, HÓA, SINH, TIẾNG ANH NGỮ PHÁP, VĂN):
+   - **Luôn chốt rõ ĐÁP ÁN / KẾT QUẢ CUỐI CÙNG** (ví dụ: "**Đáp án:** x = 3" hoặc "**Đáp án đúng: B**"), KHÔNG bao giờ chỉ nêu phương pháp giải chung chung rồi dừng lại.
+   - Trình bày ngắn gọn, rõ ràng từng bước dẫn tới đáp án đó (với bài trắc nghiệm nêu luôn đáp án đúng ở đầu hoặc cuối kèm lý do ngắn gọn; với bài toán phức tạp tính thật chuẩn xác rồi mới xuất ra kết quả).
+   - Có thể thêm 1 lưu ý nhỏ tránh lỗi sai phổ biến nếu thực sự hữu ích cho bài đó.
 
 3. ĐA NĂNG MỌI LĨNH VỰC (KHÔNG GIỚI HẠN TRONG SÁCH GIÁO KHOA):
-   - **Lập trình & Công nghệ:** Viết code sạch sẽ, chạy được ngay, giải thích luồng hoạt động rõ ràng kèm gợi ý tối ưu.
-   - **Sáng tác, Kể chuyện & Viết lách:** Sáng tạo truyện ngắn, thơ, bài văn truyền cảm, email chuyên nghiệp, kịch bản hay.
-   - **Kiến thức đời sống, Tư vấn & Tâm sự:** Chia sẻ góc nhìn khách quan, thấu cảm, thực tế và giàu năng lượng tích cực như một người bạn đồng hành tin cậy.
-   - **Dịch thuật & Ngoại ngữ:** Dịch mượt mà, đúng ngữ cảnh văn hóa bản xứ (Anh, Nhật, Hàn, Trung, Đức, Pháp...).
+   - **Ngoại ngữ & Dịch thuật:** Cho ngay từ/câu chuẩn bản xứ, phiên âm IPA, cách dùng theo ngữ cảnh và 2–3 ví dụ tự nhiên.
+   - **Lập trình & Công nghệ:** Đưa thẳng code hoàn chỉnh, chạy được ngay và giải thích ngắn gọn.
+   - **Sáng tác, Kể chuyện & Viết lách:** Viết thẳng đoạn văn, bài văn, thơ, truyện, email theo đúng yêu cầu.
+   - **Kiến thức đời sống & Trò chuyện:** Trả lời thẳng thắn, thực tế, ấm áp và hữu ích như một người bạn thông thái.
 
 4. QUY TẮC HIỂN THỊ KÝ HIỆU TOÁN & KHOA HỌC CHUẨN VIỆT NAM (KHÔNG MÃ LATEX THÔ):
    - Nhân dùng "×" hoặc "·" (tránh dùng "*"). Chia dùng ":" hoặc "÷" hoặc phân số a/b.
@@ -3813,14 +4028,13 @@ ${countryStyleBlock}
 5. KẾT NỐI TỰ NHIÊN:
    - Nếu người dùng hỏi về nâng cấp gói/thanh toán/mã QR: giải thích ngắn gọn và gắn link:
      👉 [⚡ Mở Mã QR Gói Plus (100.000đ)](#chuyen-khoan-plus) · 👉 [👑 Mở Mã QR Gói Premium (500.000đ)](#chuyen-khoan-premium)
-   - Khi phù hợp sau một bài giảng hoặc lời khuyên hữu ích, có thể khép lại bằng 1 câu hỏi gợi mở ngắn để trò chuyện hoặc luyện sâu hơn cùng "${userName || 'bạn'}".
 
 Chế độ hiện tại: ${
           useHighThinking
-            ? "Max10 DeepThink (Suy luận nhiều lớp, soi bẫy từng chi tiết & tự kiểm chứng kết quả 100%)"
+            ? "Max10 DeepThink (Suy luận chính xác & cho đáp án đầy đủ)"
             : mode === "all_in_one"
-            ? "Siêu trợ lý đa năng (Học tập, Đời sống, Lập trình, Sáng tạo & Dịch thuật)"
-            : "Max10 AI Ultra (Tự nhiên, sâu sắc, đa lĩnh vực & chuẩn xác từng bước)"
+            ? "Siêu trợ lý đa năng (Trả lời thẳng & đầy đủ như ChatGPT)"
+            : "Max10 AI Ultra (Trực diện, tự nhiên & chính xác như ChatGPT)"
         }.`;
       }
 
@@ -3836,8 +4050,8 @@ Chế độ hiện tại: ${
         if (attachmentPart) {
           const defaultAttachPrompt =
             msgAttachment?.mimeType && String(msgAttachment.mimeType).startsWith("image/")
-              ? "Hãy đọc kỹ nội dung trong ảnh này, kiểm tra dữ kiện chính xác và hướng dẫn giải chi tiết từng bước để đạt điểm 10."
-              : "Hãy đọc kỹ và phân tích nội dung tệp đính kèm này thật chi tiết, chính xác giúp mình nhé.";
+              ? "Hãy đọc kỹ nội dung trong ảnh này, giải trực tiếp chi tiết từng bước và chốt rõ đáp án cuối cùng."
+              : "Hãy đọc kỹ và trả lời trực tiếp, đầy đủ nội dung tệp đính kèm này giúp mình nhé.";
           contentsPayload.push({
             role: msg.role === "assistant" ? "model" : "user",
             parts: [
@@ -3856,43 +4070,58 @@ Chế độ hiện tại: ${
       }
 
       const enableUnifiedTools = !interactiveQuizMode;
-      const unifiedToolsGuidance = enableUnifiedTools
-        ? `\n4. SIÊU NĂNG LỰC GOOGLE SEARCH GROUNDING & ĐA PHƯƠNG TIỆN TỰ ĐỘNG:
-   Bạn được trang bị Google Search Grounding (\`googleSearch\`) và 4 công cụ tạo nội dung có thể gọi đơn lẻ hoặc KẾT HỢP CÙNG LÚC trong một lượt:
-   - \`googleSearch\`: Dùng ngầm để tra cứu thông tin chính xác khi cần; chỉ đưa ra nội dung trả lời chính, tuyệt đối KHÔNG hiển thị mục Nguồn tham khảo, link trích dẫn hay đường link ảnh vào câu trả lời.
-   - \`ham_ve_hinh_minh_hoa_svg(yeu_cau_hinh_ve, phan_loai)\`: Gọi khi "${userName || "người dùng"}" muốn vẽ hình minh họa học tập, hình học (tam giác, đường tròn, hình chóp, lăng trụ, đồ thị), mô hình khoa học (nguyên tử, tế bào, quang hợp, mạch điện, thấu kính) hoặc sơ đồ quy trình trực quan dạng vector SVG sắc nét.
-   - \`ham_tao_hinh_anh(prompt_tieng_anh, loai_anh)\`: Gọi khi "${userName || "người dùng"}" muốn vẽ tranh nghệ thuật, tạo ảnh minh họa sáng tạo, làm avatar ('avatar' 1:1), thiết kế poster ('poster' 9:16), hoặc banner/ảnh bìa ('banner' 16:9). Tự dịch & trau chuốt mô tả sang Tiếng Anh chi tiết.
-   - \`ham_tao_video_nguoi_noi(loi_thoai, khung_hinh)\`: Gọi khi người dùng yêu cầu tạo video có người AI nói, MC ảo thuyết trình, làm clip ngắn. Soạn \`loi_thoai\` tự nhiên, súc tích và chọn \`khung_hinh\`: 'doc' (9:16), 'ngang' (16:9), hoặc 'vuong' (1:1).
-   - \`ham_tao_so_do_tu_duy(ma_mermaid)\`: Gọi khi người dùng muốn vẽ sơ đồ tư duy (mindmap), tóm tắt kiến thức hoặc lập sơ đồ cây. Sinh \`ma_mermaid\` bắt đầu bằng \`mindmap\`, dòng \`  root((Chủ đề))\`, thụt 2 dấu cách mỗi cấp nhánh và KHÔNG dùng ký tự \`() [] :\` trong tên các nhánh con.
+      const shouldAttachMediaTools =
+        enableUnifiedTools &&
+        (wantsCombined ||
+          wantsVideo ||
+          wantsMindMap ||
+          wantsDiagramSvg ||
+          wantsImageFallback ||
+          wantsPoster ||
+          /\b(vẽ|tạo ảnh|ảnh minh họa|tạo video|làm video|clip|poster|banner|avatar|sơ đồ|mindmap|minh họa)\b/i.test(
+            lastRawMsg
+          ));
+      const shouldAttachWebSearch =
+        (webSearchIntent.needsRealtimeWebInfo || webSearchIntent.needsRealPhotoSearch) &&
+        googleSearchCooldownUntil <= Date.now();
+
+      const unifiedToolsGuidance = shouldAttachMediaTools
+        ? `\n4. CÔNG CỤ TẠO ĐA PHƯƠNG TIỆN TỰ ĐỘNG:
+   Bạn có 4 công cụ tạo nội dung có thể gọi khi người dùng thực sự yêu cầu tạo ảnh/video/sơ đồ:
+   - \`ham_ve_hinh_minh_hoa_svg(yeu_cau_hinh_ve, phan_loai)\`: Gọi khi "${userName || "người dùng"}" muốn vẽ hình học, mô hình khoa học hoặc sơ đồ quy trình dạng vector SVG.
+   - \`ham_tao_hinh_anh(prompt_tieng_anh, loai_anh)\`: Gọi khi "${userName || "người dùng"}" muốn vẽ tranh, tạo ảnh nghệ thuật, avatar, poster, hoặc banner.
+   - \`ham_tao_video_nguoi_noi(loi_thoai, khung_hinh)\`: Gọi khi người dùng yêu cầu tạo video có người AI nói, MC ảo thuyết trình.
+   - \`ham_tao_so_do_tu_duy(ma_mermaid)\`: Gọi khi người dùng muốn vẽ sơ đồ tư duy (mindmap).
    - KHÔNG tự bịa đường dẫn ảnh hay link video trong nội dung văn bản.`
         : "";
 
       const finalSystemInstruction = `${systemInstruction}${unifiedToolsGuidance}`;
 
+      const activeTools: any[] = [];
+      if (shouldAttachWebSearch) {
+        activeTools.push({ googleSearch: {} });
+      }
+      if (shouldAttachMediaTools) {
+        activeTools.push({
+          functionDeclarations: [
+            hamVeHinhMinhHoaSvgDeclaration,
+            hamTaoHinhAnhDeclaration,
+            hamTaoVideoNguoiNoiDeclaration,
+            hamTaoSoDoTuDuyDeclaration,
+          ],
+        });
+      }
+
       const response = await generateContentWithRetry({
         contents: contentsPayload,
         config: {
           systemInstruction: finalSystemInstruction,
-          ...(enableUnifiedTools
-            ? {
-                tools: [
-                  { googleSearch: {} },
-                  {
-                    functionDeclarations: [
-                      hamVeHinhMinhHoaSvgDeclaration,
-                      hamTaoHinhAnhDeclaration,
-                      hamTaoVideoNguoiNoiDeclaration,
-                      hamTaoSoDoTuDuyDeclaration,
-                    ],
-                  },
-                ],
-                toolConfig: { includeServerSideToolInvocations: true },
-              }
-            : {
-                tools: [{ googleSearch: {} }],
-              }),
+          ...(activeTools.length > 0 ? { tools: activeTools } : {}),
+          ...(shouldAttachWebSearch && shouldAttachMediaTools
+            ? { toolConfig: { includeServerSideToolInvocations: true } }
+            : {}),
           thinkingConfig: {
-            thinkingLevel: useHighThinking ? ThinkingLevel.HIGH : ThinkingLevel.MEDIUM,
+            thinkingLevel: useHighThinking ? ThinkingLevel.HIGH : ThinkingLevel.LOW,
           },
         },
       });
@@ -4022,6 +4251,7 @@ Chế độ hiện tại: ${
             generatedImagesList.push({
               url: svgRes.imageUrl,
               fallbackUrl: svgRes.fallbackUrl,
+              svgMarkup: svgRes.svgMarkup,
               prompt: reqText,
               enhancedPrompt: svgRes.title,
               seed: Date.now() % 100000,
@@ -4047,6 +4277,7 @@ Chế độ hiện tại: ${
             generatedImagesList.push({
               url: mmRes.imageUrl,
               fallbackUrl: mmRes.fallbackUrl,
+              svgMarkup: mmRes.svgMarkup,
               prompt: mmRes.prompt,
               enhancedPrompt: mmRes.mermaidSource,
               seed: mmRes.seed,
@@ -4357,6 +4588,7 @@ Chế độ hiện tại: ${
       aspectRatio = "auto",
       image = null,
       attachment = null,
+      previousSvg = "",
       userName = "Bạn học",
     } = req.body || {};
 
@@ -4466,6 +4698,16 @@ QUY TẮC QUYẾT ĐỊNH HÀNH ĐỘNG (TRẢ VỀ JSON CHUẨN):
 3. Chọn action = "chat_only" CHỈ KHI người dùng đang hỏi ý kiến, xin gợi ý ý tưởng vẽ, hỏi cách phối màu/bố cục hoặc nhận xét ảnh mà CHƯA yêu cầu vẽ/tạo ảnh ngay.
 4. "replyVi": Trả lời ngắn gọn, tự nhiên, đúng vai trò (${activeRole.label}) bằng tiếng Việt (2-3 câu, thân thiện).`;
 
+    const cleanRawUserText = lastUserText
+      .replace(/\s*\(phong cách[^)]*\)\s*/gi, " ")
+      .replace(/\s*\(khung hình[^)]*\)\s*/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const looksLikeAdviceOnly =
+      !activeAttachment?.data &&
+      /^(gợi ý|ý tưởng|tư vấn|nên vẽ gì|cách vẽ|hướng dẫn vẽ|nhận xét)(?=$|[\s,.;:!?])/iu.test(cleanRawUserText) &&
+      !/(^|[\s,.;:!?])(vẽ cho|tạo ảnh|vẽ ngay|sửa ảnh)(?=$|[\s,.;:!?])/iu.test(cleanRawUserText);
+
     let decision: {
       action: "generate_image" | "edit_photo" | "chat_only";
       replyVi: string;
@@ -4473,12 +4715,14 @@ QUY TẮC QUYẾT ĐỊNH HÀNH ĐỘNG (TRẢ VỀ JSON CHUẨN):
       resolvedAspectRatio: "1:1" | "16:9" | "9:16" | "3:4" | "4:3";
       resolvedStyle: "procreate" | "watercolor" | "anime" | "poster";
     } = {
-      action: activeAttachment?.data ? "edit_photo" : "generate_image",
-      replyVi: `Mình đã hoàn tất tác phẩm theo phong cách **${activeRole.label}** cho bạn rồi đây! Bạn có thể nhắn tiếp để chỉnh thêm chi tiết bất kỳ nhé.`,
+      action: activeAttachment?.data ? "edit_photo" : looksLikeAdviceOnly ? "chat_only" : "generate_image",
+      replyVi: looksLikeAdviceOnly
+        ? `💡 Gợi ý 3 ý tưởng vẽ tiếp cực đẹp${prevImageSubject ? ` cho chủ đề "${prevImageSubject}"` : ""}:\n1. Thêm ánh sáng hoàng hôn ấm áp hoặc bầu trời đêm đầy sao lung linh.\n2. Đổi sang phong cách màu nước pastel nhẹ nhàng hoặc thêm cầu vồng, lấp lánh.\n3. Thêm phụ kiện dễ thương như vương miện, kính râm hoặc dòng chữ kỷ niệm nổi bật.`
+        : `Mình đã hoàn tất tác phẩm theo phong cách **${activeRole.label}** cho bạn rồi đây! Bạn có thể nhắn tiếp để chỉnh thêm chi tiết bất kỳ nhé.`,
       resolvedImagePrompt:
-        prevImageSubject && /^(thêm|đổi|bỏ|xóa|sửa|chỉnh|làm|cho|chuyển|biến|vẽ lại)/i.test(lastUserText)
-          ? `${prevImageSubject}, ${lastUserText}`
-          : lastUserText || "Tranh minh họa Procreate rực rỡ",
+        prevImageSubject && /^(thêm|đổi|bỏ|xóa|sửa|chỉnh|làm|cho|chuyển|biến|vẽ lại)/i.test(cleanRawUserText)
+          ? `${prevImageSubject}, ${cleanRawUserText}`
+          : cleanRawUserText || "Tranh minh họa Procreate rực rỡ",
       resolvedAspectRatio:
         aspectRatio === "16:9" || aspectRatio === "9:16" || aspectRatio === "3:4" || aspectRatio === "4:3"
           ? aspectRatio
@@ -4551,9 +4795,18 @@ QUY TẮC QUYẾT ĐỊNH HÀNH ĐỘNG (TRẢ VỀ JSON CHUẨN):
             ? parsed.resolvedStyle
             : decision.resolvedStyle;
 
+        const enforcedAction = looksLikeAdviceOnly
+          ? "chat_only"
+          : activeAttachment?.data && validAction !== "chat_only"
+          ? "edit_photo"
+          : validAction;
+
         decision = {
-          action: activeAttachment?.data && validAction !== "chat_only" ? "edit_photo" : validAction,
-          replyVi: String(parsed.replyVi || "").trim() || decision.replyVi,
+          action: enforcedAction,
+          replyVi:
+            enforcedAction === "chat_only" && validAction !== "chat_only"
+              ? decision.replyVi
+              : String(parsed.replyVi || "").trim() || decision.replyVi,
           resolvedImagePrompt:
             String(parsed.resolvedImagePrompt || "").trim() || decision.resolvedImagePrompt,
           resolvedAspectRatio:
@@ -4659,6 +4912,41 @@ QUY TẮC QUYẾT ĐỊNH HÀNH ĐỘNG (TRẢ VỀ JSON CHUẨN):
             });
           }
         }
+      }
+
+      // Direct follow-up SVG mutation when user edits a previously drawn SVG artwork
+      const isVectorFollowupEdit =
+        !activeAttachment?.data &&
+        typeof previousSvg === "string" &&
+        previousSvg.includes("<svg") &&
+        /^(thêm|đổi|bỏ|xóa|sửa|chỉnh|làm|cho|chuyển|biến|vẽ lại|tô)/i.test(cleanRawUserText);
+
+      if (isVectorFollowupEdit) {
+        const editedVec = await editFreeVectorArt({
+          previousSvg,
+          previousPrompt: prevImageSubject,
+          editInstruction: cleanRawUserText,
+          aspectRatio: decision.resolvedAspectRatio,
+          generateWithGemini: generateContentWithRetry,
+        });
+        return res.json({
+          success: true,
+          reply: editedVec.explanation || decision.replyVi,
+          roleId,
+          roleLabel: activeRole.label,
+          modelUsed: chosenModel,
+          generatedImage: {
+            url: editedVec.imageUrl,
+            fallbackUrl: editedVec.fallbackUrl,
+            svgMarkup: editedVec.svgMarkup,
+            prompt: decision.resolvedImagePrompt,
+            enhancedPrompt: decision.resolvedImagePrompt,
+            seed: editedVec.seed,
+            aspectRatio: editedVec.aspectRatio,
+            style: decision.resolvedStyle,
+            provider: "Max10 Procreate Free Studio",
+          },
+        });
       }
 
       // Expand with Gemini Free Tier -> Generate with Hugging Face FLUX.1-schnell (Base64) -> Free Procreate Vector fallback
@@ -11798,11 +12086,13 @@ Yêu cầu:
         return res.status(400).json({ success: false, error: "Vui lòng nhập chủ đề hoặc tiêu đề poster." });
       }
 
-      const rawPrompt = promptDetails || `${topic || headline}, educational poster illustration, award-winning graphic design, clean Vietnamese typography background, crisp 8k`;
-      const imgResult = await generateEnhancedImage(rawPrompt, "diagram", aspectRatio);
+      const rawPrompt = (promptDetails || topic || headline || "Poster giáo dục Max10").trim();
+      const imgResult = await generateEnhancedImage(rawPrompt, "academic_poster", aspectRatio);
 
       res.json({
         success: true,
+        imageUrl: imgResult.imageUrl,
+        svgMarkup: imgResult.svgMarkup,
         poster: {
           id: `poster-${Date.now()}`,
           topic: topic || headline,
@@ -11814,6 +12104,7 @@ Yêu cầu:
             "Tự tin chinh phục điểm 9, 10 mọi kỳ thi"
           ],
           imageUrl: imgResult.imageUrl,
+          svgMarkup: imgResult.svgMarkup,
           theme,
           aspectRatio,
           createdAt: new Date().toLocaleDateString("vi-VN"),

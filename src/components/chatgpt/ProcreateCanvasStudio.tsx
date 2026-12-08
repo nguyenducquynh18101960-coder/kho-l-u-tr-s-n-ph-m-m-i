@@ -358,9 +358,11 @@ export const ProcreateCanvasStudio: React.FC<ProcreateCanvasStudioProps> = ({
       const ctx = off.getContext('2d');
       if (ctx) {
         ctx.clearRect(0, 0, dims.width, dims.height);
-        const scale = Math.min(dims.width / img.naturalWidth, dims.height / img.naturalHeight);
-        const dw = img.naturalWidth * scale;
-        const dh = img.naturalHeight * scale;
+        const natW = img.naturalWidth || img.width || dims.width;
+        const natH = img.naturalHeight || img.height || dims.height;
+        const scale = Math.min(dims.width / natW, dims.height / natH);
+        const dw = natW * scale;
+        const dh = natH * scale;
         const dx = (dims.width - dw) / 2;
         const dy = (dims.height - dh) / 2;
         ctx.drawImage(img, dx, dy, dw, dh);
@@ -370,7 +372,16 @@ export const ProcreateCanvasStudio: React.FC<ProcreateCanvasStudioProps> = ({
       if (layers[1]?.id) setActiveLayerId(layers[1].id);
       onConsumeInitialImage?.();
     };
-    img.src = initialImageUrl;
+    img.onerror = () => {
+      setExportToast('Không thể nhập ảnh này vào bảng vẽ.');
+      window.setTimeout(() => setExportToast(null), 2500);
+      onConsumeInitialImage?.();
+    };
+    const safeSrc =
+      /^https?:\/\//i.test(initialImageUrl) && !initialImageUrl.startsWith(window.location.origin)
+        ? `/api/proxy-image?url=${encodeURIComponent(initialImageUrl)}`
+        : initialImageUrl;
+    img.src = safeSrc;
   }, [
     compositeLayers,
     dims.height,
@@ -1157,7 +1168,15 @@ export const ProcreateCanvasStudio: React.FC<ProcreateCanvasStudioProps> = ({
       }
       setShowAiPolishModal(false);
     };
-    img.src = url;
+    img.onerror = () => {
+      setExportToast('Không thể tải ảnh AI vào layer.');
+      window.setTimeout(() => setExportToast(null), 2500);
+    };
+    const safeSrc =
+      /^https?:\/\//i.test(url) && !url.startsWith(window.location.origin)
+        ? `/api/proxy-image?url=${encodeURIComponent(url)}`
+        : url;
+    img.src = safeSrc;
   };
 
   return (

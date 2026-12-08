@@ -23,6 +23,9 @@ import {
   MapPin,
   Plane,
   Check,
+  Calendar,
+  BookOpen,
+  ArrowRight,
 } from 'lucide-react';
 import {
   RARITY_TIERS,
@@ -30,8 +33,15 @@ import {
   GiftRarity,
   HolidayId,
   HOLIDAY_CONFIGS,
+  HOLIDAY_GIFT_POOLS,
   saveReceivedHolidayGiftRecords,
 } from './HolidayGiftAnimationModal';
+import { HolidayMax10Avatar, openHolidayShowcasePage } from './HolidayMax10Avatar';
+import {
+  getActiveMonthHoliday,
+  getHolidayShowcaseProfile,
+  getMonthVisibleHolidayProfiles,
+} from './holidayShowcaseData';
 import {
   loadStudentAchievements,
   saveStudentAchievements,
@@ -349,8 +359,24 @@ function normalizeSearchText(text: string): string {
     .trim();
 }
 
-function getPoolForMode(mode: 'country' | 'xp', countryCode: string): XpSpinItem[] {
+function getPoolForMode(
+  mode: 'holiday' | 'country' | 'xp',
+  countryCode: string,
+  holidayId: HolidayId
+): XpSpinItem[] {
   if (mode === 'xp') return XP_SPIN_POOL;
+  if (mode === 'holiday') {
+    const pool = HOLIDAY_GIFT_POOLS[holidayId] || HOLIDAY_GIFT_POOLS.noel;
+    return pool.map((gift) => ({
+      id: gift.id,
+      name: gift.name,
+      icon: gift.icon,
+      rarity: gift.rarity,
+      xpBonus: gift.xpBonus,
+      description: gift.description,
+      holidayId,
+    }));
+  }
   return getCountryGiftPool(countryCode).map((gift) => ({
     id: gift.id,
     name: gift.name,
@@ -418,6 +444,19 @@ function isFlagEmoji(icon: string): boolean {
 }
 
 function renderItemVisual(item: XpSpinItem, size: 'sm' | 'md' | 'lg' = 'md') {
+  if (item.holidayId) {
+    const sizeCls =
+      size === 'lg'
+        ? 'text-5xl leading-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]'
+        : size === 'sm'
+        ? 'text-lg leading-none'
+        : 'text-3xl leading-none drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]';
+    return (
+      <span className={`inline-flex items-center justify-center select-none ${sizeCls}`} aria-hidden="true">
+        {item.icon}
+      </span>
+    );
+  }
   if (item.countryCode) {
     if (isFlagEmoji(item.icon)) {
       return (
@@ -467,7 +506,14 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   subscriptionPlan: subscriptionPlanProp,
   onOpenPricing,
 }) => {
-  const [spinMode, setSpinMode] = useState<'country' | 'xp'>('country');
+  const monthHolidayProfiles = useMemo(() => getMonthVisibleHolidayProfiles(), []);
+  const defaultMonthHoliday = useMemo(() => getActiveMonthHoliday(), []);
+  const [selectedHolidayId, setSelectedHolidayId] = useState<HolidayId>(
+    defaultMonthHoliday.holidayId
+  );
+  const [spinMode, setSpinMode] = useState<'holiday' | 'country' | 'xp'>(() =>
+    monthHolidayProfiles.length > 0 ? 'holiday' : 'country'
+  );
   const [selectedCountryCode, setSelectedCountryCode] = useState<string>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_SELECTED_COUNTRY);
@@ -501,6 +547,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const [bonusSpins, setBonusSpins] = useState<number>(() => loadBonusXpSpins());
   const [showRatesModal, setShowRatesModal] = useState<boolean>(false);
   const [showMusicDrawer, setShowMusicDrawer] = useState<boolean>(false);
+  const [musicDrawerGenre, setMusicDrawerGenre] = useState<string>('all');
   const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
   const [musicMutedByUser, setMusicMutedByUser] = useState<boolean>(false);
   const [vocalLyricsEnabled, setVocalLyricsEnabled] = useState<boolean>(false);
@@ -556,6 +603,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const vocalLyricsRef = useRef<boolean>(false);
   const lyricsLanguageRef = useRef<LyricsLanguage>(lyricsLanguage);
 
+  const activeHolidayProfile = useMemo(
+    () => getHolidayShowcaseProfile(selectedHolidayId),
+    [selectedHolidayId]
+  );
+
   const activeCountry = useMemo(
     () => getCountryByCode(selectedCountryCode),
     [selectedCountryCode]
@@ -574,8 +626,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   }, [countrySearchQuery, countryContinentFilter]);
 
   const activePool: XpSpinItem[] = useMemo(
-    () => getPoolForMode(spinMode, selectedCountryCode),
-    [spinMode, selectedCountryCode]
+    () => getPoolForMode(spinMode, selectedCountryCode, selectedHolidayId),
+    [spinMode, selectedCountryCode, selectedHolidayId]
   );
 
   const passportStampTiers = useMemo(() => {
@@ -630,11 +682,21 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     setBonusSpins(loadBonusXpSpins());
     const sync = () => setStats(loadStudentAchievements());
     const syncBonus = () => setBonusSpins(loadBonusXpSpins());
+    const onActivateHolidaySpin = (e: Event) => {
+      const detail = (e as CustomEvent<{ holidayId?: HolidayId }>).detail;
+      if (detail?.holidayId) {
+        setSelectedHolidayId(detail.holidayId);
+      }
+      setSpinMode('holiday');
+      setShowCountryDropdown(false);
+    };
     window.addEventListener('max10_achievements_updated', sync);
     window.addEventListener('max10_bonus_spins_updated', syncBonus);
+    window.addEventListener('max10_set_spin_holiday', onActivateHolidaySpin);
     return () => {
       window.removeEventListener('max10_achievements_updated', sync);
       window.removeEventListener('max10_bonus_spins_updated', syncBonus);
+      window.removeEventListener('max10_set_spin_holiday', onActivateHolidaySpin);
       clearSpinTimers();
       if (synthTimerRef.current !== null) {
         window.clearInterval(synthTimerRef.current);
@@ -842,7 +904,25 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     soundEffects.playClick();
   };
 
-  const handleSelectMode = (nextMode: 'country' | 'xp') => {
+  const handleSelectHolidaySpin = (holidayId?: HolidayId) => {
+    if (phase === 'spinning' || phase === 'spinning_multi') return;
+    clearSpinTimers();
+    setShowRonaldoSiu(false);
+    setLevelUpNotice(null);
+    setWonItems([]);
+    setFlippedCards([]);
+    setPhase('ready');
+    setStampImpact(false);
+    setShowCountryDropdown(false);
+    const targetId = holidayId || selectedHolidayId;
+    setSelectedHolidayId(targetId);
+    setSpinMode('holiday');
+    const chosen = getHolidayShowcaseProfile(targetId);
+    setWheelStatusText(`Quà Lễ ${chosen.monthLabel}: ${chosen.emoji} ${chosen.shortName}!`);
+    soundEffects.playClick();
+  };
+
+  const handleSelectMode = (nextMode: 'holiday' | 'country' | 'xp') => {
     if (phase === 'spinning' || phase === 'spinning_multi') return;
     clearSpinTimers();
     setShowRonaldoSiu(false);
@@ -855,6 +935,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     if (nextMode === 'xp') {
       setShowCountryDropdown(false);
       setWheelStatusText('Chế độ Năng Lượng Max10 — Bấm Đóng Dấu XP!');
+    } else if (nextMode === 'holiday') {
+      setShowCountryDropdown(false);
+      setWheelStatusText(
+        `Quà Lễ ${activeHolidayProfile.monthLabel}: ${activeHolidayProfile.emoji} ${activeHolidayProfile.shortName}`
+      );
     } else {
       setWheelStatusText(`Điểm đến: ${activeCountry.flag} ${activeCountry.name}`);
     }
@@ -1060,7 +1145,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     setWonItems([winningItem]);
     setPhase('spinning');
     setWheelStatusText(
-      spinMode === 'country'
+      spinMode === 'holiday'
+        ? `Đang đóng dấu mở quà ${activeHolidayProfile.emoji} ${activeHolidayProfile.shortName}...`
+        : spinMode === 'country'
         ? `Đang đóng dấu hộ chiếu ${activeCountry.flag} ${activeCountry.name}...`
         : 'Đang đóng dấu Năng Lượng Max10...'
     );
@@ -1100,7 +1187,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     setWonItems(batch);
     setPhase('spinning_multi');
     setWheelStatusText(
-      spinMode === 'country'
+      spinMode === 'holiday'
+        ? `Đang mở nhanh 5 quà lễ ${activeHolidayProfile.emoji} ${activeHolidayProfile.shortName}...`
+        : spinMode === 'country'
         ? `Đang khám phá nhanh 5 lượt tại ${activeCountry.flag} ${activeCountry.name}...`
         : 'Đang đóng dấu nhanh 5 lượt...'
     );
@@ -1150,7 +1239,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const isSpinning = phase === 'spinning' || phase === 'spinning_multi';
 
   const headerGradient =
-    spinMode === 'country'
+    spinMode === 'holiday'
+      ? activeHolidayProfile.heroGradient
+      : spinMode === 'country'
       ? 'from-emerald-600 via-teal-600 to-sky-600'
       : 'from-indigo-600 via-teal-600 to-emerald-600';
 
@@ -1259,7 +1350,19 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-white/90">
                 <span className="inline-flex items-center gap-1.5">
                   <Shield className="w-3.5 h-3.5 text-amber-300 fill-amber-300/30 shrink-0" />
-                  {spinMode === 'country' ? (
+                  {spinMode === 'holiday' ? (
+                    <button
+                      type="button"
+                      onClick={() => openHolidayShowcasePage(selectedHolidayId)}
+                      className="inline-flex items-center gap-1.5 hover:underline cursor-pointer text-amber-200"
+                      title={`Xem trang giới thiệu riêng về ${activeHolidayProfile.shortName}`}
+                    >
+                      <span>{activeHolidayProfile.emoji}</span>
+                      <span>
+                        Lễ {activeHolidayProfile.monthLabel}: {activeHolidayProfile.shortName}
+                      </span>
+                    </button>
+                  ) : spinMode === 'country' ? (
                     <span className="inline-flex items-center gap-1.5 flex-wrap">
                       <span>Vòng Quanh Thế Giới ·</span>
                       <CountryFlag
@@ -1383,10 +1486,56 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         />
 
         <div className="relative z-10 space-y-5">
-          {/* Top Arena Bar: Searchable Country Picker (196 Countries) + Energy Mode + Drop Rate Trigger */}
+          {/* Top Arena Bar: Monthly Holiday Gifts + Searchable Country Picker (196 Countries) + Energy Mode */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
             <div className="flex flex-wrap items-center gap-2 relative" ref={countryDropdownRef}>
-              {/* Country Selector Trigger (Replaces Holiday Buttons) */}
+              {/* Month-Based Holiday Gift Mode Trigger */}
+              <button
+                type="button"
+                disabled={isSpinning}
+                onClick={() => handleSelectHolidaySpin(selectedHolidayId)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap border ${
+                  spinMode === 'holiday'
+                    ? `bg-gradient-to-r ${activeHolidayProfile.heroGradient} text-white border-amber-200/80 shadow-[0_0_20px_rgba(251,191,36,0.45)]`
+                    : 'bg-slate-800/90 hover:bg-slate-800 text-amber-200 border-amber-400/35'
+                }`}
+              >
+                <HolidayMax10Avatar
+                  holiday={activeHolidayProfile}
+                  size="xs"
+                  blinking={true}
+                  clickable={false}
+                  showBadge={false}
+                />
+                <span>
+                  Quà Lễ {activeHolidayProfile.monthLabel}: {activeHolidayProfile.shortName}
+                </span>
+              </button>
+
+              {monthHolidayProfiles.length > 1 && (
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-800/90 border border-white/10">
+                  {monthHolidayProfiles.map((hp) => {
+                    const isActiveH = spinMode === 'holiday' && selectedHolidayId === hp.holidayId;
+                    return (
+                      <button
+                        key={hp.holidayId}
+                        type="button"
+                        disabled={isSpinning}
+                        onClick={() => handleSelectHolidaySpin(hp.holidayId)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                          isActiveH
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {hp.emoji} {hp.shortName}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Country Selector Trigger */}
               <button
                 type="button"
                 disabled={isSpinning}
@@ -1434,6 +1583,16 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               >
                 <Zap className="w-3.5 h-3.5 fill-current" />
                 <span>⚡ Năng Lượng Max10</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openHolidayShowcasePage(selectedHolidayId)}
+                className="px-3 py-2 rounded-xl text-xs font-extrabold bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/45 text-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                title={`Xem trang giới thiệu riêng về ${activeHolidayProfile.shortName}`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Giới thiệu {activeHolidayProfile.shortName}</span>
               </button>
 
               {/* Searchable 196-Country Picker Dropdown */}
@@ -1587,7 +1746,12 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                   <span className="inline-flex items-center gap-1.5 flex-wrap">
                     <span>Bảng Tỷ Lệ Rơi Quà (</span>
-                    {spinMode === 'country' ? (
+                    {spinMode === 'holiday' ? (
+                      <span>
+                        {activeHolidayProfile.emoji} {activeHolidayProfile.shortName} ·{' '}
+                        {activeHolidayProfile.monthLabel}
+                      </span>
+                    ) : spinMode === 'country' ? (
                       <>
                         <CountryFlag
                           code={activeCountry.code}
@@ -1657,7 +1821,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                     <span>HỘ CHIẾU QUYỀN LỰC · MAX10</span>
                   </div>
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/35 text-[10px] font-black text-amber-200 tabular-nums">
-                    {spinMode === 'country' ? (
+                    {spinMode === 'holiday' ? (
+                      <span>
+                        {activeHolidayProfile.emoji} LỄ {activeHolidayProfile.monthLabel.toUpperCase()}
+                      </span>
+                    ) : spinMode === 'country' ? (
                       <>
                         <CountryFlag
                           code={activeCountry.code}
@@ -1681,7 +1849,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   >
                     <div className="px-2.5 py-1.5 rounded-xl border-2 border-dashed border-emerald-400/90 bg-emerald-950/85 text-center shadow-[0_0_16px_rgba(16,185,129,0.55)]">
                       <div className="text-[9px] font-black uppercase tracking-wider text-emerald-300 inline-flex items-center justify-center gap-1">
-                        {spinMode === 'country' ? (
+                        {spinMode === 'holiday' ? (
+                          <span>ĐÃ NHẬN QUÀ LỄ · {activeHolidayProfile.emoji}</span>
+                        ) : spinMode === 'country' ? (
                           <>
                             <CountryFlag
                               code={activeCountry.code}
@@ -1702,34 +1872,61 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   </div>
                 )}
 
-                {/* Country / Mode Emblem Centerpiece */}
+                {/* Country / Holiday / Mode Emblem Centerpiece */}
                 <div className="relative z-10 flex items-center gap-3.5 py-3.5">
-                  <div className="relative w-16 h-16 sm:w-[70px] sm:h-[70px] shrink-0 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 border-2 border-amber-300/50 shadow-[0_8px_20px_rgba(0,0,0,0.6)] flex items-center justify-center">
-                    {spinMode === 'country' ? (
-                      <CountryFlag
-                        code={activeCountry.code}
-                        flag={activeCountry.flag}
-                        name={activeCountry.name}
-                        size="xl"
-                      />
-                    ) : (
-                      <Zap className="w-9 h-9 text-emerald-400 fill-emerald-400/30" />
-                    )}
-                  </div>
+                  {spinMode === 'holiday' ? (
+                    <HolidayMax10Avatar
+                      holiday={activeHolidayProfile}
+                      size="lg"
+                      blinking={true}
+                      clickable={true}
+                      onClick={() => openHolidayShowcasePage(selectedHolidayId)}
+                    />
+                  ) : (
+                    <div className="relative w-16 h-16 sm:w-[70px] sm:h-[70px] shrink-0 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 border-2 border-amber-300/50 shadow-[0_8px_20px_rgba(0,0,0,0.6)] flex items-center justify-center">
+                      {spinMode === 'country' ? (
+                        <CountryFlag
+                          code={activeCountry.code}
+                          flag={activeCountry.flag}
+                          name={activeCountry.name}
+                          size="xl"
+                        />
+                      ) : (
+                        <Zap className="w-9 h-9 text-emerald-400 fill-emerald-400/30" />
+                      )}
+                    </div>
+                  )}
 
                   <div className="min-w-0 space-y-1">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1">
-                      <MapPin className="w-3 h-3 shrink-0" />
+                      {spinMode === 'holiday' ? (
+                        <Calendar className="w-3 h-3 shrink-0" />
+                      ) : (
+                        <MapPin className="w-3 h-3 shrink-0" />
+                      )}
                       <span className="truncate">
-                        {spinMode === 'country'
+                        {spinMode === 'holiday'
+                          ? `${activeHolidayProfile.monthLabel} · ${activeHolidayProfile.config.dateLabel}`
+                          : spinMode === 'country'
                           ? `${activeCountry.continent} · ${activeCountry.capital}`
                           : 'Đấu Trường Tri Thức Max10'}
                       </span>
                     </div>
                     <h3 className="text-lg sm:text-xl font-black text-white leading-tight flex items-center gap-2 flex-wrap">
-                      <span className="truncate">
-                        {spinMode === 'country' ? activeCountry.name : 'Năng Lượng Max10'}
-                      </span>
+                      {spinMode === 'holiday' ? (
+                        <button
+                          type="button"
+                          onClick={() => openHolidayShowcasePage(selectedHolidayId)}
+                          className="text-left hover:text-amber-300 transition-colors cursor-pointer truncate"
+                          title={`Bấm xem giới thiệu ngày lễ ${activeHolidayProfile.shortName}`}
+                        >
+                          {activeHolidayProfile.emoji} {activeHolidayProfile.shortName}
+                        </button>
+                      ) : (
+                        <span className="truncate">
+                          {spinMode === 'country' ? activeCountry.name : 'Năng Lượng Max10'}
+                        </span>
+                      )}
                       {spinMode === 'country' && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/35 text-[11px] font-black text-amber-200 shrink-0">
                           <CountryFlag
@@ -1743,9 +1940,20 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       )}
                     </h3>
                     <p className="text-[11px] font-semibold text-amber-200/90 truncate">
-                      {spinMode === 'country'
-                        ? activeCountry.emblem
-                        : '⚡ Bứt phá XP thăng cấp siêu tốc'}
+                      {spinMode === 'holiday' ? (
+                        <button
+                          type="button"
+                          onClick={() => openHolidayShowcasePage(selectedHolidayId)}
+                          className="inline-flex items-center gap-1 hover:underline cursor-pointer"
+                        >
+                          <span>{activeHolidayProfile.config.itemCategoryLabel} · Xem giới thiệu</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      ) : spinMode === 'country' ? (
+                        activeCountry.emblem
+                      ) : (
+                        '⚡ Bứt phá XP thăng cấp siêu tốc'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1825,13 +2033,28 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => setShowMusicDrawer(true)}
+                    onClick={() => {
+                      setMusicDrawerGenre('all');
+                      setShowMusicDrawer(true);
+                    }}
                     className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-amber-400/50 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Music className="w-4 h-4 shrink-0" />
                     <span>Đổi nhạc (MP3)</span>
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMusicDrawerGenre('thsh');
+                    setShowMusicDrawer(true);
+                  }}
+                  className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Nhạc Tinh Hà &quot;Say Hi&quot; · Miễn phí tất cả (43 bài)</span>
+                </button>
 
                 <p className="text-center text-xs font-semibold text-amber-300 truncate px-2">
                   {wheelStatusText}
@@ -1904,7 +2127,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
             <div className="lg:col-span-7 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-200 flex-wrap">
-                  <Luggage className="w-4 h-4 text-emerald-400 shrink-0" />
+                  {spinMode === 'holiday' ? (
+                    <Gift className="w-4 h-4 text-rose-400 shrink-0" />
+                  ) : (
+                    <Luggage className="w-4 h-4 text-emerald-400 shrink-0" />
+                  )}
                   {spinMode === 'country' && (
                     <CountryFlag
                       code={activeCountry.code}
@@ -1913,18 +2140,35 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       size="sm"
                     />
                   )}
-                  <span>
-                    {phase === 'spinning'
-                      ? `Đang đóng dấu mở Vali ${activeCountry.name} (${activeCountry.code})...`
-                      : phase === 'spinning_multi'
-                      ? 'Đang khám phá nhanh 5 lượt liên tiếp...'
-                      : spinMode === 'country'
-                      ? `Vali Kho Báu Quốc Gia: ${activeCountry.name} (${activeCountry.code})`
-                      : 'Vali Kho Báu: Năng Lượng Max10'}
-                  </span>
+                  {spinMode === 'holiday' ? (
+                    <button
+                      type="button"
+                      onClick={() => openHolidayShowcasePage(selectedHolidayId)}
+                      className="hover:underline text-left cursor-pointer"
+                      title={`Bấm xem trang giới thiệu riêng về ${activeHolidayProfile.shortName}`}
+                    >
+                      {phase === 'spinning'
+                        ? `Đang mở Hộp Quà ${activeHolidayProfile.shortName}...`
+                        : phase === 'spinning_multi'
+                        ? `Đang mở nhanh 5 Quà Lễ ${activeHolidayProfile.shortName}...`
+                        : `Vali Quà Lễ ${activeHolidayProfile.monthLabel}: ${activeHolidayProfile.emoji} ${activeHolidayProfile.shortName}`}
+                    </button>
+                  ) : (
+                    <span>
+                      {phase === 'spinning'
+                        ? `Đang đóng dấu mở Vali ${activeCountry.name} (${activeCountry.code})...`
+                        : phase === 'spinning_multi'
+                        ? 'Đang khám phá nhanh 5 lượt liên tiếp...'
+                        : spinMode === 'country'
+                        ? `Vali Kho Báu Quốc Gia: ${activeCountry.name} (${activeCountry.code})`
+                        : 'Vali Kho Báu: Năng Lượng Max10'}
+                    </span>
+                  )}
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300 tabular-nums px-2.5 py-0.5 rounded-lg bg-slate-800/90 border border-white/10">
-                  {spinMode === 'country' ? (
+                  {spinMode === 'holiday' ? (
+                    <span>{activeHolidayProfile.emoji}</span>
+                  ) : spinMode === 'country' ? (
                     <CountryFlag
                       code={activeCountry.code}
                       flag={activeCountry.flag}
@@ -1934,7 +2178,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   ) : (
                     <span>⚡</span>
                   )}
-                  <span>{activePool.length} báu vật</span>
+                  <span>{activePool.length} món quà</span>
                 </span>
               </div>
 
@@ -2069,7 +2313,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
             <div className="pt-4 border-t border-white/10 space-y-3">
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-emerald-400 inline-flex items-center gap-1.5 flex-wrap">
-                  {spinMode === 'country' ? (
+                  {spinMode === 'holiday' ? (
+                    <span>
+                      {activeHolidayProfile.emoji} Chọn 1 bưu thiếp quà {activeHolidayProfile.shortName} để lật nhận XP:
+                    </span>
+                  ) : spinMode === 'country' ? (
                     <>
                       <CountryFlag
                         code={activeCountry.code}
@@ -2400,6 +2648,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         isMusicPlaying={musicEnabled}
         lyricsLanguage={lyricsLanguage}
         onChangeLyricsLanguage={handleChangeLyricsLanguage}
+        initialGenreFilter={musicDrawerGenre}
         onSelectTrack={handleSelectCatalogTrack}
         onUploadCustomFile={handleUploadCustomMusicFile}
         onOpenPricing={onOpenPricing}

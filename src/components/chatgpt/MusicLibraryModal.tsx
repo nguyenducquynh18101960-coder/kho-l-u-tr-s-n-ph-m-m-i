@@ -39,6 +39,7 @@ export interface MusicLibraryModalProps {
   isMusicPlaying: boolean;
   lyricsLanguage?: LyricsLanguage;
   onChangeLyricsLanguage?: (lang: LyricsLanguage) => void;
+  initialGenreFilter?: string;
   onSelectTrack: (track: SpinMusicTrack) => void;
   onUploadCustomFile: (file: File) => void;
   onOpenPricing?: (plan?: 'plus' | 'premium') => void;
@@ -121,13 +122,14 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
   isMusicPlaying,
   lyricsLanguage: controlledLyricsLang,
   onChangeLyricsLanguage,
+  initialGenreFilter,
   onSelectTrack,
   onUploadCustomFile,
   onOpenPricing,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [tierFilter, setTierFilter] = useState<'all' | 'free' | 'vip'>('all');
-  const [genreFilter, setGenreFilter] = useState<string>('all');
+  const [genreFilter, setGenreFilter] = useState<string>(initialGenreFilter || 'all');
   const [internalLyricsLang, setInternalLyricsLang] = useState<LyricsLanguage>('vi');
   const [unlockedIds, setUnlockedIds] = useState<string[]>(() => loadUnlockedVipTrackIds());
 
@@ -162,6 +164,9 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    if (initialGenreFilter) {
+      setGenreFilter(initialGenreFilter);
+    }
     setUnlockedIds(loadUnlockedVipTrackIds());
     setCheckoutTrack(null);
     setReceiptPreview(null);
@@ -247,8 +252,12 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
     });
   }, [searchQuery, tierFilter, genreFilter]);
 
-  const freeTracks = useMemo(
-    () => filteredTracks.filter((t) => t.tier === 'free'),
+  const thshFreeTracks = useMemo(
+    () => filteredTracks.filter((t) => t.tier === 'free' && t.id.startsWith('free-thsh-')),
+    [filteredTracks]
+  );
+  const otherFreeTracks = useMemo(
+    () => filteredTracks.filter((t) => t.tier === 'free' && !t.id.startsWith('free-thsh-')),
     [filteredTracks]
   );
   const vipTracks = useMemo(
@@ -833,15 +842,30 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
                 </div>
               ) : (
                 <>
-                  {freeTracks.length > 0 && (
+                  {thshFreeTracks.length > 0 && (
+                    <section className="space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-amber-300 pb-1 border-b border-amber-500/30">
+                        <span className="flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                          <span>Tinh Hà &quot;Say Hi&quot; — Miễn phí tất cả ({thshFreeTracks.length})</span>
+                        </span>
+                        <span className="text-[11px] text-emerald-400 font-semibold">
+                          100% Free trọn bộ
+                        </span>
+                      </div>
+                      <div className="space-y-2">{thshFreeTracks.map(renderTrackRow)}</div>
+                    </section>
+                  )}
+
+                  {otherFreeTracks.length > 0 && (
                     <section className="space-y-2">
                       <div className="flex items-center justify-between text-xs font-bold text-emerald-400 pb-1 border-b border-slate-800">
-                        <span>Miễn phí ({freeTracks.length})</span>
+                        <span>Miễn phí Thế giới ({otherFreeTracks.length})</span>
                         <span className="text-[11px] text-slate-400 font-medium">
                           Phát ngay không giới hạn
                         </span>
                       </div>
-                      <div className="space-y-2">{freeTracks.map(renderTrackRow)}</div>
+                      <div className="space-y-2">{otherFreeTracks.map(renderTrackRow)}</div>
                     </section>
                   )}
 

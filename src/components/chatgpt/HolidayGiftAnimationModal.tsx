@@ -12,6 +12,8 @@ export type HolidayId =
   | '08_03'
   | '30_04'
   | '01_06'
+  | '27_07'
+  | '19_08'
   | '02_09'
   | 'trung_thu'
   | '20_10'
@@ -258,6 +260,30 @@ export const HOLIDAY_CONFIGS: Record<HolidayId, HolidayConfig> = {
     accentGradient: 'from-red-600 via-red-500 to-yellow-500',
     badgeText: 'Quốc Khánh 2/9',
     itemCategoryLabel: 'Huy Hiệu Quốc Khánh 2/9',
+  },
+  '27_07': {
+    id: '27_07',
+    dateLabel: '27 / 07',
+    title: 'Tri Ân Tháng Bảy & Mùa Hè Rực Rỡ',
+    subtitle: 'Uống nước nhớ nguồn ngày 27/7 và tiếp lửa tri thức mùa hè xanh năng động',
+    greetingTeacher: 'Kính chúc Thầy/Cô một mùa hè thật nhiều sức khỏe, bình an và những chuyến đi ý nghĩa!',
+    greetingStudent: 'Chúc bạn một mùa hè tháng 7 tràn đầy năng lượng tích cực, rèn luyện tốt và giữ mãi lòng biết ơn!',
+    petals: ['🪷', '🌻', '☀️', '🕯️', '🌿', '✨'],
+    accentGradient: 'from-amber-600 via-orange-500 to-emerald-600',
+    badgeText: 'Tri Ân & Mùa Hè 27/7',
+    itemCategoryLabel: 'Quà Mùa Hè & Tri Ân 27/7',
+  },
+  '19_08': {
+    id: '19_08',
+    dateLabel: '19 / 08',
+    title: 'Kỷ Niệm Cách Mạng Tháng Tám & Mùa Tựu Trường',
+    subtitle: 'Chào mừng mốc son lịch sử 19/8 và hân hoan chuẩn bị hành trang bước vào năm học mới',
+    greetingTeacher: 'Kính chúc Thầy/Cô thật nhiều nhiệt huyết chào đón mùa tựu trường và năm học mới thắng lợi!',
+    greetingStudent: 'Chúc bạn tháng 8 thật rực rỡ, sẵn sàng bứt phá điểm 10 cho năm học sắp tới!',
+    petals: ['⭐', '📚', '🎒', '🌻', '🎉', '✨'],
+    accentGradient: 'from-red-600 via-amber-500 to-emerald-600',
+    badgeText: 'Tháng 8 Tựu Trường 19/8',
+    itemCategoryLabel: 'Quà Tựu Trường Tháng 8',
   },
 };
 
@@ -1113,6 +1139,100 @@ export const HOLIDAY_GIFT_POOLS: Record<HolidayId, HolidayGiftItem[]> = {
       description: 'Dải ruy băng kỷ niệm ngày Quốc Khánh trang trọng.',
     },
   ],
+  '27_07': [
+    {
+      id: '2707-mythic-lotus-flame',
+      name: 'Ngọn Đuốc Tri Ân Bất Diệt',
+      icon: '🔥',
+      type: 'festive',
+      rarity: 'mythic',
+      xpBonus: 2000,
+      description: 'Bảo vật Thần Thoại Tháng 7 (0,5%) — Ngọn lửa tri ân và khát vọng cống hiến sáng ngời!',
+    },
+    {
+      id: '2707-legendary-lotus',
+      name: 'Đóa Sen Trắng Tri Ân 27/7',
+      icon: '🪷',
+      type: 'flower',
+      rarity: 'legendary',
+      xpBonus: 800,
+      description: 'Đóa hoa sen thanh cao tượng trưng cho truyền thống uống nước nhớ nguồn.',
+    },
+    {
+      id: '2707-super-sun',
+      name: 'Mặt Trời Mùa Hè Xanh',
+      icon: '☀️',
+      type: 'festive',
+      rarity: 'super_rare',
+      xpBonus: 450,
+      description: 'Nguồn năng lượng rực rỡ cổ vũ tinh thần tự học và rèn luyện suốt mùa hè.',
+    },
+    {
+      id: '2707-rare-compass',
+      name: 'La Bàn Khám Phá Mùa Hè',
+      icon: '🧭',
+      type: 'item',
+      rarity: 'rare',
+      xpBonus: 250,
+      description: 'Chiếc la bàn đồng hành cùng những chuyến trải nghiệm tháng 7 ý nghĩa.',
+    },
+    {
+      id: '2707-common-sunflower',
+      name: 'Nhành Hướng Dương Nắng Hạ',
+      icon: '🌻',
+      type: 'flower',
+      rarity: 'common',
+      xpBonus: 150,
+      description: 'Bông hoa hướng dương rực vàng sưởi ấm tháng 7 thân thương.',
+    },
+  ],
+  '19_08': [
+    {
+      id: '1908-mythic-autumn-star',
+      name: 'Ngôi Sao Mùa Thu Lịch Sử 19/8',
+      icon: '🌟',
+      type: 'festive',
+      rarity: 'mythic',
+      xpBonus: 2000,
+      description: 'Bảo vật Thần Thoại Tháng 8 (0,5%) — Tỏa sáng hào quang Cách mạng Tháng Tám & mùa tựu trường!',
+    },
+    {
+      id: '1908-legendary-backpack',
+      name: 'Hành Trang Điểm 10 Năm Học Mới',
+      icon: '🎒',
+      type: 'item',
+      rarity: 'legendary',
+      xpBonus: 800,
+      description: 'Chiếc cặp sách siêu cấp chứa đầy bí kíp chinh phục mọi kỳ thi.',
+    },
+    {
+      id: '1908-super-flag',
+      name: 'Lá Cờ Sao Vàng Tháng Tám',
+      icon: '🚩',
+      type: 'festive',
+      rarity: 'super_rare',
+      xpBonus: 450,
+      description: 'Biểu tượng tự hào hào khí mùa thu lịch sử 19/8.',
+    },
+    {
+      id: '1908-rare-notebook',
+      name: 'Sổ Tay Khai Trường Vàng',
+      icon: '📒',
+      type: 'item',
+      rarity: 'rare',
+      xpBonus: 250,
+      description: 'Cuốn sổ ghi chép tinh gọn đồng hành cùng năm học mới.',
+    },
+    {
+      id: '1908-common-pen',
+      name: 'Bút Mực Khởi Đầu May Mắn',
+      icon: '🖋️',
+      type: 'item',
+      rarity: 'common',
+      xpBonus: 150,
+      description: 'Cây bút viết nên những trang vở sạch chữ đẹp đầu thu.',
+    },
+  ],
 };
 
 // Exact Mùng 1 Tết Nguyên Đán solar dates (2024 - 2035)
@@ -1186,23 +1306,26 @@ function isTrungThuVisible(date: Date): { visible: boolean; isExactToday: boolea
  */
 export function isHolidayVisible(holidayId: HolidayId, date: Date = new Date()): boolean {
   const month = date.getMonth() + 1;
-  const day = date.getDate();
 
   switch (holidayId) {
     case 'tet':
-      return isTetVisible(date).visible;
+      return month === 1 || month === 2 || isTetVisible(date).visible;
     case '14_02':
       return month === 2;
     case '08_03':
       return month === 3;
     case '30_04':
-      return month === 4 || (month === 5 && day <= 2);
+      return month === 4 || month === 5;
     case '01_06':
       return month === 6;
+    case '27_07':
+      return month === 7;
+    case '19_08':
+      return month === 8;
     case '02_09':
       return month === 9;
     case 'trung_thu':
-      return isTrungThuVisible(date).visible;
+      return isTrungThuVisible(date).visible || month === 9;
     case '20_10':
       return month === 10;
     case 'halloween':
@@ -1223,6 +1346,8 @@ export function getVisibleHolidays(date: Date = new Date()): HolidayConfig[] {
     '08_03',
     '30_04',
     '01_06',
+    '27_07',
+    '19_08',
     '02_09',
     'trung_thu',
     '20_10',
@@ -1238,11 +1363,13 @@ export function getVisibleHolidays(date: Date = new Date()): HolidayConfig[] {
 export function detectActiveHoliday(date: Date = new Date()): HolidayConfig | null {
   const month = date.getMonth() + 1;
   const day = date.getDate();
-  if (isTetVisible(date).isExactToday) return HOLIDAY_CONFIGS.tet;
+  if ((month === 1 && day === 1) || isTetVisible(date).isExactToday) return HOLIDAY_CONFIGS.tet;
   if (month === 2 && day === 14) return HOLIDAY_CONFIGS['14_02'];
   if (month === 3 && day === 8) return HOLIDAY_CONFIGS['08_03'];
-  if ((month === 4 && day === 30) || (month === 5 && day === 1)) return HOLIDAY_CONFIGS['30_04'];
+  if ((month === 4 && day === 30) || (month === 5 && (day === 1 || day === 19))) return HOLIDAY_CONFIGS['30_04'];
   if (month === 6 && day === 1) return HOLIDAY_CONFIGS['01_06'];
+  if (month === 7 && day === 27) return HOLIDAY_CONFIGS['27_07'];
+  if (month === 8 && day === 19) return HOLIDAY_CONFIGS['19_08'];
   if (month === 9 && day === 2) return HOLIDAY_CONFIGS['02_09'];
   if (isTrungThuVisible(date).isExactToday) return HOLIDAY_CONFIGS.trung_thu;
   if (month === 10 && day === 20) return HOLIDAY_CONFIGS['20_10'];

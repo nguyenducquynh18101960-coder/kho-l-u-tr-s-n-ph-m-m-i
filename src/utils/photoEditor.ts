@@ -109,17 +109,16 @@ function drawStickerDecorations(
 
   if (stickers.includes('confetti')) {
     const colors = ['#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa'];
-    ctx.save();
     for (let i = 0; i < 24; i++) {
       const x = ((i * 137) % 92 + 4) * 0.01 * w;
       const y = ((i * 73) % 88 + 4) * 0.01 * h;
+      ctx.save();
       ctx.fillStyle = colors[i % colors.length];
       ctx.translate(x, y);
       ctx.rotate((i * 25 * Math.PI) / 180);
       ctx.fillRect(-minDim * 0.012, -minDim * 0.005, minDim * 0.024, minDim * 0.01);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   if (stickers.includes('hearts')) {
@@ -143,6 +142,22 @@ function drawStickerDecorations(
   }
 }
 
+function toCorsSafeImageUrl(url: string): string {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (typeof window !== 'undefined' && parsed.origin !== window.location.origin) {
+        return `/api/proxy-image?url=${encodeURIComponent(trimmed)}`;
+      }
+    } catch {
+      return trimmed;
+    }
+  }
+  return trimmed;
+}
+
 export async function applyPhotoEditToDataUrl(
   sourceUrl: string,
   recipe: PhotoEditRecipe
@@ -153,9 +168,11 @@ export async function applyPhotoEditToDataUrl(
     img.onload = () => {
       try {
         const merged = { ...DEFAULT_PHOTO_EDIT_RECIPE, ...recipe };
+        const natW = img.naturalWidth || img.width || 1024;
+        const natH = img.naturalHeight || img.height || 1024;
         const rot = merged.rotation === 90 || merged.rotation === 180 || merged.rotation === 270 ? merged.rotation : 0;
-        const rotatedW = rot === 90 || rot === 270 ? img.naturalHeight || img.height : img.naturalWidth || img.width;
-        const rotatedH = rot === 90 || rot === 270 ? img.naturalWidth || img.width : img.naturalHeight || img.height;
+        const rotatedW = rot === 90 || rot === 270 ? natH : natW;
+        const rotatedH = rot === 90 || rot === 270 ? natW : natH;
 
         // Determine crop ratio
         let targetW = rotatedW;
@@ -242,8 +259,8 @@ export async function applyPhotoEditToDataUrl(
         if (rot) ctx.rotate((rot * Math.PI) / 180);
         if (merged.flipHorizontal) ctx.scale(-1, 1);
 
-        const drawW = (img.naturalWidth || img.width) * scale;
-        const drawH = (img.naturalHeight || img.height) * scale;
+        const drawW = natW * scale;
+        const drawH = natH * scale;
         ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.restore();
 
@@ -303,7 +320,21 @@ export async function applyPhotoEditToDataUrl(
             const by = textY - boxH / 2;
             ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
             ctx.beginPath();
-            ctx.roundRect(bx, by, boxW, boxH, 16);
+            if (typeof ctx.roundRect === 'function') {
+              ctx.roundRect(bx, by, boxW, boxH, 16);
+            } else {
+              const r = 16;
+              ctx.moveTo(bx + r, by);
+              ctx.lineTo(bx + boxW - r, by);
+              ctx.quadraticCurveTo(bx + boxW, by, bx + boxW, by + r);
+              ctx.lineTo(bx + boxW, by + boxH - r);
+              ctx.quadraticCurveTo(bx + boxW, by + boxH, bx + boxW - r, by + boxH);
+              ctx.lineTo(bx + r, by + boxH);
+              ctx.quadraticCurveTo(bx, by + boxH, bx, by + boxH - r);
+              ctx.lineTo(bx, by + r);
+              ctx.quadraticCurveTo(bx, by, bx + r, by);
+              ctx.closePath();
+            }
             ctx.fill();
             ctx.fillStyle = merged.captionColor || '#ffffff';
           } else {
@@ -319,6 +350,6 @@ export async function applyPhotoEditToDataUrl(
       }
     };
     img.onerror = () => reject(new Error('Không thể tải ảnh nguồn để chỉnh sửa.'));
-    img.src = sourceUrl;
+    img.src = toCorsSafeImageUrl(sourceUrl);
   });
 }

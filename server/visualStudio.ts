@@ -3,6 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import { Express } from "express";
 import { GoogleGenAI, Type } from "@google/genai";
+import { buildSmartSubjectVectorArt } from "./smartVectorArt";
 
 export type VisualStudioMode =
   | "flashcard"
@@ -467,42 +468,14 @@ Analyze the student's input: "${rawPrompt}" for mode="${mode}".
   }
 }
 
-function buildFallbackArtSvg(width: number, height: number, mode: VisualStudioMode, seed: number): string {
-  const palettes: Record<VisualStudioMode, [string, string, string, string]> = {
-    flashcard: ["#064e3b", "#0f766e", "#34d399", "#fde68a"],
-    literature: ["#1e1b4b", "#4c1d95", "#f59e0b", "#fda4af"],
-    mindmap_infographic: ["#0f172a", "#1e3a8a", "#38bdf8", "#34d399"],
-    avatar: ["#1e1b4b", "#312e81", "#fbbf24", "#38bdf8"],
-    poster: ["#4c0519", "#9f1239", "#fb7185", "#fde68a"],
-    free_image: ["#0f172a", "#0369a1", "#38bdf8", "#a7f3d0"],
-  };
-  const [bg1, bg2, acc1, acc2] = palettes[mode] || palettes.flashcard;
-  const cx = Math.round(width / 2);
-  const cy = Math.round(height * 0.44);
-  const r = Math.round(Math.min(width, height) * 0.24);
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-  <defs>
-    <linearGradient id="bgGrad_${seed}" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="${bg1}"/>
-      <stop offset="100%" stop-color="${bg2}"/>
-    </linearGradient>
-    <radialGradient id="glowGrad_${seed}" cx="50%" cy="45%" r="50%">
-      <stop offset="0%" stop-color="${acc2}" stop-opacity="0.7"/>
-      <stop offset="60%" stop-color="${acc1}" stop-opacity="0.25"/>
-      <stop offset="100%" stop-color="${bg2}" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="${width}" height="${height}" fill="url(#bgGrad_${seed})"/>
-  <circle cx="${cx}" cy="${cy}" r="${Math.round(r * 1.9)}" fill="url(#glowGrad_${seed})"/>
-  <path d="M0,${Math.round(height * 0.72)} Q${Math.round(width * 0.3)},${Math.round(height * 0.6)} ${Math.round(width * 0.65)},${Math.round(height * 0.74)} T${width},${Math.round(height * 0.68)} L${width},${height} L0,${height} Z" fill="${bg1}" opacity="0.55"/>
-  <circle cx="${cx}" cy="${cy}" r="${r}" fill="${acc1}" opacity="0.25" stroke="${acc2}" stroke-width="5"/>
-  <circle cx="${cx}" cy="${cy}" r="${Math.round(r * 0.65)}" fill="${acc2}" opacity="0.35"/>
-  <g stroke="${acc2}" stroke-width="3" fill="none" opacity="0.7">
-    <ellipse cx="${cx}" cy="${cy}" rx="${Math.round(r * 1.25)}" ry="${Math.round(r * 0.45)}" transform="rotate(-24 ${cx} ${cy})"/>
-    <ellipse cx="${cx}" cy="${cy}" rx="${Math.round(r * 1.25)}" ry="${Math.round(r * 0.45)}" transform="rotate(24 ${cx} ${cy})"/>
-  </g>
-</svg>`;
+function buildFallbackArtSvg(
+  width: number,
+  height: number,
+  mode: VisualStudioMode,
+  seed: number,
+  topic: string = ""
+): string {
+  return buildSmartSubjectVectorArt(topic || mode || "Tác phẩm học tập Max10", width, height, seed, mode);
 }
 
 /**
@@ -692,7 +665,8 @@ async function generateFreeSvgIllustration(
   mode: VisualStudioMode,
   width: number,
   height: number,
-  seed: number
+  seed: number,
+  rawTopic: string = ""
 ): Promise<{ buffer: Buffer; ext: string; provider: string }> {
   const ai = getGenAIClient();
 
@@ -717,11 +691,14 @@ STRICT SVG RULES:
 4. Never include <script> or external image links.`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: FREE_TIER_GEMINI_MODEL,
-      contents: svgPrompt,
-    });
-    let svgText = (response.text || "").trim();
+    const response: any = await Promise.race([
+      ai.models.generateContent({
+        model: FREE_TIER_GEMINI_MODEL,
+        contents: svgPrompt,
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("VisualStudio SVG timeout 9s")), 9000)),
+    ]);
+    let svgText = (response?.text || "").trim();
     // Strip markdown code fences if present
     svgText = svgText.replace(/^```(?:svg|xml)?\s*/i, "").replace(/\s*```$/i, "").trim();
     const startIdx = svgText.indexOf("<svg");
@@ -731,7 +708,8 @@ STRICT SVG RULES:
       // Sanitize any scripts or accidental <text> elements
       svgText = svgText
         .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-        .replace(/<text[\s\S]*?>[\s\S]*?<\/text>/gi, "");
+        .replace(/<text[\s\S]*?>[\s\S]*?<\/text>/gi, "")
+        .replace(/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/g, "&amp;");
 
       // Ensure xmlns, width, height are set for crisp Canvas drawing
       if (!svgText.includes("xmlns=")) {
@@ -744,14 +722,14 @@ STRICT SVG RULES:
       return {
         buffer: Buffer.from(svgText, "utf-8"),
         ext: "svg",
-        provider: "Gemini 4 Hydrogen Free-Tier Vector SVG",
+        provider: "Gemini 3.1 Flash Lite Free-Tier Vector SVG",
       };
     }
   } catch (err) {
     console.warn("Gemini Free SVG illustration fallback:", err);
   }
 
-  const fallbackSvg = buildFallbackArtSvg(width, height, mode, seed);
+  const fallbackSvg = buildFallbackArtSvg(width, height, mode, seed, rawTopic || enhancedEnglishPrompt);
   return {
     buffer: Buffer.from(fallbackSvg, "utf-8"),
     ext: "svg",
@@ -836,7 +814,8 @@ async function processQueueWorker(jobParamsMap: Map<string, { plan: string; role
             job.mode,
             width,
             height,
-            seed
+            seed,
+            job.prompt
           );
 
     // Stage 3: Save to Keyword Cache + Deduct Daily Quota

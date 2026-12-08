@@ -673,5 +673,65 @@
   animation: passportImpactShake 0.42s ease-out;
 }
 
+@keyframes holidayAvatarBlink {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1) saturate(1);
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55), 0 0 12px rgba(16, 185, 129, 0.35);
+  }
+  45% {
+    transform: scale(1.045);
+    filter: brightness(1.16) saturate(1.18);
+    box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.35), 0 0 22px rgba(244, 63, 94, 0.55);
+  }
+  70% {
+    transform: scale(0.985);
+    filter: brightness(1.05) saturate(1.06);
+    box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.4), 0 0 16px rgba(251, 191, 36, 0.45);
+  }
+}
 
+@keyframes holidayRingPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
 
+@keyframes holidayTwinkle {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.88) rotate(-6deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.14) rotate(8deg);
+  }
+}
+
+.animate-holiday-avatar-blink {
+  animation: holidayAvatarBlink 1.7s ease-in-out infinite;
+  will-change: transform, filter, box-shadow;
+}
+
+.animate-holiday-ring-pulse {
+  animation: holidayRingPulse 1.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-holiday-twinkle {
+  animation: holidayTwinkle 1.35s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-holiday-avatar-blink,
+  .animate-holiday-ring-pulse,
+  .animate-holiday-twinkle {
+    animation: none;
+  }
+}

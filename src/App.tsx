@@ -69,6 +69,7 @@ import { PersonalSchedule } from './components/PersonalSchedule';
 import { ClassManagement } from './components/chatgpt/ClassManagement';
 import { BirthdaySurpriseModal } from './components/chatgpt/BirthdaySurpriseModal';
 import { HolidayGiftAnimationModal, detectActiveHoliday, getVisibleHolidays, HolidayId } from './components/chatgpt/HolidayGiftAnimationModal';
+import { HolidayShowcaseModal } from './components/chatgpt/HolidayShowcaseModal';
 import { XpSpinModal } from './components/chatgpt/XpSpinModal';
 import { XpSpinScreen } from './components/chatgpt/XpSpinScreen';
 import { STORAGE_KEY_USER_DOB } from './types/auth';
@@ -500,6 +501,8 @@ export function App() {
   const [showAchievementsModal, setShowAchievementsModal] = useState<boolean>(false);
   const [showHolidayGiftModal, setShowHolidayGiftModal] = useState<boolean>(false);
   const [holidayGiftInitialId, setHolidayGiftInitialId] = useState<HolidayId | undefined>(undefined);
+  const [showHolidayShowcaseModal, setShowHolidayShowcaseModal] = useState<boolean>(false);
+  const [holidayShowcaseInitialId, setHolidayShowcaseInitialId] = useState<HolidayId | undefined>(undefined);
   const [isExactHolidayToday, setIsExactHolidayToday] = useState<boolean>(false);
   const [showXpSpinModal, setShowXpSpinModal] = useState<boolean>(false);
   const [pricingInitialState, setPricingInitialState] = useState<{
@@ -542,7 +545,7 @@ export function App() {
       .catch(() => {});
   }, []);
 
-  // Save Sessions
+  // Save Sessions (never wipe valid URLs to "" inside a truthy generatedImage object!)
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY_SESSIONS, JSON.stringify(sessions));
@@ -550,20 +553,26 @@ export function App() {
       try {
         const compacted = sessions.slice(0, 12).map((s) => ({
           ...s,
-          messages: s.messages.slice(-24).map((m) => ({
-            ...m,
-            generatedImage: m.generatedImage
-              ? {
-                  ...m.generatedImage,
-                  url: m.generatedImage.url?.length > 120000 ? '' : m.generatedImage.url,
-                  fallbackUrl:
-                    m.generatedImage.fallbackUrl && m.generatedImage.fallbackUrl.length > 120000
-                      ? ''
-                      : m.generatedImage.fallbackUrl,
-                }
-              : undefined,
-            generatedImages: undefined,
-          })),
+          messages: s.messages.slice(-24).map((m) => {
+            const keepImage =
+              m.generatedImage &&
+              m.generatedImage.url &&
+              m.generatedImage.url.length <= 250000
+                ? {
+                    ...m.generatedImage,
+                    fallbackUrl:
+                      m.generatedImage.fallbackUrl && m.generatedImage.fallbackUrl.length <= 250000
+                        ? m.generatedImage.fallbackUrl
+                        : m.generatedImage.url,
+                    svgMarkup: undefined,
+                  }
+                : undefined;
+            return {
+              ...m,
+              generatedImage: keepImage,
+              generatedImages: undefined,
+            };
+          }),
         }));
         localStorage.setItem(STORAGE_KEY_SESSIONS, JSON.stringify(compacted));
       } catch {}
@@ -1600,6 +1609,11 @@ export function App() {
       setIsExactHolidayToday(Boolean(detectActiveHoliday(today)));
       setShowHolidayGiftModal(true);
     };
+    const handleOpenHolidayShowcase = (e: Event) => {
+      const custom = e as CustomEvent<{ holidayId?: HolidayId }>;
+      setHolidayShowcaseInitialId(custom.detail?.holidayId);
+      setShowHolidayShowcaseModal(true);
+    };
     const handleOpenXpSpin = () => {
       setShowXpSpinModal(true);
     };
@@ -1607,11 +1621,13 @@ export function App() {
       setActiveTab('minigame');
     };
     window.addEventListener('max10_open_holiday_gift', handleOpenHolidayEvent);
+    window.addEventListener('max10_open_holiday_showcase', handleOpenHolidayShowcase);
     window.addEventListener('max10_open_xp_spin', handleOpenXpSpin);
     window.addEventListener('max10_open_minigame', handleOpenMinigame);
     return () => {
       clearInterval(timer);
       window.removeEventListener('max10_open_holiday_gift', handleOpenHolidayEvent);
+      window.removeEventListener('max10_open_holiday_showcase', handleOpenHolidayShowcase);
       window.removeEventListener('max10_open_xp_spin', handleOpenXpSpin);
       window.removeEventListener('max10_open_minigame', handleOpenMinigame);
     };
@@ -2349,7 +2365,7 @@ export function App() {
                 subscriptionPlan={subscriptionPlan}
                 onUpdateAvatar={handleSaveAvatar}
                 onOpenPricing={() => setShowPricingModal(true)}
-                onSendToChat={(text, imageUrl) => {
+                onSendToChat={async (text, imageUrl) => {
                   setActiveTab('chat');
                   if (imageUrl && imageUrl.startsWith('data:image/')) {
                     const commaIdx = imageUrl.indexOf(',');
@@ -2361,10 +2377,41 @@ export function App() {
                         data,
                         mimeType,
                         previewUrl: imageUrl,
-                        name: 'max10-procreate-art.png',
+                        name: mimeType.includes('svg') ? 'max10-art.svg' : 'max10-procreate-art.png',
                         isImage: true,
                       });
                       return;
+                    }
+                  } else if (imageUrl && (imageUrl.startsWith('/api/') || /^https?:\/\//i.test(imageUrl))) {
+                    try {
+                      const fetchUrl =
+                        /^https?:\/\//i.test(imageUrl) && !imageUrl.startsWith(window.location.origin)
+                          ? `/api/proxy-image?url=${encodeURIComponent(imageUrl)}`
+                          : imageUrl;
+                      const resp = await fetch(fetchUrl);
+                      if (resp.ok) {
+                        const blob = await resp.blob();
+                        const dataUrl = await new Promise<string>((resolve, reject) => {
+                          const reader = new FileReader();
+                          reader.onload = () => resolve(String(reader.result || ''));
+                          reader.onerror = reject;
+                          reader.readAsDataURL(blob);
+                        });
+                        const commaIdx = dataUrl.indexOf(',');
+                        if (commaIdx > 5) {
+                          const mimeType = blob.type || 'image/png';
+                          handleSendMessage(text, {
+                            data: dataUrl.slice(commaIdx + 1),
+                            mimeType,
+                            previewUrl: dataUrl,
+                            name: mimeType.includes('svg') ? 'max10-art.svg' : 'max10-image.png',
+                            isImage: true,
+                          });
+                          return;
+                        }
+                      }
+                    } catch {
+                      // fallback to sending prompt text
                     }
                   }
                   handleSendMessage(text);
@@ -2685,6 +2732,25 @@ export function App() {
         isDark={isDark}
         initialHolidayId={holidayGiftInitialId}
         isExactHolidayToday={isExactHolidayToday}
+      />
+
+      {/* 12a. Dedicated Holiday Showcase & Cultural Intro Page */}
+      <HolidayShowcaseModal
+        isOpen={!isBotCrawler && showHolidayShowcaseModal}
+        onClose={() => setShowHolidayShowcaseModal(false)}
+        initialHolidayId={holidayShowcaseInitialId}
+        userName={currentUser?.name || userName}
+        isTeacher={currentUser?.role === 'teacher'}
+        teacherTitle={currentUser?.teacherTitle}
+        isDark={isDark}
+        onGoToHolidaySpin={(holidayId) => {
+          setActiveTab('spin');
+          window.setTimeout(() => {
+            window.dispatchEvent(
+              new CustomEvent('max10_set_spin_holiday', { detail: { holidayId } })
+            );
+          }, 80);
+        }}
       />
 
       {/* 12b. Anytime XP Level-Up Spin & Ronaldo SIUUUU Modal */}

@@ -31,6 +31,8 @@ import { BackgroundTheme } from '../../types/theme';
 import { UserAccount } from '../../types/auth';
 import { getUserInitials } from './UserNameModal';
 import { PWAInstallButton } from './PWAInstallButton';
+import { HolidayMax10Avatar } from './HolidayMax10Avatar';
+import { getActiveMonthHoliday } from './holidayShowcaseData';
 
 export type MainTabId =
   | 'chat'
@@ -243,18 +245,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 setActiveTab('chat');
                 onNewChat();
               }}
-              className="w-11 h-11 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 shadow-md shadow-emerald-500/20 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+              className="hover:scale-105 active:scale-95 transition-transform cursor-pointer rounded-2xl"
               aria-label="Max10 AI - Gia sư điểm 10 THCS"
             >
-              <img
-                src="/max10-avatar.jpg"
-                alt="Max10 AI"
-                className="w-full h-full object-cover rounded-[14px]"
-                referrerPolicy="no-referrer"
+              <HolidayMax10Avatar
+                size="md"
+                blinking={true}
+                clickable={false}
               />
             </button>
             <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-900/95 backdrop-blur-md text-white text-xs font-bold whitespace-nowrap shadow-xl z-50 border border-emerald-400/20">
-              Max10 AI · Tác giả: Mạc Khánh Duy
+              Max10 AI · {getActiveMonthHoliday().emoji} {getActiveMonthHoliday().shortName} · Tác giả: Mạc Khánh Duy
             </div>
           </div>
 
@@ -423,13 +424,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-500 to-teal-400 shadow-sm">
-                    <img
-                      src="/max10-avatar.jpg"
-                      alt="Max10 AI"
-                      className="w-full h-full object-cover rounded-[12px]"
-                    />
-                  </div>
+                  <HolidayMax10Avatar size="md" blinking={true} clickable={true} />
                   <div>
                     <div className="font-display text-sm font-black tracking-tight">Max10 AI</div>
                     <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">

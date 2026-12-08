@@ -1,3 +1,5 @@
+import { ThinkingLevel } from "@google/genai";
+
 export type DiagramCategory = "geometry" | "mindmap" | "science" | "diagram";
 
 export interface GeneratedSvgDiagram {
@@ -290,10 +292,13 @@ export function sanitizeSvgMarkup(rawSvg: string, defaultWidth = 960, defaultHei
     .trim();
 
   const match = cleaned.match(/<svg[\s\S]*?<\/svg>/i);
-  if (!match) {
-    return "";
+  if (match) {
+    cleaned = match[0];
+  } else {
+    const startIdx = cleaned.search(/<svg\b/i);
+    if (startIdx === -1) return "";
+    cleaned = cleaned.slice(startIdx).replace(/<[^>]*$/, "").trim() + "\n</svg>";
   }
-  cleaned = match[0];
 
   // Strip dangerous tags completely
   cleaned = cleaned
@@ -337,9 +342,12 @@ export function sanitizeSvgMarkup(rawSvg: string, defaultWidth = 960, defaultHei
 
   cleaned = cleaned.replace(/^<svg[^>]*>/i, `<svg${attrs}>`);
 
+  // Escape unescaped bare ampersands so SVG XML never fails to parse
+  cleaned = cleaned.replace(/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/g, "&amp;");
+
   // Ensure crisp white background if root doesn't immediately define a full-canvas rect
   const hasFullBgRect = new RegExp(
-    `<svg[^>]*>\\s*(?:<!--[\\s\\S]*?-->\\s*)*(?:<defs>[\\s\\S]*?<\\/defs>\\s*)?<rect[^>]*width\\s*=\\s*["'](?:100%|${defaultWidth}|768|896|960|1000|1024|1152|1200|1344)["'][^>]*>`,
+    `<svg[^>]*>\\s*(?:<!--[\\s\\S]*?-->\\s*)*(?:<defs>[\\s\\S]*?<\\/defs>\\s*)?<rect[^>]*\\bwidth\\s*=\\s*["'](?:100%|${defaultWidth}|768|896|960|1000|1024|1152|1200|1344)["'][^>]*>`,
     "i"
   ).test(cleaned);
   if (!hasFullBgRect) {
@@ -365,7 +373,57 @@ export function buildFallbackDiagramSvg(
   const safeTopic = escapeXmlSafe((topic || "Hình minh họa học tập").slice(0, 68));
   const safeMeta = escapeXmlSafe(`${subject} · ${grade}`);
 
+  const lower = (topic || "").toLowerCase();
+
   if (category === "geometry") {
+    if (/\b(đường tròn|hình tròn|tiếp tuyến|nội tiếp|ngoại tiếp)\b/.test(lower)) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
+  <defs>
+    <pattern id="geoGridCircle" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="640" rx="20" fill="#ffffff"/>
+  <rect x="36" y="88" width="888" height="496" rx="16" fill="url(#geoGridCircle)" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="480" y="44" text-anchor="middle" font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="800" fill="#0f172a">${safeTopic}</text>
+  <text x="480" y="68" text-anchor="middle" font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#64748b">${safeMeta} · Hình học đường tròn Max10</text>
+  <circle cx="380" cy="340" r="155" fill="#e0f2fe" fill-opacity="0.35" stroke="#0284c7" stroke-width="3.5"/>
+  <line x1="225" y1="340" x2="535" y2="340" stroke="#0f172a" stroke-width="2" stroke-dasharray="6,5"/>
+  <line x1="380" y1="340" x2="490" y2="230" stroke="#e11d48" stroke-width="2.5"/>
+  <line x1="370" y1="110" x2="610" y2="350" stroke="#059669" stroke-width="3"/>
+  <circle cx="380" cy="340" r="5" fill="#0f172a"/>
+  <circle cx="490" cy="230" r="5" fill="#e11d48"/>
+  <text x="362" y="364" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="19" font-weight="800" fill="#0f172a">O</text>
+  <text x="502" y="220" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="19" font-weight="800" fill="#e11d48">M</text>
+  <text x="442" y="298" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="16" font-weight="700" fill="#e11d48">R</text>
+  <rect x="615" y="130" width="275" height="126" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="635" y="162" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="14" font-weight="800" fill="#0284c7">Ghi chú đường tròn (O; R):</text>
+  <text x="635" y="190" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="13" fill="#334155">• Tiếp tuyến tại M vuông góc OM</text>
+  <text x="635" y="214" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="13" fill="#334155">• Chu vi C = 2πR</text>
+  <text x="635" y="238" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="13" fill="#334155">• Diện tích S = πR²</text>
+</svg>`;
+    }
+    if (/\b(parabol|hệ trục|oxy|đồ thị hàm số|hàm số)\b/.test(lower)) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
+  <defs>
+    <pattern id="geoGridOxy" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="640" rx="20" fill="#ffffff"/>
+  <rect x="36" y="88" width="888" height="496" rx="16" fill="url(#geoGridOxy)" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="480" y="44" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="22" font-weight="800" fill="#0f172a">${safeTopic}</text>
+  <text x="480" y="68" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="13" font-weight="600" fill="#64748b">${safeMeta} · Đồ thị tọa độ Oxy</text>
+  <line x1="160" y1="430" x2="760" y2="430" stroke="#0f172a" stroke-width="2.5"/>
+  <line x1="460" y1="120" x2="460" y2="540" stroke="#0f172a" stroke-width="2.5"/>
+  <path d="M 275 160 Q 460 700 645 160" fill="none" stroke="#0284c7" stroke-width="4" stroke-linecap="round"/>
+  <line x1="250" y1="365" x2="670" y2="205" stroke="#e11d48" stroke-width="3"/>
+  <circle cx="460" cy="430" r="5" fill="#0f172a"/>
+  <text x="472" y="452" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="17" font-weight="800" fill="#0f172a">O</text>
+  <text x="745" y="454" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="17" font-weight="800" fill="#0f172a">x</text>
+  <text x="474" y="138" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="17" font-weight="800" fill="#0f172a">y</text>
+</svg>`;
+    }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
   <defs>
     <pattern id="geoGrid" width="32" height="32" patternUnits="userSpaceOnUse">
@@ -376,15 +434,10 @@ export function buildFallbackDiagramSvg(
   <rect x="36" y="88" width="888" height="496" rx="16" fill="url(#geoGrid)" stroke="#cbd5e1" stroke-width="1.5"/>
   <text x="480" y="44" text-anchor="middle" font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="800" fill="#0f172a">${safeTopic}</text>
   <text x="480" y="68" text-anchor="middle" font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#64748b">${safeMeta} · Hình học trực quan Max10</text>
-  <!-- Right Triangle ABC with altitude AH -->
   <polygon points="220,490 220,170 700,490" fill="#e0f2fe" fill-opacity="0.45" stroke="#0284c7" stroke-width="3.5" stroke-linejoin="round"/>
-  <!-- Altitude AH -->
   <line x1="220" y1="490" x2="368" y2="269" stroke="#e11d48" stroke-width="2.5" stroke-dasharray="7,5"/>
-  <!-- Right angle at A -->
   <polyline points="220,464 246,464 246,490" fill="none" stroke="#0f172a" stroke-width="2"/>
-  <!-- Right angle at H -->
   <polyline points="354,288 372,300 385,281" fill="none" stroke="#e11d48" stroke-width="2"/>
-  <!-- Vertices -->
   <circle cx="220" cy="490" r="5" fill="#0f172a"/>
   <circle cx="220" cy="170" r="5" fill="#0f172a"/>
   <circle cx="700" cy="490" r="5" fill="#0f172a"/>
@@ -402,6 +455,51 @@ export function buildFallbackDiagramSvg(
   }
 
   if (category === "science") {
+    if (/\b(nguyên tử|electron|bohr|hạt nhân)\b/.test(lower)) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
+  <rect width="960" height="640" rx="20" fill="#ffffff"/>
+  <rect x="32" y="84" width="896" height="520" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="480" y="42" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="22" font-weight="800" fill="#0f172a">${safeTopic}</text>
+  <text x="480" y="66" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="13" font-weight="600" fill="#64748b">${safeMeta} · Mô hình nguyên tử Bohr</text>
+  <ellipse cx="480" cy="340" rx="230" ry="86" transform="rotate(30 480 340)" fill="none" stroke="#0284c7" stroke-width="3" stroke-dasharray="8,5"/>
+  <ellipse cx="480" cy="340" rx="230" ry="86" transform="rotate(-30 480 340)" fill="none" stroke="#7c3aed" stroke-width="3" stroke-dasharray="8,5"/>
+  <ellipse cx="480" cy="340" rx="230" ry="86" transform="rotate(90 480 340)" fill="none" stroke="#059669" stroke-width="3" stroke-dasharray="8,5"/>
+  <circle cx="480" cy="340" r="34" fill="#ef4444" stroke="#991b1b" stroke-width="3"/>
+  <text x="480" y="346" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="16" font-weight="800" fill="#ffffff">+p, n</text>
+  <circle cx="678" cy="248" r="12" fill="#0284c7"/>
+  <circle cx="282" cy="432" r="12" fill="#0284c7"/>
+  <circle cx="480" cy="110" r="12" fill="#059669"/>
+  <circle cx="660" cy="445" r="12" fill="#7c3aed"/>
+  <text x="698" y="252" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="14" font-weight="700" fill="#0369a1">Electron (-)</text>
+  <text x="530" y="346" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="14" font-weight="700" fill="#b91c1c">Hạt nhân (+)</text>
+</svg>`;
+    }
+    if (/\b(quang hợp|lục lạp|cấu tạo lá)\b/.test(lower)) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
+  <defs>
+    <marker id="photoArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7"/>
+    </marker>
+  </defs>
+  <rect width="960" height="640" rx="20" fill="#ffffff"/>
+  <rect x="32" y="84" width="896" height="520" rx="18" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="1.5"/>
+  <text x="480" y="42" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="22" font-weight="800" fill="#0f172a">${safeTopic}</text>
+  <text x="480" y="66" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="13" font-weight="600" fill="#64748b">${safeMeta} · Sơ đồ quá trình quang hợp</text>
+  <circle cx="155" cy="175" r="46" fill="#fde047" stroke="#f59e0b" stroke-width="3"/>
+  <text x="155" y="248" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="14" font-weight="700" fill="#b45309">Ánh sáng Mặt Trời</text>
+  <ellipse cx="480" cy="340" rx="170" ry="96" fill="#22c55e" stroke="#15803d" stroke-width="4"/>
+  <text x="480" y="335" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="20" font-weight="800" fill="#ffffff">LỤC LẠP (DIỆP LỤC)</text>
+  <text x="480" y="364" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="13" font-weight="600" fill="#dcfce7">6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂</text>
+  <line x1="215" y1="205" x2="345" y2="278" stroke="#f59e0b" stroke-width="3.5" marker-end="url(#photoArr)"/>
+  <rect x="80" y="320" width="160" height="72" rx="14" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="160" y="362" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="15" font-weight="800" fill="#0369a1">CO₂ &amp; Nước (H₂O)</text>
+  <line x1="245" y1="355" x2="302" y2="355" stroke="#0284c7" stroke-width="3" marker-end="url(#photoArr)"/>
+  <rect x="720" y="310" width="170" height="84" rx="14" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="805" y="346" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="15" font-weight="800" fill="#92400e">Chất hữu cơ</text>
+  <text x="805" y="372" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="14" font-weight="700" fill="#b45309">&amp; Khí O₂</text>
+  <line x1="654" y1="352" x2="712" y2="352" stroke="#0284c7" stroke-width="3" marker-end="url(#photoArr)"/>
+</svg>`;
+    }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
   <defs>
     <marker id="sciArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -512,15 +610,18 @@ Hãy thiết kế hình vẽ SVG sắc nét, trực quan, đúng kiến thức n
 
   let rawOutput = "";
   try {
-    const res = await params.generateWithGemini({
-      contents: userPrompt,
-      config: {
-        systemInstruction,
-        thinkingConfig: {
-          thinkingLevel: "LOW",
+    const res: any = await Promise.race([
+      params.generateWithGemini({
+        contents: userPrompt,
+        config: {
+          systemInstruction,
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.LOW,
+          },
         },
-      },
-    });
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("SVG diagram timeout 9s")), 9000)),
+    ]);
     rawOutput = String(res?.text || "");
   } catch (err) {
     console.warn("Gemini SVG generation error, activating structured SVG fallback:", err);

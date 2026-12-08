@@ -63,6 +63,22 @@ async function rasterizeSvgUrlToPngBlob(svgUrl: string, scale = 2): Promise<Blob
   });
 }
 
+export function toProxySafeUrl(url: string): string {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (typeof window !== 'undefined' && parsed.origin !== window.location.origin) {
+        return `/api/proxy-image?url=${encodeURIComponent(trimmed)}`;
+      }
+    } catch {
+      return trimmed;
+    }
+  }
+  return trimmed;
+}
+
 export async function downloadMediaImage(
   url: string,
   rawFilename: string,
@@ -70,12 +86,14 @@ export async function downloadMediaImage(
 ): Promise<void> {
   if (!url) return;
   const baseName = sanitizeDownloadFilename(rawFilename);
+  const safeFetchUrl = toProxySafeUrl(url);
   const isSvg = isSvgImageUrl(url);
 
   if (isSvg) {
     if (format === 'svg') {
       try {
-        const res = await fetch(url);
+        const res = await fetch(safeFetchUrl);
+        if (!res.ok) throw new Error('fetch failed');
         const blob = await res.blob();
         triggerBlobDownload(blob, `${baseName}.svg`);
         return;
@@ -91,12 +109,13 @@ export async function downloadMediaImage(
     }
 
     try {
-      const pngBlob = await rasterizeSvgUrlToPngBlob(url, 2);
+      const pngBlob = await rasterizeSvgUrlToPngBlob(safeFetchUrl, 2);
       triggerBlobDownload(pngBlob, `${baseName}.png`);
       return;
     } catch {
       try {
-        const res = await fetch(url);
+        const res = await fetch(safeFetchUrl);
+        if (!res.ok) throw new Error('fetch failed');
         const svgBlob = await res.blob();
         triggerBlobDownload(svgBlob, `${baseName}.svg`);
         return;
@@ -113,7 +132,8 @@ export async function downloadMediaImage(
   }
 
   try {
-    const res = await fetch(url);
+    const res = await fetch(safeFetchUrl);
+    if (!res.ok) throw new Error('fetch failed');
     const blob = await res.blob();
     const mime = (blob.type || '').toLowerCase();
     const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';

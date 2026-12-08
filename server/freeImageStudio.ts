@@ -1,10 +1,11 @@
-import { Type } from "@google/genai";
+import { ThinkingLevel, Type } from "@google/genai";
 import { encodeSvgDataUrl, sanitizeSvgMarkup } from "./svgDiagramGenerator";
 import {
   buildProcreateCharacterOrPlayerSvg,
   hasComplexCustomScene,
   isPersonOrPlayerPrompt,
 } from "./procreateCharacterArt";
+import { applySmartEditToSvg, buildSmartSubjectVectorArt } from "./smartVectorArt";
 
 export interface PhotoEditRecipe {
   brightness?: number; // 50..180 (default 100)
@@ -64,62 +65,10 @@ function buildFallbackRichVectorArt(
   topic: string,
   width: number,
   height: number,
-  seed: number
+  seed: number,
+  styleHint?: string
 ): string {
-  const safeTopic = escapeXmlArt((topic || "Tác phẩm Procreate Max10").slice(0, 62));
-  const cx = Math.round(width * 0.52);
-  const cy = Math.round(height * 0.42);
-  const r = Math.round(Math.min(width, height) * 0.17);
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-  <defs>
-    <linearGradient id="sky_${seed}" x1="12%" y1="0%" x2="88%" y2="100%">
-      <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="38%" stop-color="#1e3a5f"/>
-      <stop offset="72%" stop-color="#0d9488"/>
-      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.88"/>
-    </linearGradient>
-    <radialGradient id="glow_${seed}" cx="50%" cy="46%" r="52%">
-      <stop offset="0%" stop-color="#fef08a" stop-opacity="0.92"/>
-      <stop offset="40%" stop-color="#38bdf8" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="ridgeFar_${seed}" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1e293b" stop-opacity="0.72"/>
-      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.92"/>
-    </linearGradient>
-    <linearGradient id="ridgeNear_${seed}" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0f766e"/>
-      <stop offset="55%" stop-color="#065f46"/>
-      <stop offset="100%" stop-color="#022c22"/>
-    </linearGradient>
-    <filter id="softGlow_${seed}" x="-25%" y="-25%" width="150%" height="150%">
-      <feGaussianBlur stdDeviation="14"/>
-    </filter>
-    <filter id="bloom_${seed}" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="5" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-  </defs>
-  <rect width="${width}" height="${height}" fill="url(#sky_${seed})"/>
-  <circle cx="${cx}" cy="${cy}" r="${Math.round(r * 2.3)}" fill="url(#glow_${seed})" filter="url(#softGlow_${seed})"/>
-  <ellipse cx="${Math.round(width * 0.34)}" cy="${Math.round(height * 0.25)}" rx="${Math.round(width * 0.24)}" ry="${Math.round(height * 0.08)}" fill="#fde68a" opacity="0.16" filter="url(#softGlow_${seed})"/>
-  <circle cx="${cx}" cy="${cy}" r="${r}" fill="#fef9c3" fill-opacity="0.9" filter="url(#bloom_${seed})"/>
-  <path d="M0,${Math.round(height * 0.66)} Q${Math.round(width * 0.22)},${Math.round(height * 0.51)} ${Math.round(width * 0.48)},${Math.round(height * 0.62)} T${width},${Math.round(height * 0.56)} L${width},${height} L0,${height} Z" fill="url(#ridgeFar_${seed})"/>
-  <path d="M0,${Math.round(height * 0.77)} Q${Math.round(width * 0.3)},${Math.round(height * 0.62)} ${Math.round(width * 0.66)},${Math.round(height * 0.75)} T${width},${Math.round(height * 0.7)} L${width},${height} L0,${height} Z" fill="url(#ridgeNear_${seed})"/>
-  <path d="M${Math.round(width * 0.08)},${Math.round(height * 0.78)} Q${Math.round(width * 0.34)},${Math.round(height * 0.65)} ${Math.round(width * 0.65)},${Math.round(height * 0.75)}" fill="none" stroke="#5eead4" stroke-width="3.5" stroke-linecap="round" opacity="0.7" filter="url(#bloom_${seed})"/>
-  <circle cx="${Math.round(width * 0.2)}" cy="${Math.round(height * 0.22)}" r="4.5" fill="#fef08a" filter="url(#bloom_${seed})"/>
-  <circle cx="${Math.round(width * 0.79)}" cy="${Math.round(height * 0.18)}" r="5" fill="#ffffff" filter="url(#bloom_${seed})"/>
-  <circle cx="${Math.round(width * 0.85)}" cy="${Math.round(height * 0.36)}" r="3.5" fill="#bae6fd"/>
-  <circle cx="${Math.round(width * 0.14)}" cy="${Math.round(height * 0.42)}" r="3.5" fill="#fde68a"/>
-  <g opacity="0.92">
-    <rect x="${Math.round(width * 0.16)}" y="${Math.round(height * 0.82)}" width="${Math.round(width * 0.68)}" height="${Math.round(height * 0.1)}" rx="22" fill="#0f172a" fill-opacity="0.68" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5"/>
-    <text x="50%" y="${Math.round(height * 0.882)}" text-anchor="middle" font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="${Math.max(18, Math.round(width * 0.024))}" font-weight="700" fill="#f8fafc">${safeTopic}</text>
-  </g>
-</svg>`;
+  return buildSmartSubjectVectorArt(topic, width, height, seed, styleHint);
 }
 
 export async function createFreeVectorArt(params: {
@@ -165,7 +114,7 @@ FAST PROCREATE ART RULES (use 22-40 crisp vector elements with integer coordinat
         contents: `Paint a fast, vibrant Procreate-style SVG illustration depicting: "${params.prompt}". Keep SVG concise (22-40 elements, integer coordinates) and expressive.`,
         config: {
           systemInstruction,
-          thinkingConfig: { thinkingLevel: "LOW" },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       }),
       new Promise((_, reject) => setTimeout(() => reject(new Error("Fast vector timeout 9s")), 9000)),
@@ -178,7 +127,7 @@ FAST PROCREATE ART RULES (use 22-40 crisp vector elements with integer coordinat
   const sanitized = sanitizeSvgMarkup(rawOutput, width, height);
   const fallbackArt = isPersonOrPlayerPrompt(params.prompt)
     ? buildProcreateCharacterOrPlayerSvg(params.prompt, width, height, seed)
-    : { svgMarkup: buildFallbackRichVectorArt(params.prompt, width, height, seed), explanation: "" };
+    : { svgMarkup: buildFallbackRichVectorArt(params.prompt, width, height, seed, styleDesc), explanation: "" };
   const svgMarkup = sanitized || fallbackArt.svgMarkup;
   const imageUrl = encodeSvgDataUrl(svgMarkup);
 
@@ -230,22 +179,33 @@ STRICT RULES:
 
   let rawOutput = "";
   try {
-    const res = await params.generateWithGemini({
-      contents: userPrompt,
-      config: {
-        systemInstruction,
-        thinkingConfig: { thinkingLevel: "LOW" },
-      },
-    });
+    const res: any = await Promise.race([
+      params.generateWithGemini({
+        contents: userPrompt,
+        config: {
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Vector edit timeout 9s")), 9000)),
+    ]);
     rawOutput = String(res?.text || "");
   } catch (err) {
     console.warn("Free vector art edit fallback:", err);
   }
 
   const sanitized = sanitizeSvgMarkup(rawOutput, width, height);
-  const svgMarkup =
-    sanitized ||
-    (hasPreviousSvg ? params.previousSvg! : buildFallbackRichVectorArt(params.editInstruction, width, height, seed));
+  const smartFallback = sanitized
+    ? null
+    : applySmartEditToSvg(
+        params.previousSvg || "",
+        params.previousPrompt || "",
+        params.editInstruction,
+        width,
+        height,
+        seed
+      );
+  const svgMarkup = sanitized || smartFallback!.svgMarkup;
   const imageUrl = encodeSvgDataUrl(svgMarkup);
 
   let explanation = "";
@@ -254,6 +214,8 @@ STRICT RULES:
     if (endIdx !== -1) {
       explanation = rawOutput.slice(endIdx + 6).replace(/```/g, "").trim();
     }
+  } else if (smartFallback?.summary) {
+    explanation = smartFallback.summary;
   }
 
   return {
@@ -280,7 +242,13 @@ export async function editUploadedPhotoFree(params: {
   vectorResult?: FreeImageGenerationResult;
   explanation: string;
 }> {
-  const lower = (params.editInstruction || "").toLowerCase();
+  // Strip appended UI style/ratio suffix before detecting redraw style vs photo adjust!
+  const cleanInstruction = (params.editInstruction || "")
+    .replace(/\s*\(phong cách[^)]*\)\s*/gi, " ")
+    .replace(/\s*\(tỉ lệ[^)]*\)\s*/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const lower = cleanInstruction.toLowerCase();
   const wantsRedrawStyle = [
     "vẽ lại",
     "chuyển thành tranh",
@@ -289,12 +257,10 @@ export async function editUploadedPhotoFree(params: {
     "chibi",
     "biến thành tranh",
     "phác thảo",
-    "procreate",
     "hoàn thiện nét vẽ",
     "tô màu đẹp",
     "sơn dầu",
     "màu nước",
-    "vẽ đẹp",
     "svg",
     "vector",
   ].some((k) => lower.includes(k));
@@ -306,29 +272,32 @@ export async function editUploadedPhotoFree(params: {
     const seed = Math.floor(Math.random() * 900000) + 100000;
     let rawOutput = "";
     try {
-      const res = await params.generateWithGemini({
-        contents: {
-          parts: [
-            { inlineData: { data: params.imageBase64, mimeType: cleanMime } },
-            {
-              text: `Observe every line, silhouette, pose, composition, and color zone in this uploaded drawing/photo carefully.
-Transform and elevate it into a lush, luminous Procreate-style digital painting SVG (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">...</svg>) following the user's instruction: "${params.editInstruction}".
+      const res: any = await Promise.race([
+        params.generateWithGemini({
+          contents: {
+            parts: [
+              { inlineData: { data: params.imageBase64, mimeType: cleanMime } },
+              {
+                text: `Observe every line, silhouette, pose, composition, and color zone in this uploaded drawing/photo carefully.
+Transform and elevate it into a lush, luminous Procreate-style digital painting SVG (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">...</svg>) following the user's instruction: "${cleanInstruction}".
 Paint with layered multi-stop gradients, soft <feGaussianBlur> ambient lighting/glow halos, smooth organic Bézier brushwork, rich depth shading, and crisp warm rim-lights while faithfully preserving the user's original drawing layout!
 Output the complete valid SVG first, followed by a brief 1-2 sentence Vietnamese description after </svg>. Never use <script>, <foreignObject>, external URLs, or event attributes.`,
-            },
-          ],
-        },
-        config: {
-          thinkingConfig: { thinkingLevel: "LOW" },
-        },
-      });
+              },
+            ],
+          },
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Photo vector restyle timeout 9s")), 9000)),
+      ]);
       rawOutput = String(res?.text || "");
     } catch (err) {
       console.warn("Photo vector restyle fallback:", err);
     }
 
     const sanitized = sanitizeSvgMarkup(rawOutput, width, height);
-    const svgMarkup = sanitized || buildFallbackRichVectorArt(params.editInstruction, width, height, seed);
+    const svgMarkup = sanitized || buildFallbackRichVectorArt(cleanInstruction, width, height, seed);
     const imageUrl = encodeSvgDataUrl(svgMarkup);
     let explanation = "";
     if (sanitized && rawOutput) {
@@ -349,7 +318,7 @@ Output the complete valid SVG first, followed by a brief 1-2 sentence Vietnamese
       },
       explanation:
         explanation ||
-        `✨ **Max10 AI** đã vẽ lại ảnh của bạn theo yêu cầu *"${params.editInstruction}"*! Bạn có thể bấm **Phóng to** hoặc **Tải ảnh xuống**.`,
+        `✨ **Max10 AI** đã vẽ lại ảnh của bạn theo yêu cầu *"${cleanInstruction}"*! Bạn có thể bấm **Phóng to** hoặc **Tải ảnh xuống**.`,
     };
   }
 
@@ -362,7 +331,7 @@ Output the complete valid SVG first, followed by a brief 1-2 sentence Vietnamese
             { inlineData: { data: params.imageBase64, mimeType: cleanMime } },
             {
               text: `You are an expert photo editor. Analyze the uploaded image and convert the user's editing request into exact visual adjustment parameters.
-User edit instruction: "${params.editInstruction}"
+User edit instruction: "${cleanInstruction}"
 Return JSON with:
 - brightness: integer 50..180 (100 is unchanged)
 - contrast: integer 50..180 (100 is unchanged)
@@ -413,11 +382,11 @@ Return JSON with:
             },
             required: ["brightness", "contrast", "saturate", "summaryVi"],
           },
-          thinkingConfig: { thinkingLevel: "LOW" },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       }),
       new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Photo edit vision timeout 12s")), 12000)
+        setTimeout(() => reject(new Error("Photo edit vision timeout 9s")), 9000)
       ),
     ]);
 
@@ -427,30 +396,30 @@ Return JSON with:
       photoEditRecipe: parsed,
       explanation:
         parsed.summaryVi ||
-        `✨ **Max10 AI** đã chỉnh sửa ảnh theo yêu cầu *"${params.editInstruction}"*! Bạn có thể tải ảnh mới về máy hoặc nhắn tiếp để chỉnh thêm.`,
+        `✨ **Max10 AI** đã chỉnh sửa ảnh theo yêu cầu *"${cleanInstruction}"*! Bạn có thể tải ảnh mới về máy hoặc nhắn tiếp để chỉnh thêm.`,
     };
   } catch (err) {
     console.warn("Photo edit recipe heuristic fallback:", err);
-    const captionMatch = params.editInstruction.match(
-      /(?:viết chữ|thêm chữ|chèn chữ|ghi chữ)\s*[:\-]?\s*["“]?([^"”,.;\n]{1,40})["”]?/i
+    const captionMatch = cleanInstruction.match(
+      /(?:viết chữ|thêm chữ|chèn chữ|ghi chữ|thêm tiêu đề)\s*[:\-]?\s*["“]?([^"”,.;\n]{1,40})["”]?/i
     );
     const stickers: PhotoEditRecipe["stickers"] = [];
-    if (lower.includes("sao") || lower.includes("lấp lánh")) stickers.push("sparkles");
-    if (lower.includes("tim")) stickers.push("hearts");
-    if (lower.includes("nắng")) stickers.push("sun_glow");
+    if (lower.includes("sao") || lower.includes("lấp lánh") || lower.includes("sparkle")) stickers.push("sparkles");
+    if (lower.includes("tim") || lower.includes("heart")) stickers.push("hearts");
+    if (lower.includes("nắng") || lower.includes("sun")) stickers.push("sun_glow");
     if (lower.includes("pháo") || lower.includes("chúc mừng")) stickers.push("confetti");
 
     const heuristic: PhotoEditRecipe = {
-      brightness: lower.includes("sáng") ? 122 : lower.includes("tối") ? 82 : 105,
-      contrast: lower.includes("tương phản") || lower.includes("nét") ? 118 : 108,
-      saturate: lower.includes("đen trắng") || lower.includes("trắng đen") ? 0 : lower.includes("rực") ? 135 : 112,
+      brightness: lower.includes("sáng") ? 124 : lower.includes("tối") ? 82 : 104,
+      contrast: lower.includes("tương phản") || lower.includes("nét") || lower.includes("rõ") ? 120 : 106,
+      saturate: lower.includes("đen trắng") || lower.includes("trắng đen") ? 0 : lower.includes("rực") || lower.includes("tươi") ? 135 : 108,
       grayscale: lower.includes("đen trắng") || lower.includes("trắng đen") ? 100 : 0,
       sepia: lower.includes("cổ điển") || lower.includes("vintage") || lower.includes("ấm") ? 45 : 0,
       hueRotate: lower.includes("lạnh") || lower.includes("xanh") ? 15 : 0,
       blur: lower.includes("mờ") ? 2 : 0,
-      vignette: lower.includes("nổi bật") || lower.includes("viền tối") ? 0.35 : 0.12,
-      tintColor: lower.includes("xanh") ? "#0ea5e9" : lower.includes("vàng") || lower.includes("ấm") ? "#f59e0b" : "",
-      tintOpacity: lower.includes("xanh") || lower.includes("vàng") ? 0.16 : 0,
+      vignette: lower.includes("nổi bật") || lower.includes("viền tối") ? 0.35 : 0.1,
+      tintColor: lower.includes("xanh") ? "#0ea5e9" : lower.includes("vàng") || lower.includes("ấm") ? "#f59e0b" : lower.includes("hồng") ? "#ec4899" : "",
+      tintOpacity: lower.includes("xanh") || lower.includes("vàng") || lower.includes("hồng") ? 0.16 : 0,
       rotation: lower.includes("180") ? 180 : lower.includes("xoay") ? 90 : 0,
       flipHorizontal: lower.includes("lật"),
       cropRatio: lower.includes("vuông") || lower.includes("1:1")
@@ -459,11 +428,15 @@ Return JSON with:
         ? "16:9"
         : lower.includes("9:16") || lower.includes("dọc")
         ? "9:16"
+        : lower.includes("4:3")
+        ? "4:3"
         : "original",
       frameStyle: lower.includes("polaroid")
         ? "polaroid"
         : lower.includes("vàng") && lower.includes("khung")
         ? "golden"
+        : lower.includes("neon")
+        ? "neon_emerald"
         : lower.includes("khung")
         ? "clean_white"
         : "none",
@@ -471,7 +444,7 @@ Return JSON with:
       captionPosition: lower.includes("phía trên") || lower.includes("ở trên") ? "top" : "bottom",
       captionColor: "#ffffff",
       stickers,
-      summaryVi: `✨ **Max10 AI** đã chỉnh sửa ảnh theo yêu cầu *"${params.editInstruction}"*! Bạn có thể tải ảnh về máy hoặc nhắn tiếp để chỉnh thêm.`,
+      summaryVi: `✨ **Max10 AI** đã chỉnh sửa ảnh theo yêu cầu *"${cleanInstruction}"*! Bạn có thể tải ảnh về máy hoặc nhắn tiếp để chỉnh thêm.`,
     };
     return {
       mode: "photo_adjust_overlay",

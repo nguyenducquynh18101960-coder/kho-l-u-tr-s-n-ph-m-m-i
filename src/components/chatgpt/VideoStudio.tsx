@@ -2100,6 +2100,12 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                 <img
                   src={activePoster.imageUrl}
                   alt={activePoster.headline}
+                  onError={(e) => {
+                    const el = e.currentTarget;
+                    if (!el.src.includes('a-heartwarming-photo')) {
+                      el.src = '/assets/aistudio/a-heartwarming-photo-of-a-graceful-vietnamese-woman-wearing-an-elegant-silk-o-di-smiling-joyfully_6ce349b7.jpg';
+                    }
+                  }}
                   className="absolute inset-0 w-full h-full object-cover opacity-60"
                 />
 
@@ -2149,16 +2155,135 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
 
               {/* Action Buttons for Poster */}
               <div className="flex items-center gap-2 flex-wrap">
-                <a
-                  href={activePoster.imageUrl}
-                  download={`poster-${activePoster.topic.slice(0, 20)}.png`}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const ratio = activePoster.aspectRatio || posterRatio;
+                      const [w, h] =
+                        ratio === '16:9'
+                          ? [1280, 720]
+                          : ratio === '9:16'
+                          ? [900, 1600]
+                          : ratio === '1:1'
+                          ? [1080, 1080]
+                          : [960, 1280];
+                      const canvas = document.createElement('canvas');
+                      canvas.width = w;
+                      canvas.height = h;
+                      const ctx = canvas.getContext('2d');
+                      if (!ctx) return;
+
+                      ctx.fillStyle = '#0f172a';
+                      ctx.fillRect(0, 0, w, h);
+
+                      const rawSrc = activePoster.imageUrl || '';
+                      const imgSrc =
+                        /^https?:\/\//i.test(rawSrc) && !rawSrc.startsWith(window.location.origin)
+                          ? `/api/proxy-image?url=${encodeURIComponent(rawSrc)}`
+                          : rawSrc;
+
+                      await new Promise<void>((resLoad) => {
+                        const img = new Image();
+                        img.crossOrigin = 'anonymous';
+                        img.onload = () => {
+                          const natW = img.naturalWidth || w;
+                          const natH = img.naturalHeight || h;
+                          const scale = Math.max(w / natW, h / natH);
+                          const dw = natW * scale;
+                          const dh = natH * scale;
+                          ctx.save();
+                          ctx.globalAlpha = 0.62;
+                          ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+                          ctx.restore();
+                          resLoad();
+                        };
+                        img.onerror = () => resLoad();
+                        img.src = imgSrc;
+                      });
+
+                      const grad = ctx.createLinearGradient(0, 0, 0, h);
+                      grad.addColorStop(0, 'rgba(0,0,0,0.82)');
+                      grad.addColorStop(0.5, 'rgba(0,0,0,0.42)');
+                      grad.addColorStop(1, 'rgba(0,0,0,0.92)');
+                      ctx.fillStyle = grad;
+                      ctx.fillRect(0, 0, w, h);
+
+                      ctx.fillStyle = '#e11d48';
+                      ctx.fillRect(54, 48, 310, 42);
+                      ctx.fillStyle = '#ffffff';
+                      ctx.font = 'bold 20px Arial, sans-serif';
+                      ctx.fillText('MAX10 AI · ĐIỂM 10', 74, 76);
+
+                      const wrapText = (txt: string, maxW: number, font: string) => {
+                        ctx.font = font;
+                        const words = txt.split(/\s+/);
+                        const lines: string[] = [];
+                        let line = '';
+                        for (const word of words) {
+                          const test = line ? `${line} ${word}` : word;
+                          if (ctx.measureText(test).width > maxW && line) {
+                            lines.push(line);
+                            line = word;
+                          } else {
+                            line = test;
+                          }
+                        }
+                        if (line) lines.push(line);
+                        return lines;
+                      };
+
+                      ctx.textAlign = 'center';
+                      ctx.fillStyle = '#fde68a';
+                      const headLines = wrapText(activePoster.headline.toUpperCase(), w - 120, `900 ${Math.round(w * 0.045)}px Arial, sans-serif`);
+                      let yPos = Math.round(h * 0.34);
+                      for (const hl of headLines.slice(0, 3)) {
+                        ctx.fillText(hl, w / 2, yPos);
+                        yPos += Math.round(w * 0.056);
+                      }
+
+                      ctx.fillStyle = '#e2e8f0';
+                      const subLines = wrapText(activePoster.subtitle, w - 140, `600 ${Math.round(w * 0.025)}px Arial, sans-serif`);
+                      yPos += 14;
+                      for (const sl of subLines.slice(0, 3)) {
+                        ctx.fillText(sl, w / 2, yPos);
+                        yPos += Math.round(w * 0.036);
+                      }
+
+                      ctx.textAlign = 'left';
+                      yPos += 28;
+                      for (const bp of activePoster.bulletPoints.slice(0, 4)) {
+                        ctx.fillStyle = 'rgba(0,0,0,0.62)';
+                        ctx.fillRect(80, yPos - 30, w - 160, 56);
+                        ctx.fillStyle = '#fde68a';
+                        ctx.font = `600 ${Math.round(w * 0.021)}px Arial, sans-serif`;
+                        ctx.fillText(`✓ ${bp.slice(0, 62)}`, 102, yPos + 4);
+                        yPos += 72;
+                      }
+
+                      ctx.fillStyle = '#94a3b8';
+                      ctx.font = 'bold 20px Arial, sans-serif';
+                      ctx.fillText('Hệ thống Học tập THCS · max10.ai.studio', 56, h - 44);
+
+                      const pngUrl = canvas.toDataURL('image/png', 1.0);
+                      const a = document.createElement('a');
+                      a.href = pngUrl;
+                      a.download = `max10-poster-${Date.now()}.png`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      setPosterToast('Đã tải xuống Poster PNG thành công!');
+                      window.setTimeout(() => setPosterToast(null), 2500);
+                    } catch {
+                      setPosterToast('Không thể xuất Poster PNG lúc này.');
+                      window.setTimeout(() => setPosterToast(null), 2500);
+                    }
+                  }}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 shadow-md cursor-pointer transition-all"
                 >
                   <Download className="w-4 h-4" />
                   <span>Tải Poster Về Máy (PNG)</span>
-                </a>
+                </button>
 
                 {onSendToChat && (
                   <button
