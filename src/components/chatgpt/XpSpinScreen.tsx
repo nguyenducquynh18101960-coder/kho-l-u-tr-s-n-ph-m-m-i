@@ -26,6 +26,8 @@ import {
   Calendar,
   BookOpen,
   ArrowRight,
+  SkipForward,
+  Crown,
 } from 'lucide-react';
 import {
   RARITY_TIERS,
@@ -66,6 +68,8 @@ import {
   LyricsLanguage,
   STORAGE_KEY_SELECTED_SPIN_TRACK,
   STORAGE_KEY_SPIN_LYRICS_LANG,
+  getActiveMonthMusicInfo,
+  getActiveSpinMusicTracks,
   getPresetStepMs,
   getTrackLyrics,
   playPresetSynthTick,
@@ -542,12 +546,20 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     xpGained: number;
   } | null>(null);
   const [showRonaldoSiu, setShowRonaldoSiu] = useState<boolean>(false);
+  const [mythicOverlayItem, setMythicOverlayItem] = useState<{
+    name: string;
+    xpBonus: number;
+  } | null>(null);
   const [ronaldoImgFailed, setRonaldoImgFailed] = useState<boolean>(false);
   const [history, setHistory] = useState<XpSpinHistoryRecord[]>(() => loadSpinHistory());
   const [bonusSpins, setBonusSpins] = useState<number>(() => loadBonusXpSpins());
   const [showRatesModal, setShowRatesModal] = useState<boolean>(false);
+  const activeMonthMusicInfo = useMemo(() => getActiveMonthMusicInfo(), []);
   const [showMusicDrawer, setShowMusicDrawer] = useState<boolean>(false);
-  const [musicDrawerGenre, setMusicDrawerGenre] = useState<string>('all');
+  const [musicDrawerGenre, setMusicDrawerGenre] = useState<string>('month');
+  const [showFullLyricsModal, setShowFullLyricsModal] = useState<boolean>(false);
+  const [phonkCodeInput, setPhonkCodeInput] = useState<string>('');
+  const [phonkCodeFeedback, setPhonkCodeFeedback] = useState<string | null>(null);
   const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
   const [musicMutedByUser, setMusicMutedByUser] = useState<boolean>(false);
   const [vocalLyricsEnabled, setVocalLyricsEnabled] = useState<boolean>(false);
@@ -563,13 +575,14 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const [customMusicUrl, setCustomMusicUrl] = useState<string | null>(null);
   const [customMusicName, setCustomMusicName] = useState<string>('');
   const [activeTrackId, setActiveTrackId] = useState<string>(() => {
+    const monthTracks = getActiveSpinMusicTracks();
     try {
       const saved = localStorage.getItem(STORAGE_KEY_SELECTED_SPIN_TRACK);
       if (saved && SPIN_MUSIC_CATALOG.some((t) => t.id === saved)) {
         return saved;
       }
     } catch {}
-    return SPIN_MUSIC_CATALOG[0].id;
+    return monthTracks[0]?.id || SPIN_MUSIC_CATALOG[0].id;
   });
   const [wheelStatusText, setWheelStatusText] = useState<string>(
     'Bấm Đóng Dấu XP để khám phá thế giới & thăng cấp!'
@@ -589,8 +602,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     subscriptionPlanProp ?? (storedAuthAccount?.plan as SubscriptionPlan) ?? 'free';
 
   const activeCatalogTrack = useMemo(
-    () => SPIN_MUSIC_CATALOG.find((t) => t.id === activeTrackId) || SPIN_MUSIC_CATALOG[0],
-    [activeTrackId]
+    () =>
+      SPIN_MUSIC_CATALOG.find((t) => t.id === activeTrackId) ||
+      activeMonthMusicInfo.tracks[0] ||
+      SPIN_MUSIC_CATALOG[0],
+    [activeTrackId, activeMonthMusicInfo]
   );
 
   const spinTimersRef = useRef<number[]>([]);
@@ -781,8 +797,15 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
       synthCtxRef.current = new AudioCtx();
     }
     const ctx = synthCtxRef.current;
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+    const wasSuspended = ctx.state === 'suspended';
+    if (wasSuspended) {
+      ctx.resume()
+        .then(() => {
+          if (synthCtxRef.current && synthCtxRef.current.state === 'running') {
+            playPresetSynthTick(synthCtxRef.current, (trackOverride || activeCatalogTrack).preset, 0, trackOverride || activeCatalogTrack);
+          }
+        })
+        .catch(() => {});
     }
 
     const targetTrack = trackOverride || activeCatalogTrack;
@@ -837,14 +860,14 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     if (musicEnabled) {
       stopBackgroundMusic();
       setMusicMutedByUser(true);
-      setWheelStatusText('Đã tắt nhạc nền');
+      setWheelStatusText('Đã tắt nhạc');
     } else {
       setMusicMutedByUser(false);
       startBackgroundMusic();
       setWheelStatusText(
         activeTrackId === 'custom-file' && customMusicName
           ? `Đang phát: ${customMusicName}`
-          : `Đang phát: ${activeCatalogTrack.title}`
+          : `Đang phát offline: ${activeCatalogTrack.title}`
       );
     }
   };
@@ -861,7 +884,58 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     setMusicMutedByUser(false);
     startSynthLoop(track);
     setMusicEnabled(true);
-    setWheelStatusText(`Đang phát: ${track.title} (${track.genre})`);
+    setWheelStatusText(`Đang phát offline: ${track.title} (${track.bpm} BPM)`);
+  };
+
+  const handleSwitchNextTrack = () => {
+    const playlist = activeMonthMusicInfo.tracks;
+    if (playlist.length === 0) return;
+    const currentIdx = playlist.findIndex((t) => t.id === activeTrackId);
+    const nextTrack = playlist[(currentIdx + 1) % playlist.length];
+    handleSelectCatalogTrack(nextTrack);
+  };
+
+  const handleRedeemMusicCode = () => {
+    const code = phonkCodeInput.trim().toUpperCase();
+    if (!code) {
+      setPhonkCodeFeedback('Nhập mã: PHONKMAX10, BRASIL, HERMOSA, LOFI hoặc SIUUU');
+      return;
+    }
+
+    if (code === 'SIUUU' || code === 'SIU' || code === 'CR7' || code === 'RONALDO') {
+      setPhonkCodeFeedback('👑 Kích hoạt thử nghiệm Thần Thoại CR7 SIUUUU!');
+      setPhonkCodeInput('');
+      triggerRonaldoSiuCelebration(6800, {
+        name: 'Cristiano Ronaldo #7 (SIUUU Edition)',
+        xpBonus: 2000,
+      });
+      return;
+    }
+
+    const codeTrackMap: Record<string, string> = {
+      PHONKMAX10: 'phonk-drift-max10',
+      PHONK: 'phonk-drift-max10',
+      DRIFT: 'phonk-drift-max10',
+      BRASIL: 'phonk-brazilian-bass',
+      PHONKBRASIL: 'phonk-brazilian-bass',
+      HERMOSA: 'hermosa',
+      SAYHI: 'hermosa',
+      LOFI: 'lofi-chill-thu-gian',
+      CHILL: 'lofi-chill-thu-gian',
+    };
+
+    const matchedTrackId = codeTrackMap[code];
+    const matchedTrack = matchedTrackId
+      ? SPIN_MUSIC_CATALOG.find((t) => t.id === matchedTrackId)
+      : undefined;
+
+    if (matchedTrack) {
+      handleSelectCatalogTrack(matchedTrack);
+      setPhonkCodeFeedback(`⚡ Đã mở & phát: ${matchedTrack.title} (${matchedTrack.bpm} BPM)`);
+      setPhonkCodeInput('');
+    } else {
+      setPhonkCodeFeedback('Mã gợi ý: PHONKMAX10, BRASIL, HERMOSA, LOFI, SIUUU');
+    }
   };
 
   const handleUploadCustomMusicFile = (file: File) => {
@@ -960,9 +1034,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     soundEffects.playClick();
   };
 
-  const celebrateWinRarity = (bestRarity: GiftRarity) => {
+  const celebrateWinRarity = (bestRarity: GiftRarity, bestItem?: XpSpinItem) => {
     if (bestRarity === 'mythic') {
-      triggerRonaldoSiuCelebration(6800);
+      triggerRonaldoSiuCelebration(6800, bestItem);
     } else if (bestRarity === 'legendary') {
       celebrateMilestone();
       launchCanvasFireworks(3800);
@@ -993,7 +1067,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     awardItemsXp([target.item]);
     setWonItems([target.item]);
     setPhase('result');
-    celebrateWinRarity(target.item.rarity);
+    celebrateWinRarity(target.item.rarity, target.item);
   };
 
   const levelInfo = calculateLevel(stats.totalXp);
@@ -1075,12 +1149,22 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     saveSpinHistory(mergedHistory);
   };
 
-  const triggerRonaldoSiuCelebration = (durationMs = 6800) => {
+  const triggerRonaldoSiuCelebration = (
+    durationMs = 6800,
+    item?: { name: string; xpBonus: number }
+  ) => {
+    setMythicOverlayItem(
+      item || {
+        name: 'Hào Quang Nhà Vô Địch Max10',
+        xpBonus: 2000,
+      }
+    );
     setShowRonaldoSiu(true);
     celebrateMilestone();
     launchCanvasFireworks(5500);
+    launchConfettiCannons();
     launchGoldenStarBurst();
-    soundEffects.playBadgeUnlocked();
+    soundEffects.playRonaldoSiuCelebration();
 
     [900, 1800, 2800, 3800].forEach((ms) => {
       const bt = window.setTimeout(() => {
@@ -1167,7 +1251,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
       onComplete: () => {
         setPhase('result');
         awardItemsXp([winningItem]);
-        celebrateWinRarity(winningItem.rarity);
+        celebrateWinRarity(winningItem.rarity, winningItem);
       },
     });
   };
@@ -1210,7 +1294,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         setPhase('result');
         awardItemsXp(batch);
         const bestRarity = topBatchItem?.rarity || 'common';
-        celebrateWinRarity(bestRarity);
+        celebrateWinRarity(bestRarity, topBatchItem);
       },
     });
   };
@@ -2010,14 +2094,14 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </div>
               </div>
 
-              {/* RPG Music & Audio Controls */}
+              {/* Offline Web Audio Music & Phonk Code Controls */}
               <audio ref={bgMusicAudioRef} loop className="hidden" />
               <div className="mt-3 w-full max-w-[380px] space-y-2">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleToggleMusic}
-                    className={`flex-1 min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`flex-1 min-h-[40px] px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       musicEnabled
                         ? 'bg-sky-500/20 border-sky-400 text-sky-200 hover:bg-sky-500/30'
                         : 'bg-slate-800/90 border-sky-400/40 text-sky-300 hover:bg-slate-800'
@@ -2028,34 +2112,71 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                     ) : (
                       <VolumeX className="w-4 h-4 shrink-0" />
                     )}
-                    <span>{musicEnabled ? 'Tắt nhạc nền' : 'Bật nhạc nền'}</span>
+                    <span>{musicEnabled ? 'Tắt nhạc' : 'Bật nhạc'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSwitchNextTrack}
+                    className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    title="Chuyển nhanh sang bài tiếp theo (Hermosa / Phonk / Lễ hội / Lofi)"
+                  >
+                    <SkipForward className="w-4 h-4 shrink-0" />
+                    <span>Đổi bài</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => {
-                      setMusicDrawerGenre('all');
+                      setMusicDrawerGenre('month');
                       setShowMusicDrawer(true);
                     }}
-                    className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-amber-400/50 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="flex-1 min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-amber-400/50 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Music className="w-4 h-4 shrink-0" />
-                    <span>Đổi nhạc (MP3)</span>
+                    <span>Chọn nhạc</span>
                   </button>
                 </div>
+
+                {/* Quick Secret Code Input */}
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={phonkCodeInput}
+                    onChange={(e) => setPhonkCodeInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleRedeemMusicCode();
+                    }}
+                    placeholder="Nhập code nhạc (PHONKMAX10, HERMOSA, SIUUU...)"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-amber-400 focus:outline-none text-[11px] text-white placeholder:text-slate-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleRedeemMusicCode}
+                    className="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:brightness-110 text-white text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0 shadow"
+                  >
+                    ⚡ Nhập Code
+                  </button>
+                </div>
+                {phonkCodeFeedback && (
+                  <p className="text-[11px] font-bold text-amber-300 text-center px-2">
+                    {phonkCodeFeedback}
+                  </p>
+                )}
 
                 <button
                   type="button"
                   onClick={() => {
-                    setMusicDrawerGenre('thsh');
+                    setMusicDrawerGenre(activeMonthMusicInfo.mode === 'phonk' ? 'phonk' : 'month');
                     setShowMusicDrawer(true);
                   }}
-                  className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>
-                    Nhạc Tinh Hà &quot;Say Hi&quot; · Miễn phí tất cả (
-                    {SPIN_MUSIC_CATALOG.filter((t) => t.tier === 'free' && t.id.startsWith('free-thsh-')).length} bài)
+                  <span className="truncate">
+                    {activeMonthMusicInfo.mode === 'holiday'
+                      ? `Nhạc Lễ Tháng ${activeMonthMusicInfo.month} + Hermosa + Phonk + Lofi (${activeMonthMusicInfo.tracks.length} bài)`
+                      : `Tháng ${activeMonthMusicInfo.month} · Phonk + Hermosa + Lofi Offline (${activeMonthMusicInfo.tracks.length} bài)`}
                   </span>
                 </button>
 
@@ -2064,16 +2185,41 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </p>
 
                 {activeTrackId !== 'custom-file' && (
-                  <div className="px-3 py-2 rounded-xl bg-slate-950/80 border border-white/10 space-y-1.5">
+                  <div className="px-3 py-2.5 rounded-xl bg-slate-950/80 border border-white/10 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                      <span id="song-title" className="font-bold text-amber-300 truncate">
+                        {activeCatalogTrack.title}
+                      </span>
+                      <span
+                        id="song-category"
+                        className="text-slate-400 truncate shrink-0 max-w-[165px]"
+                      >
+                        {activeCatalogTrack.genre} · {activeCatalogTrack.bpm} BPM
+                      </span>
+                    </div>
+
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] italic text-sky-200 truncate flex-1">
+                      <p
+                        id="lyric-display-id"
+                        className="text-[11px] italic text-sky-200 truncate flex-1"
+                      >
                         ♪{' '}
                         {
                           getTrackLyrics(activeCatalogTrack, lyricsLanguage)[
-                            lyricLineIdx % getTrackLyrics(activeCatalogTrack, lyricsLanguage).length
+                            lyricLineIdx %
+                              getTrackLyrics(activeCatalogTrack, lyricsLanguage).length
                           ]
                         }
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowFullLyricsModal(true)}
+                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        title="Xem toàn bộ lời bài hát đang chọn"
+                      >
+                        <BookOpen className="w-3 h-3 shrink-0 text-amber-300" />
+                        <span>Đọc lời</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => setVocalLyricsEnabled((v) => !v)}
@@ -2085,13 +2231,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                         title="Bật/tắt giọng đọc lời bài hát theo nhạc"
                       >
                         <Mic className="w-3 h-3 shrink-0" />
-                        <span>{vocalLyricsEnabled ? 'Đang hát lời' : 'Đọc lời'}</span>
+                        <span>{vocalLyricsEnabled ? 'Đang đọc' : 'Hát AI'}</span>
                       </button>
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/5">
-                      <span className="text-[10px] font-semibold text-slate-400">
-                        Ngôn ngữ lời nhạc:
-                      </span>
+
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/5 flex-wrap">
                       <div
                         className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-900 border border-slate-800"
                         role="group"
@@ -2120,6 +2264,21 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           English
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerRonaldoSiuCelebration(6800, {
+                            name: 'Cristiano Ronaldo #7 (Xem thử Thần Thoại)',
+                            xpBonus: 2000,
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                        title="Xem thử hiệu ứng quay trúng Thần Thoại CR7 SIUUUU + âm thanh sân cỏ"
+                      >
+                        <Crown className="w-3 h-3 shrink-0" />
+                        <span>Test Thần Thoại</span>
+                      </button>
                     </div>
                   </div>
                 )}
@@ -2656,6 +2815,183 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         onUploadCustomFile={handleUploadCustomMusicFile}
         onOpenPricing={onOpenPricing}
       />
+
+      {/* Full Offline Lyrics Popup Modal */}
+      {showFullLyricsModal && (
+        <div
+          className="fixed inset-0 z-[10010] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowFullLyricsModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4 shadow-2xl text-slate-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="min-w-0">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">
+                  Lời bài hát · Offline 100%
+                </span>
+                <h3 className="text-base font-black text-white mt-0.5 truncate">
+                  {activeCatalogTrack.title}
+                </h3>
+                <p className="text-xs text-slate-400 truncate">
+                  {activeCatalogTrack.artists || activeCatalogTrack.genre} · {activeCatalogTrack.bpm} BPM
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFullLyricsModal(false)}
+                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+                aria-label="Đóng lời bài hát"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => handleChangeLyricsLanguage('vi')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer ${
+                    lyricsLanguage === 'vi' ? 'bg-emerald-400 text-slate-950' : 'text-slate-300'
+                  }`}
+                >
+                  Tiếng Việt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeLyricsLanguage('en')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer ${
+                    lyricsLanguage === 'en' ? 'bg-sky-400 text-slate-950' : 'text-slate-300'
+                  }`}
+                >
+                  English
+                </button>
+              </div>
+              <span className="text-[11px] text-slate-400 font-semibold">
+                {activeCatalogTrack.genre}
+              </span>
+            </div>
+
+            <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+              {getTrackLyrics(activeCatalogTrack, lyricsLanguage).map((line, idx) => (
+                <p
+                  key={idx}
+                  className={`px-3 py-2 rounded-xl text-xs leading-relaxed border ${
+                    idx === lyricLineIdx % getTrackLyrics(activeCatalogTrack, lyricsLanguage).length
+                      ? 'bg-sky-500/15 border-sky-400/50 text-sky-200 font-bold'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-300'
+                  }`}
+                >
+                  ♪ {line}
+                </p>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowFullLyricsModal(false)}
+              className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer transition-colors"
+            >
+              Đóng cửa sổ lời nhạc
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MYTHIC CR7 SIUUUU GOLDEN OVERLAY + ANIMATED #7 RONALDO RUN/SPIN/LAND */}
+      {showRonaldoSiu && (
+        <>
+          {/* Animated #7 Ronaldo Footballer running, spinning 360 in mid-air & landing in SIUUU stance */}
+          <div
+            aria-hidden="true"
+            className="fixed z-[10002] pointer-events-none w-36 h-44 animate-ronaldo-run-jump"
+          >
+            <svg viewBox="0 0 140 175" className="w-full h-full drop-shadow-[0_12px_24px_rgba(250,204,21,0.75)]">
+              <defs>
+                <linearGradient id="cr7GoldJersey" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#fef08a" />
+                  <stop offset="50%" stopColor="#f59e0b" />
+                  <stop offset="100%" stopColor="#dc2626" />
+                </linearGradient>
+                <linearGradient id="cr7Skin" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#f5c79e" />
+                  <stop offset="100%" stopColor="#dfa377" />
+                </linearGradient>
+              </defs>
+              {/* Stadium Golden Halo behind CR7 */}
+              <circle cx="70" cy="85" r="56" fill="rgba(250,204,21,0.18)" stroke="#facc15" strokeWidth="2" strokeDasharray="6 4" />
+              {/* Wide-arm SIUUU Celebration Arms */}
+              <path d="M44 58 L12 42 L20 56 L45 72 Z" fill="url(#cr7Skin)" />
+              <path d="M96 58 L128 42 L120 56 L95 72 Z" fill="url(#cr7Skin)" />
+              {/* Jersey #7 Torso */}
+              <path d="M46 52 L94 52 L90 105 L50 105 Z" rx="6" fill="url(#cr7GoldJersey)" stroke="#ffffff" strokeWidth="2" />
+              {/* Iconic #7 Number */}
+              <text x="70" y="90" textAnchor="middle" fill="#ffffff" fontSize="30" fontWeight="900" fontFamily="sans-serif">
+                7
+              </text>
+              {/* Shorts & Wide Celebration Stance Legs */}
+              <path d="M50 105 L90 105 L96 130 L74 130 L70 116 L66 130 L44 130 Z" fill="#0f172a" stroke="#facc15" strokeWidth="1.5" />
+              <path d="M47 130 L34 162 L46 164 L59 130 Z" fill="url(#cr7Skin)" />
+              <path d="M93 130 L106 162 L94 164 L81 130 Z" fill="url(#cr7Skin)" />
+              {/* Golden Football Boots */}
+              <rect x="27" y="159" width="20" height="9" rx="4" fill="#facc15" />
+              <rect x="93" y="159" width="20" height="9" rx="4" fill="#facc15" />
+              {/* Head & Hair */}
+              <circle cx="70" cy="34" r="15" fill="url(#cr7Skin)" stroke="#fef08a" strokeWidth="1.5" />
+              <path d="M56 29 C58 17 82 17 84 29 C79 23 61 23 56 29 Z" fill="#1e293b" />
+              {/* Shouting Mouth ("SIUUU!") */}
+              <ellipse cx="70" cy="40" rx="5" ry="3.5" fill="#7f1d1d" />
+            </svg>
+          </div>
+
+          {/* Golden Mythic Overlay Stage */}
+          <div
+            id="mythic-overlay"
+            className="fixed inset-0 z-[10000] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setShowRonaldoSiu(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-3xl border-4 border-amber-300 bg-gradient-to-b from-amber-950/95 via-slate-950 to-emerald-950/95 p-6 text-center space-y-4 text-white animate-mythic-pop"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-slate-950 text-xs font-black uppercase tracking-wider shadow-lg">
+                <Trophy className="w-4 h-4" />
+                <span>NỔ HŨ CỰC PHẨM MAX10</span>
+              </div>
+
+              <div className="space-y-1">
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight bg-gradient-to-r from-amber-200 via-yellow-300 to-emerald-300 bg-clip-text text-transparent">
+                  CHÚC MỪNG THẦN THOẠI!
+                </h2>
+                <p className="text-sm font-bold text-amber-100">
+                  {mythicOverlayItem?.name || 'Hào Quang Nhà Vô Địch Max10'}
+                </p>
+              </div>
+
+              <div className="mx-auto inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-500/20 border border-emerald-400 text-emerald-200 text-base font-black tabular-nums">
+                <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
+                <span>+{(mythicOverlayItem?.xpBonus ?? 2000).toLocaleString()} XP THẦN THOẠI</span>
+              </div>
+
+              <div className="py-2">
+                <div className="animate-cr7-siu-text font-black text-4xl sm:text-5xl italic tracking-widest bg-gradient-to-r from-amber-200 via-white to-yellow-300 bg-clip-text text-transparent drop-shadow-[0_6px_22px_rgba(250,204,21,0.9)] select-none">
+                  SIUUUUUU!!!
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowRonaldoSiu(false)}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-emerald-400 hover:brightness-105 text-slate-950 font-black text-sm cursor-pointer shadow-lg transition-all"
+              >
+                Nhận Quà &amp; Tiếp Tục
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };
