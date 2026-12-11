@@ -1708,7 +1708,7 @@ export const HolidayGiftAnimationModal: React.FC<HolidayGiftAnimationModalProps>
         celebrateMilestone();
         launchCanvasFireworks(5500);
         launchGoldenStarBurst();
-        soundEffects.playBadgeUnlocked();
+        soundEffects.playMythicVictoryBell();
 
         [900, 1800, 2800, 3800].forEach((ms) => {
           const bt = window.setTimeout(() => {

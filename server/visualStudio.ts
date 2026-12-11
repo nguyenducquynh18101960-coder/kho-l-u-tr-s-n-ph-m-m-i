@@ -97,8 +97,9 @@ const DATA_DIR = path.resolve(process.cwd(), "data");
 const IMAGE_CACHE_DIR = path.resolve(DATA_DIR, "image_cache");
 const IMAGE_CACHE_INDEX_PATH = path.resolve(DATA_DIR, "image_cache_index.json");
 const IMAGE_QUOTA_PATH = path.resolve(DATA_DIR, "image_daily_quota.json");
-const FREE_TIER_GEMINI_MODEL = "gemini-3.1-flash-lite";
-const FREE_TIER_FAST_GEMINI_MODEL = "gemini-4-hydrogen";
+const FREE_TIER_GEMINI_MODEL = "gemini-2.5-flash";
+const FREE_TIER_FAST_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const FREE_TIER_BACKUP_GEMINI_MODEL = "gemini-4-hydrogen";
 export const HF_FLUX_MODEL = "black-forest-labs/FLUX.1-schnell";
 export const HF_FLUX_API_URL = `https://router.huggingface.co/hf-inference/models/${HF_FLUX_MODEL}`;
 
@@ -484,25 +485,27 @@ function buildFallbackArtSvg(
  */
 export async function expandImagePromptWithGeminiFree(
   rawPrompt: string,
-  styleHint: string = "photorealistic and rich artistic detail"
+  styleHint: string = "balanced vertical poster layout, cinematic lighting, vibrant harmonious colors, generous clean negative space, high resolution"
 ): Promise<string> {
   const cleaned = String(rawPrompt || "").trim();
-  if (!cleaned) return "A breathtaking ultra-detailed digital illustration, balanced composition, cinematic lighting";
+  if (!cleaned) {
+    return "A breathtaking vertical art poster with balanced rule-of-thirds composition, cinematic volumetric lighting, vibrant harmonious colors, generous clean negative space, ultra-sharp high resolution";
+  }
 
   try {
     const ai = getGenAIClient();
-    const expansionInstruction = `You are a world-class ChatGPT/DALL-E visual prompt engineer.
-Translate and richly expand the user's request into a single vivid, ultra-detailed English prompt (35-65 words) optimized for FLUX.1-schnell image generation.
+    const expansionInstruction = `You are a world-class ChatGPT/DALL-E visual art & editorial poster prompt engineer.
+Translate and richly expand the user's Vietnamese/English request into a single vivid, ultra-detailed English artistic prompt (45-75 words) for vertical poster image generation.
 User request: "${cleaned}"
 Visual style direction: ${styleHint}.
 
-MANDATORY RULES:
-1. Preserve every specific person name, jersey number, color, object, setting, action, and emotion accurately (e.g. "Nguyễn Đình Bắc" -> Vietnamese football player Nguyen Dinh Bac wearing Vietnam national red jersey #7).
-2. Add rich photography/art direction: subject pose, facial expression, clothing texture, lighting (golden hour, stadium floodlights, rim light), depth of field, atmospheric particles, and rich colors.
-3. Keep any on-image text strictly short keywords/numbers if requested; otherwise avoid random text.
+MANDATORY POSTER DESIGN RULES:
+1. Preserve every specific subject, Vietnamese cultural/educational detail, character pose, clothing, number, color, object, and emotion accurately.
+2. Enrich graphic design & photography direction: balanced poster composition with clear central/rule-of-thirds focal hierarchy, cinematic dramatic lighting with soft rim glow, vibrant harmonious color palette, ultra-sharp high resolution textures, and generous clean breathing/negative space around the subject.
+3. Avoid cluttered borders, watermarks, or random gibberish text (only include short exact text if the user explicitly asks for words).
 4. Return ONLY the English prompt string without quotes, markdown, or extra commentary.`;
 
-    for (const model of [FREE_TIER_GEMINI_MODEL, FREE_TIER_FAST_GEMINI_MODEL]) {
+    for (const model of [FREE_TIER_GEMINI_MODEL, FREE_TIER_FAST_GEMINI_MODEL, FREE_TIER_BACKUP_GEMINI_MODEL]) {
       try {
         const res = await Promise.race([
           ai.models.generateContent({
@@ -513,17 +516,17 @@ MANDATORY RULES:
         ]);
         const text = String((res as any)?.text || "").trim().replace(/^["']|["']$/g, "");
         if (text && text.length >= 12) {
-          return text;
+          return `${text}, balanced poster composition, cinematic lighting, vibrant harmonious colors, generous clean negative space, crisp high resolution`;
         }
       } catch {
-        // try next free-tier Gemini model
+        // try next Gemini model
       }
     }
   } catch {
     // fallback below
   }
 
-  return `${cleaned}, ${styleHint}, vivid cinematic lighting, ultra detailed textures, balanced composition, masterpiece quality`;
+  return `${cleaned}, ${styleHint}, balanced vertical poster layout, cinematic volumetric lighting, vibrant harmonious colors, generous clean negative space, ultra-sharp high resolution`;
 }
 
 /**

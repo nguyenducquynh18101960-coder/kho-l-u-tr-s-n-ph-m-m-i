@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useMemo } from 'react';
 import { GradeLevel, ChatSession, ChatMessage, SubjectInfo, UserPresenceStatus } from './types';
 import { BackgroundTheme, PRESET_THEMES, STORAGE_KEY_BG_THEME, STORAGE_KEY_VOICE_CALL } from './types/theme';
 import { UserAccount, STORAGE_KEY_AUTH_USER, isUserAdmin, STORAGE_KEY_USER_GENDER, saveAccountToHistory, MASTER_SECURITY_CODE } from './types/auth';
@@ -33,10 +33,6 @@ import { Sidebar, HubSpaceId, MainTabId, getSpaceFromTab } from './components/ch
 import { ContextPanel } from './components/chatgpt/ContextPanel';
 import { HistoryDrawer } from './components/chatgpt/HistoryDrawer';
 import { ChatView } from './components/chatgpt/ChatView';
-import { GroupChatStudio } from './components/chatgpt/GroupChatStudio';
-import { TeacherLounge } from './components/chatgpt/TeacherLounge';
-import { MediaStudio } from './components/chatgpt/MediaStudio';
-import { Max10ControlCenter } from './components/chatgpt/Max10ControlCenter';
 import { AdminUpdateBar } from './components/chatgpt/AdminUpdateBar';
 import { UpdatingScreen } from './components/chatgpt/UpdatingScreen';
 import { OfflineIndicator } from './components/chatgpt/OfflineIndicator';
@@ -44,7 +40,7 @@ import { AIVoicePlayerBar } from './components/chatgpt/AIVoicePlayerBar';
 import { MessageNotificationBanner } from './components/chatgpt/MessageNotificationBanner';
 import { LevelUpCelebrationOverlay } from './components/chatgpt/LevelUpCelebrationOverlay';
 import { IncomingCallModal } from './components/chatgpt/IncomingCallModal';
-import { MemorizeMinigameHub } from './components/chatgpt/MemorizeMinigameHub';
+import { GlobalMusicPlayerHost } from './components/chatgpt/GlobalMusicPlayerHost';
 
 // Modals & Device Helper
 import { getOrCreateDeviceId } from './components/chatgpt/Max10SecurityVerification';
@@ -57,21 +53,58 @@ import { AuthModal } from './components/chatgpt/AuthModal';
 import { StorePublishModal } from './components/chatgpt/StorePublishModal';
 import { PricingUpgradeModal, SubscriptionPlan } from './components/chatgpt/PricingUpgradeModal';
 
-// Feature Views
-import { ExamPractice } from './components/ExamPractice';
-import { EssayGrader } from './components/EssayGrader';
-import { FormulaGuide } from './components/FormulaGuide';
-import { StudyPlan } from './components/StudyPlan';
-import { MindMapStudio } from './components/MindMapStudio';
-import { Achievements } from './components/Achievements';
+// Lazy-loaded Heavy Feature Tabs
+const GroupChatStudio = lazy(() =>
+  import('./components/chatgpt/GroupChatStudio').then((m) => ({ default: m.GroupChatStudio }))
+);
+const TeacherLounge = lazy(() =>
+  import('./components/chatgpt/TeacherLounge').then((m) => ({ default: m.TeacherLounge }))
+);
+const MediaStudio = lazy(() =>
+  import('./components/chatgpt/MediaStudio').then((m) => ({ default: m.MediaStudio }))
+);
+const Max10ControlCenter = lazy(() =>
+  import('./components/chatgpt/Max10ControlCenter').then((m) => ({ default: m.Max10ControlCenter }))
+);
+const MemorizeMinigameHub = lazy(() =>
+  import('./components/chatgpt/MemorizeMinigameHub').then((m) => ({ default: m.MemorizeMinigameHub }))
+);
+const ExamPractice = lazy(() =>
+  import('./components/ExamPractice').then((m) => ({ default: m.ExamPractice }))
+);
+const EssayGrader = lazy(() =>
+  import('./components/EssayGrader').then((m) => ({ default: m.EssayGrader }))
+);
+const FormulaGuide = lazy(() =>
+  import('./components/FormulaGuide').then((m) => ({ default: m.FormulaGuide }))
+);
+const StudyPlan = lazy(() =>
+  import('./components/StudyPlan').then((m) => ({ default: m.StudyPlan }))
+);
+const MindMapStudio = lazy(() =>
+  import('./components/MindMapStudio').then((m) => ({ default: m.MindMapStudio }))
+);
+const Achievements = lazy(() =>
+  import('./components/Achievements').then((m) => ({ default: m.Achievements }))
+);
+const PersonalSchedule = lazy(() =>
+  import('./components/PersonalSchedule').then((m) => ({ default: m.PersonalSchedule }))
+);
+const ClassManagement = lazy(() =>
+  import('./components/chatgpt/ClassManagement').then((m) => ({ default: m.ClassManagement }))
+);
+const XpSpinScreen = lazy(() =>
+  import('./components/chatgpt/XpSpinScreen').then((m) => ({ default: m.XpSpinScreen }))
+);
+const KnowledgeGapTracker = lazy(() =>
+  import('./components/chatgpt/KnowledgeGapTracker').then((m) => ({ default: m.KnowledgeGapTracker }))
+);
+
 import { AchievementsModal } from './components/chatgpt/AchievementsModal';
-import { PersonalSchedule } from './components/PersonalSchedule';
-import { ClassManagement } from './components/chatgpt/ClassManagement';
 import { BirthdaySurpriseModal } from './components/chatgpt/BirthdaySurpriseModal';
 import { HolidayGiftAnimationModal, detectActiveHoliday, getVisibleHolidays, HolidayId } from './components/chatgpt/HolidayGiftAnimationModal';
 import { HolidayShowcaseModal } from './components/chatgpt/HolidayShowcaseModal';
 import { XpSpinModal } from './components/chatgpt/XpSpinModal';
-import { XpSpinScreen } from './components/chatgpt/XpSpinScreen';
 import { STORAGE_KEY_USER_DOB } from './types/auth';
 import { loadStudentAchievements, saveStudentAchievements } from './data/initialAchievements';
 import { calculateLevel } from './types/achievements';
@@ -80,7 +113,6 @@ import { soundEffects } from './utils/soundEffects';
 import { getDailyQuestionQuota, MAX_DAILY_QUESTIONS } from './data/questionQuota';
 import { purgeUnrelatedLegacyClassGroups } from './data/classSystemData';
 import { isSearchEngineBot, syncHomepageSeoMeta } from './utils/seoBot';
-import { KnowledgeGapTracker } from './components/chatgpt/KnowledgeGapTracker';
 import {
   addVipUnlockedDecorations,
   AvatarFrameId,
@@ -818,9 +850,19 @@ export function App() {
 
       const ct = (res.headers.get('content-type') || '').toLowerCase();
       if (!ct.includes('application/json')) {
-        throw new Error(`Máy chủ API chưa sẵn sàng (HTTP ${res.status}).`);
+        throw new Error('Gia sư AI đang xử lý nhiều yêu cầu, bạn vui lòng thử lại sau vài giây nhé.');
       }
       const data = await res.json();
+      if (data.friendlyError) {
+        const busyReply: ChatMessage = {
+          id: 'msg-busy-' + Date.now(),
+          role: 'assistant',
+          content: `⏳ ${data.friendlyError}`,
+          timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        };
+        updateActiveSessionMessages([...currentMsgs, busyReply]);
+        return;
+      }
       if (data.reply || data.success) {
         let resolvedGeneratedImage = data.generatedImage;
         if (resolvedGeneratedImage?.photoEditRecipe) {
@@ -874,13 +916,13 @@ export function App() {
           soundEffects.playMissionComplete();
         }
       } else {
-        throw new Error(data.error || 'Máy chủ không phản hồi câu trả lời hợp lệ.');
+        throw new Error(data.error || 'Gia sư AI đang xử lý nhiều yêu cầu, bạn vui lòng thử lại sau vài giây nhé.');
       }
-    } catch (err: any) {
+    } catch {
       const errReply: ChatMessage = {
         id: 'msg-err-' + Date.now(),
         role: 'assistant',
-        content: `⚠️ Có lỗi kết nối: ${err.message || 'Không thể liên lạc với máy chủ Max10 AI. Bạn vui lòng thử lại sau.'}`,
+        content: '⏳ Gia sư AI đang xử lý nhiều yêu cầu, bạn vui lòng thử lại sau vài giây nhé!',
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
       updateActiveSessionMessages([...currentMsgs, errReply]);
@@ -2242,8 +2284,23 @@ export function App() {
           </div>
         )}
 
+        {/* Persistent Global Music Player Host (keeps Web Audio, MP3, & Zing MP3 alive across Chat & Homework tabs) */}
+        <GlobalMusicPlayerHost
+          activeTab={activeTab}
+          isChatFullscreen={isChatFullscreen}
+          userName={currentUser?.name || userName}
+          onGoToSpinTab={() => setActiveTab('spin')}
+        />
+
         {/* Dynamic Main Workspace depending on activeTab */}
         <main className="relative flex-1 min-h-0 overflow-hidden">
+          <Suspense
+            fallback={
+              <div className="h-full w-full flex items-center justify-center text-sm font-bold text-slate-400">
+                Đang tải không gian học tập...
+              </div>
+            }
+          >
           {activeTab === 'chat' && (
             <ChatView
               grade={grade}
@@ -2594,6 +2651,7 @@ export function App() {
               }}
             />
           )}
+          </Suspense>
         </main>
       </div>
 

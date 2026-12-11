@@ -10,6 +10,7 @@ import {
   Sparkles,
   Calendar,
   Flame,
+  ExternalLink,
 } from 'lucide-react';
 import type { SubscriptionPlan } from './PricingUpgradeModal';
 import {
@@ -38,6 +39,7 @@ export interface MusicLibraryModalProps {
   onSelectTrack: (track: SpinMusicTrack) => void;
   onUploadCustomFile: (file: File) => void;
   onOpenPricing?: (plan?: 'plus' | 'premium') => void;
+  onOpenZingPortal?: () => void;
 }
 
 type LibraryTab = 'month' | 'featured' | 'phonk';
@@ -58,6 +60,13 @@ const PHONK_STYLE_BADGE: Record<PhonkSubStyle, { label: string; className: strin
   },
 };
 
+const getZingMp3SearchUrl = (keyword = ''): string => {
+  const trimmed = keyword.trim();
+  return trimmed
+    ? `https://zingmp3.vn/tim-kiem/tat-ca?q=${encodeURIComponent(trimmed)}`
+    : 'https://zingmp3.vn';
+};
+
 export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
   isOpen,
   onClose,
@@ -69,6 +78,7 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
   initialGenreFilter = 'month',
   onSelectTrack,
   onUploadCustomFile,
+  onOpenZingPortal,
 }) => {
   const monthInfo = useMemo(() => getActiveMonthMusicInfo(), [isOpen]);
 
@@ -166,14 +176,42 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng cửa sổ chọn nhạc"
-            className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+            {onOpenZingPortal && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenZingPortal();
+                }}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:brightness-110 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap shadow"
+              >
+                🎧 Mở Zing MP3
+              </button>
+            )}
+            <a
+              href={getZingMp3SearchUrl(searchQuery)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-purple-600/80 border border-purple-500/50 text-purple-200 hover:text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              title={
+                searchQuery.trim()
+                  ? `Tìm "${searchQuery.trim()}" trên Zing MP3 (Tab mới)`
+                  : 'Mở Zing MP3 ở tab mới'
+              }
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span>Zing Tab mới</span>
+            </a>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng cửa sổ chọn nhạc"
+              className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Mode Tabs & Controls */}
@@ -208,7 +246,7 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Say Hi · Phonk · Lofi ({FEATURED_CUSTOM_TRACKS.length})</span>
+                <span>Say Hi · Phonk · Vũ Trụ ({FEATURED_CUSTOM_TRACKS.length})</span>
               </button>
 
               <button
@@ -341,14 +379,29 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
         {/* Track List */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
           {filteredTracks.length === 0 ? (
-            <div className="py-12 text-center space-y-2">
+            <div className="py-12 text-center space-y-3">
               <Music className="w-10 h-10 text-slate-600 mx-auto" />
               <p className="text-sm font-bold text-slate-300">
-                Không tìm thấy bài nhạc phù hợp
+                Không tìm thấy bài nhạc phù hợp trong kho offline
               </p>
               <p className="text-xs text-slate-500">
-                Thử đổi từ khóa tìm kiếm hoặc chuyển sang tab Phonk.
+                Thử đổi từ khóa tìm kiếm, chuyển tab Phonk hoặc tìm trực tiếp trên Zing MP3.
               </p>
+              <div className="pt-1">
+                <a
+                  href={getZingMp3SearchUrl(searchQuery)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:brightness-110 text-white text-xs font-black shadow"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {searchQuery.trim()
+                      ? `Tìm "${searchQuery.trim()}" trên Zing MP3 (Tab mới)`
+                      : 'Mở Zing MP3 (Tab mới)'}
+                  </span>
+                </a>
+              </div>
             </div>
           ) : (
             filteredTracks.map((track) => {

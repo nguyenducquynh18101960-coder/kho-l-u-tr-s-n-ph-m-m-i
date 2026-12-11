@@ -23,10 +23,31 @@ export type MusicSynthPreset =
   | 'cpop'
   | 'classical'
   | 'metal'
-  | 'afrobeat';
+  | 'afrobeat'
+  | 'space';
 
 export type LyricsLanguage = 'vi' | 'en';
 export type PhonkSubStyle = 'aura' | 'brasil' | 'vietnam';
+export type SingerVoiceId =
+  | 'congb'
+  | 'buitruonglinh'
+  | 'quanghung'
+  | 'rhyder'
+  | 'duongdomic'
+  | 'beat';
+
+export const SINGER_VOICE_OPTIONS: Array<{
+  id: SingerVoiceId;
+  label: string;
+  subtitle: string;
+}> = [
+  { id: 'congb', label: 'CONGB', subtitle: 'Giọng sáng trẻ trung' },
+  { id: 'buitruonglinh', label: 'Bùi Trường Linh', subtitle: 'Giọng trầm ấm tình cảm' },
+  { id: 'quanghung', label: 'Quang Hùng MasterD', subtitle: 'Giọng luyến láy bắt tai' },
+  { id: 'rhyder', label: 'RHYDER', subtitle: 'Giọng trap/pop cá tính' },
+  { id: 'duongdomic', label: 'Dương Domic', subtitle: 'Giọng ballad sáng mượt' },
+  { id: 'beat', label: 'Nhạc Beat', subtitle: 'Chỉ nhạc nền không lời' },
+];
 
 export interface SpinMusicTrack {
   id: string;
@@ -49,6 +70,7 @@ export interface SpinMusicTrack {
   holidayIds?: HolidayId[];
   phonkStyle?: PhonkSubStyle;
   phonkStyleLabel?: string;
+  supportedSingers?: SingerVoiceId[];
 }
 
 export const STORAGE_KEY_UNLOCKED_VIP_TRACKS = 'max10_unlocked_vip_tracks_v1';
@@ -1177,6 +1199,55 @@ export const FEATURED_CUSTOM_TRACKS: SpinMusicTrack[] = [
       [196.0, 246.94, 293.66],
       [146.83, 185.0, 220.0],
     ],
+    supportedSingers: ['congb', 'buitruonglinh', 'quanghung', 'rhyder', 'duongdomic', 'beat'],
+  },
+  {
+    id: 'thuytrieu',
+    title: 'Thủy Triều — Quang Hùng MasterD',
+    artists: 'Quang Hùng MasterD, CONGB, Bùi Trường Linh',
+    genre: 'V-Pop · Chill Sóng Biển',
+    region: 'Việt Nam · Đa Giọng',
+    tier: 'free',
+    price: 0,
+    bpm: 118,
+    semitoneShift: 0,
+    melodyVariant: 1,
+    description:
+      'Giai điệu V-Pop cuốn hút tông Am - F - C - G 118 BPM, hỗ trợ chuyển nhanh giọng Quang Hùng MasterD, CONGB, Bùi Trường Linh và Nhạc Beat.',
+    lyrics: [
+      'Nhắm mắt lại và cảm nhận từng nhịp sóng thủy triều dâng trào trong đêm,',
+      'Ánh đèn phố lên lung linh hòa cùng giai điệu ngọt ngào sâu lắng,',
+      'Chuyển giọng ca sĩ bất kỳ để nghe phiên bản bạn yêu thích nhất,',
+      'Vừa nghe nhạc vừa học bài tập trung cùng Max10 thật hiệu quả.',
+    ],
+    lyricsEn: [
+      'Close your eyes and feel the rising midnight tide sweeping gently in,',
+      'City lights shimmer softly alongside warm dreamy V-Pop chords,',
+      'Switch between singer voices seamlessly without breaking your study flow,',
+      'Stay inspired while chatting, solving homework, and leveling up in Max10.',
+    ],
+    preset: 'pop',
+    // Giai điệu tông Am (118 BPM): A4-C5-E5-D5-C5-A4-G4 | F4-G4-A4-C5-D5-E5-C5-A4
+    customNotes: [
+      440.0, 523.25, 659.25, 587.33, 523.25, 440.0, 392.0, 0,
+      349.23, 392.0, 440.0, 523.25, 587.33, 659.25, 523.25, 440.0,
+      659.25, 783.99, 659.25, 587.33, 523.25, 440.0, 493.88, 523.25,
+      587.33, 523.25, 440.0, 392.0, 349.23, 392.0, 440.0, 0,
+    ],
+    // Bass Am - F - C - G
+    customBass: [
+      110.0, 0, 110.0, 0, 87.31, 0, 87.31, 0,
+      130.81, 0, 130.81, 0, 98.0, 0, 98.0, 0,
+      110.0, 0, 87.31, 0, 130.81, 0, 98.0, 0,
+      87.31, 0, 98.0, 0, 110.0, 0, 110.0, 0,
+    ],
+    customChords: [
+      [220.0, 261.63, 329.63],
+      [174.61, 220.0, 261.63],
+      [130.81, 164.81, 196.0],
+      [196.0, 246.94, 293.66],
+    ],
+    supportedSingers: ['quanghung', 'congb', 'buitruonglinh', 'beat'],
   },
   {
     id: 'phonk-drift-max10',
@@ -1315,6 +1386,39 @@ export const FEATURED_CUSTOM_TRACKS: SpinMusicTrack[] = [
       [220.0, 261.63, 329.63, 392.0],
       [174.61, 220.0, 261.63, 329.63],
       [196.0, 246.94, 293.66, 392.0],
+    ],
+  },
+  {
+    id: 'space-cosmic-ambient',
+    title: 'Nhạc Vũ Trụ — Chinh Phục Đỉnh Cao',
+    artists: 'Max10 Sound · Space Ambient',
+    genre: 'Nhạc Vũ Trụ · Không Gian Êm Dịu',
+    region: 'Vũ Trụ · Tập Trung Cao Độ',
+    tier: 'free',
+    price: 0,
+    bpm: 68,
+    semitoneShift: 0,
+    melodyVariant: 0,
+    description:
+      'Âm thanh vũ trụ huyền bí tổng hợp bằng sóng sine với chuỗi hợp âm rải Am7 - Fmaj7 - Cmaj7 - G6 lơ lửng giữa ngân hà.',
+    lyrics: [
+      'Giai điệu Vũ Trụ ngân vang nhẹ nhàng giữa muôn ngàn vì sao lấp lánh,',
+      'Chuỗi hợp âm không gian Am7 - Fmaj7 - Cmaj7 - G6 giúp tâm trí tĩnh lặng sâu sắc,',
+      'Từng điểm XP tích lũy tỏa sáng đưa bạn vươn tới đỉnh cao Vũ Trụ Max10,',
+      'Giữ vững tập trung và chinh phục cấp độ tối thượng ngay hôm nay.',
+    ],
+    lyricsEn: [
+      'Cosmic sine waves shimmer softly across infinite starry galaxies,',
+      'Floating ambient Am7 - Fmaj7 - Cmaj7 - G6 chords calm the mind for deep focus,',
+      'Every earned XP shines brighter lifting you toward the cosmic summit,',
+      'Stay steady and conquer your highest Max10 milestone today.',
+    ],
+    preset: 'space',
+    customChords: [
+      [220.0, 261.63, 329.63, 392.0],
+      [174.61, 220.0, 261.63, 329.63],
+      [261.63, 329.63, 392.0, 493.88],
+      [196.0, 246.94, 293.66, 329.63],
     ],
   },
 ];
@@ -1498,6 +1602,12 @@ const ENGLISH_GENRE_LYRICS: Record<MusicSynthPreset, string[][]> = {
     [
       'Radiant polyrhythmic drums ignite pure contagious joy worldwide,',
       'Celebrate every milestone shining with sunshine.',
+    ],
+  ],
+  space: [
+    [
+      'Cosmic sine waves shimmer softly across infinite starry galaxies,',
+      'Floating ambient chords lift your focus toward the cosmic summit.',
     ],
   ],
 };
@@ -1783,6 +1893,8 @@ export function getPresetStepMs(preset: MusicSynthPreset, bpmOverride?: number):
       return 217;
     case 'metal':
       return 202;
+    case 'space':
+      return 875;
     default:
       return 280;
   }
@@ -1795,7 +1907,8 @@ export function playPresetSynthTick(
   track?: Pick<
     SpinMusicTrack,
     'semitoneShift' | 'melodyVariant' | 'customNotes' | 'customBass' | 'customChords' | 'phonkStyle'
-  >
+  >,
+  singerVoice: SingerVoiceId = 'congb'
 ) {
   const now = ctx.currentTime;
   const barStep = stepIndex % 16;
@@ -1808,6 +1921,16 @@ export function playPresetSynthTick(
   const hasCustomMel = Boolean(customNotes && customNotes.length > 0);
   const hasCustomBass = Boolean(customBass && customBass.length > 0);
   const hasCustomChords = Boolean(customChords && customChords.length > 0);
+  const isBeatOnly = singerVoice === 'beat';
+  const voiceShiftMap: Record<SingerVoiceId, number> = {
+    congb: 0,
+    buitruonglinh: -3,
+    quanghung: 2,
+    rhyder: -1,
+    duongdomic: 1,
+    beat: 0,
+  };
+  const voiceShiftOffset = voiceShiftMap[singerVoice] ?? 0;
   const pickChord = (fallbackChords: number[][]) => {
     if (hasCustomChords && customChords) {
       return customChords[Math.floor(stepIndex / 4) % customChords.length];
@@ -1815,55 +1938,73 @@ export function playPresetSynthTick(
     return fallbackChords[chordIdx % fallbackChords.length];
   };
 
-  if (hasCustomMel && customNotes) {
+  if (hasCustomMel && customNotes && !isBeatOnly) {
     const rawMel = customNotes[stepIndex % customNotes.length];
     if (rawMel > 0) {
-      const cMel = shiftFreq(rawMel, shift);
-      switch (preset) {
-        case 'lofi':
-          triggerTone(ctx, now, cMel, 0.42, 'sine', 0.052, 1200);
-          break;
-        case 'rpg':
-        case 'classical':
-          triggerTone(ctx, now, cMel, 0.38, 'sine', 0.052, 2700);
-          break;
-        case 'bolero':
-          triggerTone(ctx, now, cMel, 0.52, 'sine', 0.058, 2100);
-          break;
-        case 'edm':
-          triggerTone(ctx, now, cMel, 0.22, 'sawtooth', 0.042, 3800);
-          break;
-        case 'synthwave':
-          triggerTone(ctx, now, cMel, 0.24, 'square', 0.034, 3000);
-          break;
-        case 'pop':
-          // Tiếng đàn ấm áp (kết hợp triangle + sine mềm mại cho Hermosa / Pop)
-          triggerTone(ctx, now, cMel, 0.32, 'triangle', 0.052, 2600);
-          triggerTone(ctx, now, cMel, 0.36, 'sine', 0.036, 1800);
-          break;
-        case 'phonk':
-          // Phonk sawtooth/square sắc bén hòa quyện cowbell đặc trưng 140 BPM
-          triggerTone(ctx, now, cMel, 0.19, 'sawtooth', 0.036, 2300, true);
-          triggerTone(ctx, now, cMel, 0.16, 'square', 0.024, 1750);
-          triggerCowbell(ctx, now, cMel, track?.phonkStyle === 'brasil' ? 0.048 : 0.042);
-          break;
-        case 'rock':
-        case 'metal':
-          triggerTone(ctx, now, cMel, 0.21, 'sawtooth', 0.046, 2500, true);
-          break;
-        case 'indian':
-          triggerTone(ctx, now, cMel, 0.26, 'sawtooth', 0.038, 2600);
-          break;
-        case 'epic':
-          triggerTone(ctx, now, cMel, 0.4, 'sawtooth', 0.044, 2000);
-          break;
-        case 'celtic':
-        case 'afrobeat':
-          triggerTone(ctx, now, cMel, 0.25, 'sine', 0.055, 2800);
-          break;
-        default:
-          triggerTone(ctx, now, cMel, 0.28, 'triangle', 0.055, 3100);
-          break;
+      const cMel = shiftFreq(rawMel, shift + voiceShiftOffset);
+      if (singerVoice === 'buitruonglinh' && (preset === 'pop' || preset === 'lofi' || preset === 'bolero' || preset === 'folk')) {
+        // Giọng trầm ấm Bùi Trường Linh: sóng sine dày + cộng hưởng quãng 8 dưới ấm áp
+        triggerTone(ctx, now, cMel, 0.4, 'sine', 0.056, 1750);
+        triggerTone(ctx, now, cMel * 0.5, 0.34, 'triangle', 0.022, 950);
+      } else if (singerVoice === 'quanghung' && preset === 'pop') {
+        // Giọng luyến láy bắt tai Quang Hùng MasterD: pluck sáng + hòa âm quãng 5 mềm
+        triggerTone(ctx, now, cMel, 0.28, 'triangle', 0.056, 3300);
+        triggerTone(ctx, now, cMel * 1.498, 0.14, 'sine', 0.018, 2200);
+      } else if (singerVoice === 'rhyder' && preset === 'pop') {
+        // Giọng trap/pop cá tính RHYDER: sawtooth cắt gọn kết hợp triangle
+        triggerTone(ctx, now, cMel, 0.22, 'sawtooth', 0.032, 2400);
+        triggerTone(ctx, now, cMel, 0.28, 'triangle', 0.044, 2800);
+      } else if (singerVoice === 'duongdomic' && preset === 'pop') {
+        // Giọng ballad sáng mượt Dương Domic: sine thanh thoát + triangle nhẹ
+        triggerTone(ctx, now, cMel, 0.38, 'sine', 0.054, 2600);
+        triggerTone(ctx, now, cMel, 0.24, 'triangle', 0.028, 3000);
+      } else {
+        switch (preset) {
+          case 'lofi':
+            triggerTone(ctx, now, cMel, 0.42, 'sine', 0.052, 1200);
+            break;
+          case 'rpg':
+          case 'classical':
+            triggerTone(ctx, now, cMel, 0.38, 'sine', 0.052, 2700);
+            break;
+          case 'bolero':
+            triggerTone(ctx, now, cMel, 0.52, 'sine', 0.058, 2100);
+            break;
+          case 'edm':
+            triggerTone(ctx, now, cMel, 0.22, 'sawtooth', 0.042, 3800);
+            break;
+          case 'synthwave':
+            triggerTone(ctx, now, cMel, 0.24, 'square', 0.034, 3000);
+            break;
+          case 'pop':
+            // Giọng sáng CONGB / Say Hi (kết hợp triangle + sine sáng rõ)
+            triggerTone(ctx, now, cMel, 0.32, 'triangle', 0.054, 2900);
+            triggerTone(ctx, now, cMel, 0.36, 'sine', 0.038, 2000);
+            break;
+          case 'phonk':
+            // Phonk sawtooth/square sắc bén hòa quyện cowbell đặc trưng 140 BPM
+            triggerTone(ctx, now, cMel, 0.19, 'sawtooth', 0.036, 2300, true);
+            triggerTone(ctx, now, cMel, 0.16, 'square', 0.024, 1750);
+            triggerCowbell(ctx, now, cMel, track?.phonkStyle === 'brasil' ? 0.048 : 0.042);
+            break;
+          case 'rock':
+          case 'metal':
+            triggerTone(ctx, now, cMel, 0.21, 'sawtooth', 0.046, 2500, true);
+            break;
+          case 'indian':
+            triggerTone(ctx, now, cMel, 0.26, 'sawtooth', 0.038, 2600);
+            break;
+          case 'epic':
+            triggerTone(ctx, now, cMel, 0.4, 'sawtooth', 0.044, 2000);
+            break;
+          case 'celtic':
+          case 'afrobeat':
+            triggerTone(ctx, now, cMel, 0.25, 'sine', 0.055, 2800);
+            break;
+          default:
+            triggerTone(ctx, now, cMel, 0.28, 'triangle', 0.055, 3100);
+            break;
+        }
       }
     }
   }
@@ -1945,16 +2086,16 @@ export function playPresetSynthTick(
           pickChord(chords).map((f) => shiftFreq(f, shift)),
           0.38,
           'triangle',
-          0.026,
+          isBeatOnly ? 0.038 : 0.026,
           2400
         );
       }
-      if (barStep === 0 || barStep === 6 || barStep === 8) triggerKick(ctx, now, 0.19, 145, 45);
-      if (barStep === 4 || barStep === 12) triggerSnare(ctx, now, 0.09, true);
+      if (barStep === 0 || barStep === 6 || barStep === 8) triggerKick(ctx, now, isBeatOnly ? 0.23 : 0.19, 145, 45);
+      if (barStep === 4 || barStep === 12) triggerSnare(ctx, now, isBeatOnly ? 0.11 : 0.09, true);
       triggerHat(ctx, now, barStep % 2 === 0 ? 0.035 : 0.018);
-      if (!hasCustomMel) {
+      if (!hasCustomMel && !isBeatOnly) {
         const popMel = [523.25, 659.25, 783.99, 783.99, 880, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 698.46, 659.25, 587.33, 523.25];
-        triggerTone(ctx, now, pickMelNote(popMel, barStep, variant, shift), 0.24, 'triangle', 0.048, 3400);
+        triggerTone(ctx, now, pickMelNote(popMel, barStep, variant, shift + voiceShiftOffset), 0.24, singerVoice === 'buitruonglinh' ? 'sine' : 'triangle', 0.048, 3400);
       }
       break;
     }
@@ -2126,6 +2267,33 @@ export function playPresetSynthTick(
         ];
         const lm = pickMelNote(latinMel, barStep, variant, shift);
         if (lm) triggerTone(ctx, now, lm, 0.28, 'triangle', 0.052, 3100);
+      }
+      break;
+    }
+
+    case 'space': {
+      const spaceChords = [
+        [220.0, 261.63, 329.63, 392.0],
+        [174.61, 220.0, 261.63, 329.63],
+        [261.63, 329.63, 392.0, 493.88],
+        [196.0, 246.94, 293.66, 329.63],
+      ];
+      if (barStep % 4 === 0) {
+        const chord = pickChord(spaceChords);
+        chord.forEach((freq, idx) => {
+          const noteTime = now + idx * 0.25;
+          const osc = ctx.createOscillator();
+          const gainNode = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(shiftFreq(freq, shift), noteTime);
+          gainNode.gain.setValueAtTime(0.001, noteTime);
+          gainNode.gain.exponentialRampToValueAtTime(0.068, noteTime + 0.4);
+          gainNode.gain.exponentialRampToValueAtTime(0.0001, noteTime + 3.4);
+          osc.connect(gainNode);
+          gainNode.connect(ctx.destination);
+          osc.start(noteTime);
+          osc.stop(noteTime + 3.45);
+        });
       }
       break;
     }

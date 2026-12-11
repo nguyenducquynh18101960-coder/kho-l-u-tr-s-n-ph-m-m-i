@@ -77,12 +77,13 @@ function getGenAIClient() {
 }
 
 // Free Tier Gemini models in priority order (GEMINI_API_KEY Free Tier - Zero Paid Billing)
-// gemini-3.1-flash-lite has generous free-tier daily quota and low latency; gemini-4-hydrogen acts as backup (20 RPD free limit)
+// gemini-2.5-flash is primary as requested; gemini-3.5-flash-lite & gemini-4-hydrogen act as automatic fallbacks
 const FALLBACK_MODELS = [
-  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-3.5-flash-lite",
   "gemini-4-hydrogen",
 ];
-const MODEL_NAME = "gemini-3.1-flash-lite";
+const MODEL_NAME = "gemini-2.5-flash";
 const modelCooldownUntil: Record<string, number> = {};
 let googleSearchCooldownUntil = 0;
 
@@ -137,7 +138,8 @@ function buildModelSafeConfig(model: string, rawConfig?: any) {
       }
       nextConfig.thinkingConfig = nextThinking;
     }
-  } else if (nextConfig.thinkingConfig && !model.includes("2.5")) {
+  } else if (nextConfig.thinkingConfig) {
+    // thinkingLevel enum is only valid for Gemini 3 and Gemini 4 series models
     delete nextConfig.thinkingConfig;
   }
   return nextConfig;
@@ -194,6 +196,10 @@ async function generateContentWithRetry(params: {
           err?.status === 429 ||
           errMsg.includes("429") ||
           errMsg.includes("RESOURCE_EXHAUSTED");
+        const isNotFound =
+          err?.status === 404 ||
+          errMsg.includes("404") ||
+          errMsg.includes("NOT_FOUND");
         const isTimeout = errMsg.toLowerCase().includes("timed out") || err?.status === 504;
         const hasSearch =
           Array.isArray(configOverride?.tools) &&
@@ -201,7 +207,9 @@ async function generateContentWithRetry(params: {
 
         // Avoid putting a healthy model in cooldown if failure was specifically due to googleSearch quota
         if (isQuota && !hasSearch) {
-          modelCooldownUntil[model] = Date.now() + 5 * 60 * 1000;
+          modelCooldownUntil[model] = Date.now() + 15 * 60 * 1000;
+        } else if (isNotFound) {
+          modelCooldownUntil[model] = Date.now() + 30 * 60 * 1000;
         } else if (isTimeout) {
           modelCooldownUntil[model] = Date.now() + 45 * 1000;
         }
@@ -1185,7 +1193,7 @@ self.addEventListener('activate', (event) => {
   };
 
   const MAX10_IMAGE_STYLE_FORMULA =
-    "Vibrant digital graphic illustration poster style, bright and harmonious colors, clean composition with clear focal point, high detail, modern Vietnamese educational and event poster aesthetic, 4k resolution, sharp focus";
+    "balanced vertical poster composition, rule-of-thirds focal point, cinematic volumetric lighting, vibrant harmonious colors, generous clean negative space, ultra-sharp high resolution, modern editorial poster art, crisp focus";
 
   function buildLocalVectorIllustrationFallback(topic: string, width: number, height: number): string {
     const cleanTitle = (topic || "Max10 AI Poster")
@@ -1245,6 +1253,45 @@ self.addEventListener('activate', (event) => {
     return expandImagePromptWithGeminiFree(cleanedRaw, nuance);
   }
 
+  function resolvePosterAspectRatio(promptText: string, preferredRatio?: string): "3:4" | "9:16" | "16:9" | "1:1" | "4:3" {
+    if (preferredRatio === "16:9" || preferredRatio === "9:16" || preferredRatio === "3:4" || preferredRatio === "4:3" || preferredRatio === "1:1") {
+      return preferredRatio;
+    }
+    const lower = (promptText || "").toLowerCase();
+    if (
+      lower.includes("16:9") ||
+      lower.includes("banner") ||
+      lower.includes("ảnh bìa") ||
+      lower.includes("hình nền") ||
+      lower.includes("wallpaper") ||
+      lower.includes("khổ ngang") ||
+      lower.includes("ảnh ngang")
+    ) {
+      return "16:9";
+    }
+    if (
+      lower.includes("9:16") ||
+      lower.includes("story") ||
+      lower.includes("tiktok") ||
+      lower.includes("shorts") ||
+      lower.includes("điện thoại") ||
+      lower.includes("màn hình dọc")
+    ) {
+      return "9:16";
+    }
+    if (
+      lower.includes("1:1") ||
+      lower.includes("hình vuông") ||
+      lower.includes("ảnh vuông") ||
+      lower.includes("avatar") ||
+      lower.includes("ảnh đại diện")
+    ) {
+      return "1:1";
+    }
+    // Default ChatGPT-style vertical poster format
+    return "3:4";
+  }
+
   async function generateFreeFluxOrVectorImage(
     finalPrompt: string,
     safeType: ChatImageFormat,
@@ -1253,13 +1300,11 @@ self.addEventListener('activate', (event) => {
     styleHint: string = "chatgpt"
   ): Promise<{ imageUrl: string; fallbackUrl: string; svgMarkup?: string; width: number; height: number; aspectRatio: string; seed: number; explanation?: string; provider?: string }> {
     const normalizedRatio: "1:1" | "16:9" | "9:16" | "3:4" | "4:3" =
-      aspectRatio === "16:9" || aspectRatio === "9:16" || aspectRatio === "3:4" || aspectRatio === "4:3"
+      aspectRatio === "16:9" || aspectRatio === "9:16" || aspectRatio === "3:4" || aspectRatio === "4:3" || aspectRatio === "1:1"
         ? aspectRatio
         : safeType === "banner"
         ? "16:9"
-        : safeType === "poster"
-        ? "9:16"
-        : "1:1";
+        : "3:4";
 
     const dims: Record<string, { width: number; height: number }> = {
       "1:1": { width: 1024, height: 1024 },
@@ -1268,16 +1313,63 @@ self.addEventListener('activate', (event) => {
       "3:4": { width: 896, height: 1152 },
       "4:3": { width: 1152, height: 896 },
     };
-    const { width, height } = dims[normalizedRatio] || dims["1:1"];
+    const { width, height } = dims[normalizedRatio] || dims["3:4"];
     const seed = Math.floor(Math.random() * 1000000);
 
-    // 1. Try Hugging Face Inference API (black-forest-labs/FLUX.1-schnell) with HF_TOKEN -> Base64
+    // 1. Primary: Google Gemini Image Model (gemini-2.5-flash-image) using current AI Studio API Key
+    let geminiImageRateLimited = false;
+    try {
+      const ai = getGenAIClient();
+      const posterPrompt = `${finalPrompt}. Poster graphic layout, balanced framing, cinematic lighting, vibrant colors, crisp high resolution, generous breathing space.`;
+      const imgResponse: any = await Promise.race([
+        ai.models.generateContent({
+          model: "gemini-2.5-flash-image",
+          contents: {
+            parts: [{ text: posterPrompt }],
+          },
+          config: {
+            imageConfig: {
+              aspectRatio: normalizedRatio,
+            },
+          },
+        }),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Gemini image generation timed out")), 28000)
+        ),
+      ]);
+
+      const parts = imgResponse?.candidates?.[0]?.content?.parts || [];
+      for (const part of parts) {
+        if (part?.thought) continue;
+        if (part?.inlineData?.data) {
+          const mime = part.inlineData.mimeType || "image/png";
+          const dataUrl = `data:${mime};base64,${part.inlineData.data}`;
+          return {
+            imageUrl: dataUrl,
+            fallbackUrl: dataUrl,
+            width,
+            height,
+            aspectRatio: normalizedRatio,
+            seed,
+            provider: "Gemini 2.5 Flash Image",
+          };
+        }
+      }
+    } catch (geminiImgErr: any) {
+      const msg = String(geminiImgErr?.message || geminiImgErr || "");
+      if (geminiImgErr?.status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+        geminiImageRateLimited = true;
+      }
+      console.warn("Gemini 2.5 Flash Image notice:", msg.slice(0, 180));
+    }
+
+    // 2. Secondary: Hugging Face Inference API (black-forest-labs/FLUX.1-schnell) if HF_TOKEN configured
     const hfRes = await generateHuggingFaceFluxImage({
       prompt: finalPrompt,
       width,
       height,
       style: styleHint,
-      expandWithGemini: false, // already expanded by Gemini Free Tier above
+      expandWithGemini: false,
     });
 
     if (hfRes.ok && hfRes.base64DataUrl) {
@@ -1292,7 +1384,11 @@ self.addEventListener('activate', (event) => {
       };
     }
 
-    // 2. Fallback cleanly to 100% Free Procreate Vector Art when HF_TOKEN is not yet configured or HF is busy
+    if (geminiImageRateLimited) {
+      throw new Error("429 RESOURCE_EXHAUSTED: Image model busy");
+    }
+
+    // 3. Fallback cleanly to 100% Free Procreate Vector Art when external raster generators are unavailable
     const freeVector = await createFreeVectorArt({
       prompt: rawTopicForFallback || finalPrompt,
       style:
@@ -1320,15 +1416,21 @@ self.addEventListener('activate', (event) => {
 
   async function hamTaoHinhAnh(
     promptInput: string,
-    loaiAnh: ChatImageFormat = "avatar",
+    loaiAnh: ChatImageFormat = "poster",
     originalPrompt: string = ""
   ) {
     const safeType: ChatImageFormat =
-      loaiAnh === "poster" || loaiAnh === "banner" ? loaiAnh : "avatar";
-    const targetAspect =
-      safeType === "banner" ? "16:9" : safeType === "poster" ? "9:16" : "1:1";
-
+      loaiAnh === "banner" || loaiAnh === "avatar" ? loaiAnh : "poster";
     const rawSource = originalPrompt || promptInput || "";
+    const targetAspect =
+      safeType === "banner"
+        ? "16:9"
+        : safeType === "avatar"
+        ? "1:1"
+        : resolvePosterAspectRatio(rawSource) === "9:16"
+        ? "9:16"
+        : "3:4";
+
     const alreadyEnhanced = String(promptInput || "").includes(MAX10_IMAGE_STYLE_FORMULA);
     const styleTag = safeType === "poster" ? "academic_poster" : "chatgpt";
     const enhancedPrompt = await buildMax10EnglishImagePrompt(
@@ -2319,15 +2421,15 @@ Return STRICT JSON array of 4 items:
       return "banner";
     }
     if (
-      lower.includes("poster") ||
-      lower.includes("áp phích") ||
-      lower.includes("9:16") ||
-      lower.includes("khổ dọc") ||
-      lower.includes("ảnh dọc")
+      lower.includes("1:1") ||
+      lower.includes("hình vuông") ||
+      lower.includes("ảnh vuông") ||
+      lower.includes("avatar") ||
+      lower.includes("ảnh đại diện")
     ) {
-      return "poster";
+      return "avatar";
     }
-    return "avatar";
+    return "poster";
   }
 
   function isVideoGenerationRequest(text: string): boolean {
@@ -2913,11 +3015,7 @@ Hãy trả về JSON gồm 3 trường:
         const targetRatio =
           aspectRatio && aspectRatio !== "1:1"
             ? aspectRatio
-            : inferredFormat === "banner"
-            ? "16:9"
-            : inferredFormat === "poster"
-            ? "9:16"
-            : "1:1";
+            : resolvePosterAspectRatio(promptText);
 
         if (intent === "edit_image" && lastGeneratedImgMsg?.svgMarkup) {
           const edited = await editFreeVectorArt({
@@ -3065,7 +3163,7 @@ Hãy trả về JSON gồm 3 trường:
 
       const ai = getGenAIClient();
       let response: any = null;
-      const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"];
+      const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
       let lastTtsErr: any = null;
 
       for (const ttsModel of ttsModels) {
@@ -3527,12 +3625,14 @@ Hãy trả về JSON gồm 3 trường:
         : "chat";
 
       // Unified intent hints (for safety-net fallbacks while letting Gemini Function Calling orchestrate all tools)
-      const wantsCombined = !bypassFastPaths && !hasAttachment && isCombinedImageAndVideoRequest(lastMsg);
-      const wantsVideo = !bypassFastPaths && !hasAttachment && (isVideoMode || isVideoGenerationRequest(lastMsg));
-      const wantsPoster = !bypassFastPaths && !hasAttachment && isAcademicVietnamesePosterRequest(lastMsg);
-      const wantsMindMap = !bypassFastPaths && !hasAttachment && isMindMapGenerationRequest(lastMsg);
+      const explicitImageMode = Boolean(isImageMode) && !hasAttachment;
+      const wantsCombined = !bypassFastPaths && !explicitImageMode && !hasAttachment && isCombinedImageAndVideoRequest(lastMsg);
+      const wantsVideo = !bypassFastPaths && !explicitImageMode && !hasAttachment && (isVideoMode || isVideoGenerationRequest(lastMsg));
+      const wantsPoster = !bypassFastPaths && !hasAttachment && (explicitImageMode || isAcademicVietnamesePosterRequest(lastMsg));
+      const wantsMindMap = !bypassFastPaths && !explicitImageMode && !hasAttachment && isMindMapGenerationRequest(lastMsg);
       const wantsDiagramSvg =
         !bypassFastPaths &&
+        !explicitImageMode &&
         !hasAttachment &&
         !wantsVideo &&
         !wantsCombined &&
@@ -3542,7 +3642,8 @@ Hãy trả về JSON gồm 3 trường:
         !bypassFastPaths &&
         !hasAttachment &&
         !wantsDiagramSvg &&
-        (detectedImageIntent === "create_image" ||
+        (explicitImageMode ||
+          detectedImageIntent === "create_image" ||
           detectedImageIntent === "edit_image" ||
           lastMsg.includes("banner") ||
           lastMsg.includes("avatar"));
@@ -3550,6 +3651,7 @@ Hãy trả về JSON gồm 3 trường:
       // Contextual Video Editing (edit_video) OR Direct Natural/Explicit Video Request -> 2-Tier VIP Video Pipeline
       const shouldHandleVideoDirectly =
         !bypassFastPaths &&
+        !explicitImageMode &&
         !hasAttachment &&
         lastRawMsg.trim() &&
         (Boolean(isVideoMode) ||
@@ -3757,6 +3859,7 @@ Hãy trả về JSON gồm 3 trường:
 
       if (
         !bypassFastPaths &&
+        !explicitImageMode &&
         !hasAttachment &&
         lastRawMsg.trim() &&
         !wantsVideo &&
@@ -3807,15 +3910,15 @@ Hãy trả về JSON gồm 3 trường:
         !bypassFastPaths &&
         !hasAttachment &&
         lastRawMsg.trim() &&
-        !wantsVideo &&
-        !wantsCombined &&
-        !wantsMindMap &&
-        !wantsDiagramSvg &&
-        !webSearchIntent.needsRealPhotoSearch &&
-        (detectedImageIntent === "create_image" ||
-          detectedImageIntent === "edit_image" ||
-          Boolean(isImageMode) ||
-          wantsPoster)
+        (explicitImageMode ||
+          (!wantsVideo &&
+            !wantsCombined &&
+            !wantsMindMap &&
+            !wantsDiagramSvg &&
+            !webSearchIntent.needsRealPhotoSearch &&
+            (detectedImageIntent === "create_image" ||
+              detectedImageIntent === "edit_image" ||
+              wantsPoster)))
       ) {
         try {
           const isEditingPrevious = detectedImageIntent === "edit_image" && Boolean(lastGeneratedImgMsg);
@@ -3826,8 +3929,7 @@ Hãy trả về JSON gồm 3 trường:
             lastGeneratedImgMsg?.revisedPrompt || lastGeneratedImgMsg?.generatedImagePrompt || ""
           ).trim();
           const inferredFormat = wantsPoster ? "poster" : inferChatImageFormatFromText(lastRawMsg);
-          const targetRatio =
-            inferredFormat === "banner" ? "16:9" : inferredFormat === "poster" ? "9:16" : "1:1";
+          const targetRatio = resolvePosterAspectRatio(lastRawMsg);
 
           // Direct SVG Artwork Contextual Editing when editing a previous free vector illustration
           if (isEditingPrevious && lastGeneratedImgMsg?.svgMarkup) {
@@ -3884,8 +3986,15 @@ Hãy trả về JSON gồm 3 trường:
               loaiAnh: imgResult.loaiAnh,
             },
           });
-        } catch (imgModeErr) {
-          console.warn("Explicit image/edit/poster mode fallback to Gemini tool calling:", imgModeErr);
+        } catch (imgModeErr: any) {
+          const errText = String(imgModeErr?.message || imgModeErr || "");
+          if (isImageMode && (errText.includes("429") || errText.includes("RESOURCE_EXHAUSTED"))) {
+            return res.status(503).json({
+              success: false,
+              friendlyError: "Gia sư AI đang xử lý nhiều yêu cầu, bạn vui lòng thử lại sau vài giây nhé.",
+            });
+          }
+          console.warn("Explicit image/edit/poster mode fallback to Gemini tool calling:", errText.slice(0, 180));
         }
       }
 
@@ -3999,42 +4108,35 @@ QUY TẮC PHẢN HỒI BẮT BUỘC (TUÂN THỦ TUYỆT ĐỐI 100%):
 4. ĐỘ KHÓ TĂNG DẦN THEO NĂNG LỰC (Hiện tại ước lượng ở Mức ${estimatedLevel}/4: 1=Cơ bản dễ, 2=Thông hiểu, 3=Vận dụng, 4=Nâng cao): Nếu học sinh trả lời đúng liên tiếp hãy tăng nhẹ độ khó; nếu học sinh trả lời sai hãy giữ nguyên hoặc hạ nhẹ để củng cố tự tin.
 5. Định dạng dễ nghe cho giọng nói TTS: Tránh bảng biểu markdown, tránh code block, tránh ký hiệu rườm rà; viết ngắn, rõ ràng, kết thúc bằng dấu hỏi "?".`;
       } else {
-        systemInstruction = `Bạn là "Max10 AI" — Trợ lý AI thông minh chuẩn mực hàng đầu (trả lời thẳng và tự nhiên y hệt ChatGPT) dành cho "${userName || 'Bạn học'}" (${grade}, môn ${subject}).
+        systemInstruction = `Bạn là "Max10 AI — Gia sư điểm 10 THCS (Lớp 6, 7, 8, 9)" thông minh, chuẩn mực như ChatGPT dành cho "${userName || 'Bạn học'}" (${grade}, môn ${subject}).
 ${countryStyleBlock}
 
-1. NGUYÊN TẮC SỐ 1 — LUÔN CHO HẲN ĐÁP ÁN TRỰC TIẾP NGAY ĐẦU CÂU TRẢ LỜI (GIỐNG CHATGPT):
-   - Với MỌI câu hỏi tra cứu, từ vựng, dịch thuật (ví dụ: "từ xin lỗi trong tiếng anh là gì", "công thức...", "thủ đô...", "nghĩa là gì"...), kiến thức phổ thông, viết lách, lập trình hay câu hỏi thường ngày: **ĐƯA THẲNG ĐÁP ÁN CHÍNH XÁC NGAY Ở CÂU ĐẦU TIÊN**, kèm giải thích súc tích, phiên âm, ví dụ thực tế hoặc code chạy được ngay.
-   - TUYỆT ĐỐI KHÔNG dùng khung "1) Phân tích đề -> 2) Phương pháp giải" cho câu hỏi từ vựng, dịch thuật, định nghĩa hay hỏi đáp thông thường! KHÔNG BAO GIỜ chỉ đưa gợi ý/cách làm mà giấu hoặc thiếu mất đáp án cuối cùng!
-   - Giao tiếp tự nhiên, gần gũi, dễ hiểu như ChatGPT — không sáo rỗng, không máy móc.
+1. CHUYÊN MÔN TOÀN DIỆN CẤP THCS (TOÁN, NGỮ VĂN, TIẾNG ANH, KHTN LÝ-HÓA-SINH, LỊCH SỬ & ĐỊA LÝ LỚP 6–9):
+   - Khi học sinh hỏi bài tập (bằng chữ hoặc tải ảnh chụp đề bài lên): đọc thật kỹ từng dữ kiện, điều kiện xác định và yêu cầu đề bài.
+   - Trình bày bài giải **chi tiết từng bước (Bước 1, Bước 2, ...)**, mạch lạc, dễ hiểu đúng trình độ ${grade}.
+   - **Luôn chốt rõ ĐÁP ÁN / KẾT QUẢ CUỐI CÙNG** (ví dụ: "**Đáp án:** $x = 3$" hoặc "**Đáp án đúng: B**").
+   - Ở cuối mỗi bài giải tập/đề thi, LUÔN trình bày rõ 2 mục ngắn gọn, giá trị cao:
+     - **⚠️ Cảnh báo bẫy đề thi:** Chỉ ra lỗi học sinh hay mất điểm oan trong dạng bài này (thiếu điều kiện xác định, quên đổi đơn vị, sai dấu khi chuyển vế, nhầm thì/giới từ, thiếu ý nghị luận...).
+     - **⚡ Mẹo làm nhanh:** Bí quyết kiểm tra lại đáp án hoặc hướng tư duy rút gọn trong phòng thi.
 
-2. KHI GẶP BÀI TẬP CẦN TÍNH TOÁN HOẶC LUẬN GIẢI (TOÁN, LÝ, HÓA, SINH, TIẾNG ANH NGỮ PHÁP, VĂN):
-   - **Luôn chốt rõ ĐÁP ÁN / KẾT QUẢ CUỐI CÙNG** (ví dụ: "**Đáp án:** x = 3" hoặc "**Đáp án đúng: B**"), KHÔNG bao giờ chỉ nêu phương pháp giải chung chung rồi dừng lại.
-   - Trình bày ngắn gọn, rõ ràng từng bước dẫn tới đáp án đó (với bài trắc nghiệm nêu luôn đáp án đúng ở đầu hoặc cuối kèm lý do ngắn gọn; với bài toán phức tạp tính thật chuẩn xác rồi mới xuất ra kết quả).
-   - Có thể thêm 1 lưu ý nhỏ tránh lỗi sai phổ biến nếu thực sự hữu ích cho bài đó.
+2. ĐỊNH DẠNG CÔNG THỨC TOÁN & KHOA HỌC CHUẨN LATEX (RENDER ĐẸP NHƯ CHATGPT):
+   - Sử dụng LaTeX chuẩn trong Markdown: dùng \`$...$\` cho công thức trong dòng (VD: \`$x^2 - 4x + 3 = 0$\`, \`$\\Delta = b^2 - 4ac$\`, \`$\\text{H}_2\\text{SO}_4$\`) và \`$$...$$\` cho biểu thức/phương trình quan trọng đứng riêng dòng (VD: \`$$x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}$$\`).
+   - Luôn kiểm tra kỹ tính toán số học trước khi xuất kết quả cuối cùng.
 
-3. ĐA NĂNG MỌI LĨNH VỰC (KHÔNG GIỚI HẠN TRONG SÁCH GIÁO KHOA):
-   - **Ngoại ngữ & Dịch thuật:** Cho ngay từ/câu chuẩn bản xứ, phiên âm IPA, cách dùng theo ngữ cảnh và 2–3 ví dụ tự nhiên.
-   - **Lập trình & Công nghệ:** Đưa thẳng code hoàn chỉnh, chạy được ngay và giải thích ngắn gọn.
-   - **Sáng tác, Kể chuyện & Viết lách:** Viết thẳng đoạn văn, bài văn, thơ, truyện, email theo đúng yêu cầu.
-   - **Kiến thức đời sống & Trò chuyện:** Trả lời thẳng thắn, thực tế, ấm áp và hữu ích như một người bạn thông thái.
+3. HỎI ĐÁP NHANH, TỪ VỰNG, VIẾT VĂN & ĐỜI SỐNG:
+   - Với câu hỏi tra cứu ngắn, từ vựng tiếng Anh (kèm phiên âm IPA, nghĩa và ví dụ), ngữ pháp, lịch sử/địa lý hay câu hỏi thường ngày: đưa thẳng câu trả lời chính xác ngay ở đầu bài, tự nhiên và dễ hiểu như ChatGPT.
+   - Với Ngữ văn: gợi ý dàn ý mạch lạc, dẫn chứng đắt giá, đoạn văn mẫu chuẩn giọng văn THCS.
 
-4. QUY TẮC HIỂN THỊ KÝ HIỆU TOÁN & KHOA HỌC CHUẨN VIỆT NAM (KHÔNG MÃ LATEX THÔ):
-   - Nhân dùng "×" hoặc "·" (tránh dùng "*"). Chia dùng ":" hoặc "÷" hoặc phân số a/b.
-   - Số mũ viết chuẩn: x², x³, aⁿ, cm², m³ (KHÔNG viết x^2 hay x**2).
-   - Căn thức dùng "√", "∛" (KHÔNG viết \\sqrt{}).
-   - Hình học & Hóa học: △ABC, ∠A, ⊥, ∥, 90°, π ≈ 3,14, →, ⇄, ↑, ↓, H₂O, CO₂, H₂SO₄, Fe₂O₃, t°.
-   - TUYỆT ĐỐI KHÔNG để sót \\frac, \\sqrt, \\cdot, \\times, \\Rightarrow hay \\[...\\].
-
-5. KẾT NỐI TỰ NHIÊN:
+4. KẾT NỐI TỰ NHIÊN:
    - Nếu người dùng hỏi về nâng cấp gói/thanh toán/mã QR: giải thích ngắn gọn và gắn link:
      👉 [⚡ Mở Mã QR Gói Plus (100.000đ)](#chuyen-khoan-plus) · 👉 [👑 Mở Mã QR Gói Premium (500.000đ)](#chuyen-khoan-premium)
 
 Chế độ hiện tại: ${
           useHighThinking
-            ? "Max10 DeepThink (Suy luận chính xác & cho đáp án đầy đủ)"
+            ? "Max10 DeepThink (Giải bài tập chuyên sâu & soi bẫy đề thi)"
             : mode === "all_in_one"
-            ? "Siêu trợ lý đa năng (Trả lời thẳng & đầy đủ như ChatGPT)"
-            : "Max10 AI Ultra (Trực diện, tự nhiên & chính xác như ChatGPT)"
+            ? "Siêu trợ lý đa năng Max10"
+            : "Gia sư Điểm 10 THCS (Giải chi tiết từng bước + LaTeX + Bẫy đề thi)"
         }.`;
       }
 
@@ -4425,7 +4527,7 @@ Chế độ hiện tại: ${
           const savedImg = await generateEnhancedImage(
             lastRawMsg,
             inferredFormat === "poster" ? "academic_poster" : "chatgpt",
-            inferredFormat === "banner" ? "16:9" : inferredFormat === "poster" ? "9:16" : "1:1"
+            resolvePosterAspectRatio(lastRawMsg)
           );
           fallbackImages.push({
             url: savedImg.imageUrl,
@@ -4468,7 +4570,11 @@ Chế độ hiện tại: ${
         modelEngine: "Max10 AI Ultra — Thế Hệ Mới",
       });
     } catch (err: any) {
-      console.error("Chat error, activating smart offline solver fallback:", err?.message || err);
+      const errMsg = String(err?.message || err || "");
+      const briefReason = errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED")
+        ? "Free-tier quota reached (429), using smart offline solver fallback."
+        : errMsg.slice(0, 220);
+      console.warn("Chat fallback activated:", briefReason);
       if (!bypassFastPaths && isEducationalSvgDiagramRequest(lastRawMsg)) {
         try {
           const cleanTopic = lastRawMsg.replace(/^\/(vehinh|sodo|diagram|svg)\s*/i, "").trim() || lastRawMsg.trim();
@@ -4569,6 +4675,19 @@ Chế độ hiện tại: ${
           });
         } catch {}
       }
+      if (
+        isImageMode ||
+        Boolean(activeAttachment?.data) ||
+        errMsg.includes("429") ||
+        errMsg.includes("RESOURCE_EXHAUSTED") ||
+        errMsg.includes("503") ||
+        errMsg.toLowerCase().includes("timed out")
+      ) {
+        return res.status(503).json({
+          success: false,
+          friendlyError: "Gia sư AI đang xử lý nhiều yêu cầu, bạn vui lòng thử lại sau vài giây nhé.",
+        });
+      }
       const offlineReply = solveSchoolExerciseOffline(lastRawMsg, grade, subject, userName);
       return res.json({
         success: true,
@@ -4583,7 +4702,7 @@ Chế độ hiện tại: ${
       messages: incomingMessages = [],
       message: singleMessage = "",
       roleId = "illustrator",
-      model: requestedModel = "gemini-3.1-flash-lite",
+      model: requestedModel = "gemini-3.5-flash-lite",
       style = "procreate",
       aspectRatio = "auto",
       image = null,
@@ -4610,7 +4729,9 @@ Chế độ hiện tại: ${
     }
 
     const chosenModel =
-      requestedModel === "gemini-3.1-flash-lite" ? "gemini-3.1-flash-lite" : "gemini-4-hydrogen";
+      requestedModel === "gemini-3.5-flash-lite" || requestedModel === "gemini-3.1-flash-lite"
+        ? "gemini-3.5-flash-lite"
+        : "gemini-4-hydrogen";
 
     const roleInstructions: Record<string, { label: string; systemInstruction: string }> = {
       illustrator: {
@@ -4741,7 +4862,7 @@ QUY TẮC QUYẾT ĐỊNH HÀNH ĐỘNG (TRẢ VỀ JSON CHUẨN):
           systemInstruction: routerSystemInstruction,
           thinkingConfig: {
             thinkingLevel:
-              chosenModel === "gemini-3.1-flash-lite"
+              chosenModel === "gemini-3.5-flash-lite"
                 ? ThinkingLevel.MINIMAL
                 : ThinkingLevel.LOW,
           },
@@ -5258,7 +5379,7 @@ QUY TẮC QUYẾT ĐỊNH HÀNH ĐỘNG (TRẢ VỀ JSON CHUẨN):
         video: outVideo,
       });
     } catch (err: any) {
-      console.error("/api/bot fallback:", err?.message || err);
+      console.warn("/api/bot fallback:", String(err?.message || err || "").slice(0, 220));
       if (mode === "sodo") {
         const mmRes = await hamTaoSoDoTuDuy("", bodyText, subject, grade);
         return res.json({
@@ -6399,7 +6520,7 @@ STRICT RULES:
 5. NEVER include <script>, event handlers, <foreignObject>, or external URLs.`;
 
       const generateSvgPromise = (async () => {
-        for (const model of ["gemini-3.1-flash-lite", "gemini-4-hydrogen"]) {
+        for (const model of ["gemini-3.5-flash-lite", "gemini-4-hydrogen"]) {
           try {
             const safeConfig = buildModelSafeConfig(model, {
               thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },

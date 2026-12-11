@@ -28,6 +28,7 @@ import {
   ArrowRight,
   SkipForward,
   Crown,
+  ExternalLink,
 } from 'lucide-react';
 import {
   RARITY_TIERS,
@@ -66,14 +67,12 @@ import {
   SPIN_MUSIC_CATALOG,
   SpinMusicTrack,
   LyricsLanguage,
-  STORAGE_KEY_SELECTED_SPIN_TRACK,
-  STORAGE_KEY_SPIN_LYRICS_LANG,
+  SingerVoiceId,
+  SINGER_VOICE_OPTIONS,
   getActiveMonthMusicInfo,
-  getActiveSpinMusicTracks,
-  getPresetStepMs,
   getTrackLyrics,
-  playPresetSynthTick,
 } from './XpSpinMusicCatalog';
+import { globalMusicEngine, useGlobalMusic } from '../../utils/globalMusicEngine';
 import { MusicLibraryModal } from './MusicLibraryModal';
 import {
   WORLD_COUNTRIES,
@@ -560,30 +559,26 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const [showFullLyricsModal, setShowFullLyricsModal] = useState<boolean>(false);
   const [phonkCodeInput, setPhonkCodeInput] = useState<string>('');
   const [phonkCodeFeedback, setPhonkCodeFeedback] = useState<string | null>(null);
-  const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
-  const [musicMutedByUser, setMusicMutedByUser] = useState<boolean>(false);
-  const [vocalLyricsEnabled, setVocalLyricsEnabled] = useState<boolean>(false);
-  const [lyricsLanguage, setLyricsLanguage] = useState<LyricsLanguage>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_SPIN_LYRICS_LANG);
-      return saved === 'en' ? 'en' : 'vi';
-    } catch {
-      return 'vi';
-    }
-  });
-  const [lyricLineIdx, setLyricLineIdx] = useState<number>(0);
-  const [customMusicUrl, setCustomMusicUrl] = useState<string | null>(null);
-  const [customMusicName, setCustomMusicName] = useState<string>('');
-  const [activeTrackId, setActiveTrackId] = useState<string>(() => {
-    const monthTracks = getActiveSpinMusicTracks();
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_SELECTED_SPIN_TRACK);
-      if (saved && SPIN_MUSIC_CATALOG.some((t) => t.id === saved)) {
-        return saved;
-      }
-    } catch {}
-    return monthTracks[0]?.id || SPIN_MUSIC_CATALOG[0].id;
-  });
+  const music = useGlobalMusic();
+  const {
+    zingUrlInput,
+    zingEmbedUrl,
+    zingError,
+    showZingPortalModal,
+    zingPortalLoaded,
+    youtubeInput,
+    youtubeEmbedUrl,
+    youtubeLabel,
+    youtubeError,
+    youtubeMinimized,
+    musicEnabled,
+    musicMutedByUser,
+    vocalLyricsEnabled,
+    lyricsLanguage,
+    lyricLineIdx,
+    customMusicName,
+    activeTrackId,
+  } = music;
   const [wheelStatusText, setWheelStatusText] = useState<string>(
     'Bấm Đóng Dấu XP để khám phá thế giới & thăng cấp!'
   );
@@ -609,15 +604,19 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     [activeTrackId, activeMonthMusicInfo]
   );
 
+  const activeCatalogSingers = useMemo(
+    () =>
+      activeCatalogTrack.supportedSingers?.length
+        ? SINGER_VOICE_OPTIONS.filter((v) =>
+            activeCatalogTrack.supportedSingers!.includes(v.id)
+          )
+        : SINGER_VOICE_OPTIONS,
+    [activeCatalogTrack]
+  );
+
   const spinTimersRef = useRef<number[]>([]);
   const stampIntervalRef = useRef<number | null>(null);
   const countryDropdownRef = useRef<HTMLDivElement | null>(null);
-  const bgMusicAudioRef = useRef<HTMLAudioElement | null>(null);
-  const synthTimerRef = useRef<number | null>(null);
-  const synthCtxRef = useRef<AudioContext | null>(null);
-  const customMusicUrlRef = useRef<string | null>(null);
-  const vocalLyricsRef = useRef<boolean>(false);
-  const lyricsLanguageRef = useRef<LyricsLanguage>(lyricsLanguage);
 
   const activeHolidayProfile = useMemo(
     () => getHolidayShowcaseProfile(selectedHolidayId),
@@ -714,191 +713,69 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
       window.removeEventListener('max10_bonus_spins_updated', syncBonus);
       window.removeEventListener('max10_set_spin_holiday', onActivateHolidaySpin);
       clearSpinTimers();
-      if (synthTimerRef.current !== null) {
-        window.clearInterval(synthTimerRef.current);
-        synthTimerRef.current = null;
-      }
-      if (synthCtxRef.current && synthCtxRef.current.state !== 'closed') {
-        synthCtxRef.current.close().catch(() => {});
-        synthCtxRef.current = null;
-      }
-      if (bgMusicAudioRef.current) {
-        bgMusicAudioRef.current.pause();
-      }
-      if (customMusicUrlRef.current) {
-        URL.revokeObjectURL(customMusicUrlRef.current);
-        customMusicUrlRef.current = null;
-      }
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
     };
   }, []);
 
-  useEffect(() => {
-    vocalLyricsRef.current = vocalLyricsEnabled;
-    if (!vocalLyricsEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-  }, [vocalLyricsEnabled]);
-
-  useEffect(() => {
-    lyricsLanguageRef.current = lyricsLanguage;
-    try {
-      localStorage.setItem(STORAGE_KEY_SPIN_LYRICS_LANG, lyricsLanguage);
-    } catch {}
-  }, [lyricsLanguage]);
-
-  const speakLyricLine = (line: string, langOverride?: LyricsLanguage) => {
-    if (!vocalLyricsRef.current || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      return;
-    }
-    const targetLang = langOverride ?? lyricsLanguageRef.current;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(line);
-      utter.lang = targetLang === 'en' ? 'en-US' : 'vi-VN';
-      utter.rate = 0.96;
-      utter.pitch = 1.05;
-      utter.volume = 0.85;
-      window.speechSynthesis.speak(utter);
-    } catch {}
-  };
-
   const handleChangeLyricsLanguage = (lang: LyricsLanguage) => {
-    setLyricsLanguage(lang);
-    lyricsLanguageRef.current = lang;
-    if (vocalLyricsRef.current && musicEnabled && activeTrackId !== 'custom-file') {
-      const lines = getTrackLyrics(activeCatalogTrack, lang);
-      const currentLine = lines[lyricLineIdx % lines.length];
-      if (currentLine) {
-        speakLyricLine(currentLine, lang);
-      }
-    }
-  };
-
-  const stopSynthLoop = () => {
-    if (synthTimerRef.current !== null) {
-      window.clearInterval(synthTimerRef.current);
-      synthTimerRef.current = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-  };
-
-  const startSynthLoop = (trackOverride?: SpinMusicTrack) => {
-    stopSynthLoop();
-    if (typeof window === 'undefined') return;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-
-    if (!synthCtxRef.current || synthCtxRef.current.state === 'closed') {
-      synthCtxRef.current = new AudioCtx();
-    }
-    const ctx = synthCtxRef.current;
-    const wasSuspended = ctx.state === 'suspended';
-    if (wasSuspended) {
-      ctx.resume()
-        .then(() => {
-          if (synthCtxRef.current && synthCtxRef.current.state === 'running') {
-            playPresetSynthTick(synthCtxRef.current, (trackOverride || activeCatalogTrack).preset, 0, trackOverride || activeCatalogTrack);
-          }
-        })
-        .catch(() => {});
-    }
-
-    const targetTrack = trackOverride || activeCatalogTrack;
-    let step = 0;
-    setLyricLineIdx(0);
-    const initialLines = getTrackLyrics(targetTrack, lyricsLanguageRef.current);
-    if (initialLines[0]) {
-      speakLyricLine(initialLines[0], lyricsLanguageRef.current);
-    }
-
-    const playStep = () => {
-      if (!synthCtxRef.current || synthCtxRef.current.state === 'closed') return;
-      playPresetSynthTick(synthCtxRef.current, targetTrack.preset, step, targetTrack);
-      const activeLines = getTrackLyrics(targetTrack, lyricsLanguageRef.current);
-      if (step > 0 && step % 16 === 0 && activeLines.length > 0) {
-        const nextLine = Math.floor(step / 16) % activeLines.length;
-        setLyricLineIdx(nextLine);
-        speakLyricLine(activeLines[nextLine], lyricsLanguageRef.current);
-      }
-      step += 1;
-    };
-
-    playStep();
-    synthTimerRef.current = window.setInterval(
-      playStep,
-      getPresetStepMs(targetTrack.preset, targetTrack.bpm)
-    );
+    globalMusicEngine.setLyricsLanguage(lang);
   };
 
   const startBackgroundMusic = () => {
-    if (activeTrackId === 'custom-file' && customMusicUrl && bgMusicAudioRef.current) {
-      stopSynthLoop();
-      bgMusicAudioRef.current.play().catch(() => {});
-    } else {
-      if (bgMusicAudioRef.current) {
-        bgMusicAudioRef.current.pause();
-      }
-      startSynthLoop(activeCatalogTrack);
-    }
-    setMusicEnabled(true);
-  };
-
-  const stopBackgroundMusic = () => {
-    stopSynthLoop();
-    if (bgMusicAudioRef.current) {
-      bgMusicAudioRef.current.pause();
-    }
-    setMusicEnabled(false);
+    globalMusicEngine.startBackgroundMusic();
   };
 
   const handleToggleMusic = () => {
-    if (musicEnabled) {
-      stopBackgroundMusic();
-      setMusicMutedByUser(true);
-      setWheelStatusText('Đã tắt nhạc');
-    } else {
-      setMusicMutedByUser(false);
-      startBackgroundMusic();
-      setWheelStatusText(
-        activeTrackId === 'custom-file' && customMusicName
-          ? `Đang phát: ${customMusicName}`
-          : `Đang phát offline: ${activeCatalogTrack.title}`
-      );
-    }
+    const res = globalMusicEngine.toggleMusic();
+    setWheelStatusText(res.statusText);
+  };
+
+  const handleChangeSingerVoice = (singerKey: SingerVoiceId) => {
+    const status = globalMusicEngine.changeSinger(singerKey);
+    setWheelStatusText(status);
   };
 
   const handleSelectCatalogTrack = (track: SpinMusicTrack) => {
-    setActiveTrackId(track.id);
-    setLyricLineIdx(0);
-    try {
-      localStorage.setItem(STORAGE_KEY_SELECTED_SPIN_TRACK, track.id);
-    } catch {}
-    if (bgMusicAudioRef.current) {
-      bgMusicAudioRef.current.pause();
+    const status = globalMusicEngine.selectCatalogTrack(track);
+    setWheelStatusText(status);
+  };
+
+  const handleToggleSpaceMusic = () => {
+    const status = globalMusicEngine.toggleSpaceMusic();
+    if (status) {
+      setWheelStatusText(status);
     }
-    setMusicMutedByUser(false);
-    startSynthLoop(track);
-    setMusicEnabled(true);
-    setWheelStatusText(`Đang phát offline: ${track.title} (${track.bpm} BPM)`);
+  };
+
+  const getZingMp3Url = (keyword = ''): string => globalMusicEngine.getZingMp3Url(keyword);
+
+  const handleOpenZingPortal = () => {
+    const status = globalMusicEngine.openZingPortal();
+    setWheelStatusText(status);
+  };
+
+  const handleCloseStopZingPortal = () => {
+    const status = globalMusicEngine.closeStopZingPortal();
+    setWheelStatusText(status);
+  };
+
+  const handlePlayZingMp3 = () => {
+    const res = globalMusicEngine.playZingMp3();
+    if (res.ok && res.statusText) {
+      setWheelStatusText(res.statusText);
+    }
   };
 
   const handleSwitchNextTrack = () => {
-    const playlist = activeMonthMusicInfo.tracks;
-    if (playlist.length === 0) return;
-    const currentIdx = playlist.findIndex((t) => t.id === activeTrackId);
-    const nextTrack = playlist[(currentIdx + 1) % playlist.length];
-    handleSelectCatalogTrack(nextTrack);
+    const status = globalMusicEngine.switchNextTrack();
+    if (status) {
+      setWheelStatusText(status);
+    }
   };
 
   const handleRedeemMusicCode = () => {
     const code = phonkCodeInput.trim().toUpperCase();
     if (!code) {
-      setPhonkCodeFeedback('Nhập mã: PHONKMAX10, BRASIL, HERMOSA, LOFI hoặc SIUUU');
+      setPhonkCodeFeedback('Nhập mã: PHONKMAX10, BRASIL, HERMOSA, VUTRU, LOFI hoặc SIUUU');
       return;
     }
 
@@ -922,6 +799,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
       SAYHI: 'hermosa',
       LOFI: 'lofi-chill-thu-gian',
       CHILL: 'lofi-chill-thu-gian',
+      VUTRU: 'space-cosmic-ambient',
+      SPACE: 'space-cosmic-ambient',
+      COSMIC: 'space-cosmic-ambient',
     };
 
     const matchedTrackId = codeTrackMap[code];
@@ -934,28 +814,13 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
       setPhonkCodeFeedback(`⚡ Đã mở & phát: ${matchedTrack.title} (${matchedTrack.bpm} BPM)`);
       setPhonkCodeInput('');
     } else {
-      setPhonkCodeFeedback('Mã gợi ý: PHONKMAX10, BRASIL, HERMOSA, LOFI, SIUUU');
+      setPhonkCodeFeedback('Mã gợi ý: PHONKMAX10, BRASIL, HERMOSA, VUTRU, LOFI, SIUUU');
     }
   };
 
   const handleUploadCustomMusicFile = (file: File) => {
-    if (customMusicUrlRef.current) {
-      URL.revokeObjectURL(customMusicUrlRef.current);
-    }
-    const nextUrl = URL.createObjectURL(file);
-    customMusicUrlRef.current = nextUrl;
-    setCustomMusicUrl(nextUrl);
-    setCustomMusicName(file.name);
-    setActiveTrackId('custom-file');
-    setMusicMutedByUser(false);
-    stopSynthLoop();
-
-    if (bgMusicAudioRef.current) {
-      bgMusicAudioRef.current.src = nextUrl;
-      bgMusicAudioRef.current.play().catch(() => {});
-    }
-    setMusicEnabled(true);
-    setWheelStatusText(`Đang phát: ${file.name}`);
+    const status = globalMusicEngine.uploadCustomMusicFile(file);
+    setWheelStatusText(status);
   };
 
   const handleSelectCountry = (countryCode: string) => {
@@ -1179,6 +1044,13 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     spinTimersRef.current.push(endTimer);
   };
 
+  const testMythic = () => {
+    triggerRonaldoSiuCelebration(6800, {
+      name: 'Cristiano Ronaldo #7 (Xem thử Thần Thoại)',
+      xpBonus: 2000,
+    });
+  };
+
   const triggerPassportStampImpact = () => {
     setStampImpact(true);
     const t = window.setTimeout(() => setStampImpact(false), 520);
@@ -1387,45 +1259,48 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         )}
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          {/* Left: 3D Shield/Medal Badge + Title */}
+          {/* Left: Cosmic XP Progress Ring Badge + Title */}
           <div className="flex items-center gap-4 min-w-0">
-            {/* 3D Metallic Shield Emblem */}
-            <div className="relative w-16 h-16 sm:w-[70px] sm:h-[70px] shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 80 86" className="w-full h-full drop-shadow-[0_10px_18px_rgba(0,0,0,0.45)]">
+            {/* Cosmic Circular Progress Level Ring */}
+            <div className="relative w-[76px] h-[76px] sm:w-[82px] sm:h-[82px] shrink-0 flex items-center justify-center rounded-full bg-[#130724] shadow-[0_0_24px_rgba(168,85,247,0.55)]">
+              <svg viewBox="0 0 84 84" className="w-full h-full -rotate-90">
                 <defs>
-                  <linearGradient id="lvShieldGold" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#fef08a" />
-                    <stop offset="45%" stopColor="#f59e0b" />
-                    <stop offset="100%" stopColor="#b45309" />
-                  </linearGradient>
-                  <linearGradient id="lvShieldCore" x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#0f172a" />
-                    <stop offset="55%" stopColor="#064e3b" />
-                    <stop offset="100%" stopColor="#0369a1" />
+                  <linearGradient id="cosmicXpRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#c084fc" />
+                    <stop offset="55%" stopColor="#ec4899" />
+                    <stop offset="100%" stopColor="#fde047" />
                   </linearGradient>
                 </defs>
-                <path
-                  d="M40 3 L74 15 V41 C74 61 58 76 40 83 C22 76 6 61 6 41 V15 Z"
-                  fill="url(#lvShieldGold)"
+                <circle
+                  cx="42"
+                  cy="42"
+                  r="36"
+                  fill="#130724"
+                  stroke="rgba(168, 85, 247, 0.25)"
+                  strokeWidth="7"
                 />
-                <path
-                  d="M40 8 L69 18.5 V41 C69 57.5 55.5 70.5 40 77 C24.5 70.5 11 57.5 11 41 V18.5 Z"
-                  fill="url(#lvShieldCore)"
-                  stroke="#fde68a"
-                  strokeWidth="1.5"
-                />
-                <path
-                  d="M15 21 L40 12 L65 21 V32 C52 27 28 27 15 32 Z"
-                  fill="#ffffff"
-                  opacity="0.12"
+                <circle
+                  cx="42"
+                  cy="42"
+                  r="36"
+                  fill="none"
+                  stroke="url(#cosmicXpRingGrad)"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 36}
+                  strokeDashoffset={2 * Math.PI * 36 * (1 - Math.max(4, xpProgressPct) / 100)}
+                  className="transition-all duration-700"
                 />
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pt-0.5 text-center">
-                <span className="text-[9px] font-black uppercase tracking-widest text-amber-300 leading-none">
-                  LEVEL
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="text-[8px] font-black uppercase tracking-widest text-purple-300 leading-none">
+                  CẤP ĐỘ
                 </span>
-                <span className="text-sm sm:text-base font-black text-white tabular-nums leading-tight drop-shadow">
-                  {levelInfo.level}
+                <span className="text-base sm:text-lg font-black text-white tabular-nums leading-tight drop-shadow">
+                  {levelInfo.isMaxLevel ? 'MAX' : levelInfo.level}
+                </span>
+                <span className="text-[9px] font-extrabold text-pink-300 tabular-nums leading-none">
+                  {xpProgressPct}%
                 </span>
               </div>
             </div>
@@ -2094,8 +1969,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </div>
               </div>
 
-              {/* Offline Web Audio Music & Phonk Code Controls */}
-              <audio ref={bgMusicAudioRef} loop className="hidden" />
+              {/* Offline Web Audio Music & Phonk Code Controls (managed by persistent globalMusicEngine) */}
               <div className="mt-3 w-full max-w-[380px] space-y-2">
                 <div className="flex items-center gap-2">
                   <button
@@ -2126,6 +2000,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   </button>
 
                   <button
+                    id="btn-chon-nhac"
                     type="button"
                     onClick={() => {
                       setMusicDrawerGenre('month');
@@ -2138,6 +2013,301 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   </button>
                 </div>
 
+                {/* Trạm Phát Nhạc Vũ Trụ + Zing MP3 + Code Nhanh */}
+                <div className="p-2.5 rounded-2xl bg-purple-950/35 border border-purple-500/35 space-y-2">
+                  <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-black text-purple-200">
+                      🎵 Nhạc Vũ Trụ &amp; Zing MP3
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={handleToggleSpaceMusic}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-black transition-colors cursor-pointer whitespace-nowrap ${
+                          musicEnabled && activeTrackId === 'space-cosmic-ambient'
+                            ? 'bg-pink-500 text-white shadow'
+                            : 'bg-purple-600 hover:bg-purple-500 text-white'
+                        }`}
+                      >
+                        {musicEnabled && activeTrackId === 'space-cosmic-ambient'
+                          ? 'Tắt Vũ Trụ'
+                          : 'Nhạc Vũ Trụ'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleOpenZingPortal}
+                        className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:brightness-110 text-white text-[10px] font-black transition-all cursor-pointer whitespace-nowrap shadow"
+                      >
+                        🎧 Mở Zing MP3
+                      </button>
+                      <a
+                        href={getZingMp3Url(zingUrlInput)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-purple-700 border border-purple-400/40 text-purple-200 hover:text-white text-[10px] font-black inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                        title="Mở Zing MP3 sang tab mới (có hỗ trợ từ khóa tìm kiếm)"
+                      >
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                        <span>Tab mới</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  {zingPortalLoaded && !showZingPortalModal && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-fuchsia-950/50 border border-fuchsia-400/40">
+                      <span className="text-[10px] font-bold text-fuchsia-200 truncate">
+                        🎧 Zing MP3 đang chạy ngầm
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => globalMusicEngine.setShowZingPortalModal(true)}
+                          className="px-2 py-0.5 rounded-md bg-fuchsia-500 hover:bg-fuchsia-400 text-white text-[10px] font-black cursor-pointer"
+                        >
+                          Mở lại
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCloseStopZingPortal}
+                          className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold cursor-pointer"
+                        >
+                          Tắt hẳn
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Zing MP3 Link or Keyword Search Input */}
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={zingUrlInput}
+                      onChange={(e) => globalMusicEngine.setZingUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handlePlayZingMp3();
+                      }}
+                      placeholder="Dán link hoặc gõ tên bài hát Zing MP3..."
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-purple-700/60 focus:border-pink-400 focus:outline-none text-[11px] text-white placeholder:text-slate-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={handlePlayZingMp3}
+                      className="px-2.5 py-1.5 rounded-lg bg-pink-500 hover:bg-pink-400 text-white text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Phát
+                    </button>
+                    <a
+                      href={getZingMp3Url(zingUrlInput)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      title={
+                        zingUrlInput.trim() && !/^https?:\/\//i.test(zingUrlInput.trim())
+                          ? `Tìm "${zingUrlInput.trim()}" trên Zing MP3 (Tab mới)`
+                          : 'Mở Zing MP3 (Tab mới)'
+                      }
+                    >
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                      <span>Tìm Zing</span>
+                    </a>
+                  </div>
+
+                  {zingError && (
+                    <div className="space-y-1 px-1">
+                      <p className="text-[10px] font-semibold text-rose-300">{zingError}</p>
+                      {zingUrlInput.trim() && !/^https?:\/\//i.test(zingUrlInput.trim()) && (
+                        <a
+                          href={getZingMp3Url(zingUrlInput)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-fuchsia-300 hover:text-fuchsia-200 underline"
+                        >
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <span>Bấm vào đây để tìm &ldquo;{zingUrlInput.trim()}&rdquo; trên Zing MP3 (Tab mới)</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {zingEmbedUrl && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-pink-950/45 border border-pink-400/40">
+                      <span className="text-[10px] font-bold text-pink-200 truncate">
+                        🎵 Trình phát Zing MP3 đang chạy xuyên suốt (kể cả khi chat)
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            globalMusicEngine.setZingEmbedMinimized(!music.zingEmbedMinimized)
+                          }
+                          className="px-2 py-0.5 rounded-md bg-pink-500 hover:bg-pink-400 text-white text-[10px] font-black cursor-pointer"
+                        >
+                          {music.zingEmbedMinimized ? 'Hiện' : 'Thu gọn'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => globalMusicEngine.closeZingEmbed()}
+                          className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold cursor-pointer"
+                        >
+                          Đóng
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Trình Phát Nhạc Đa Giọng YouTube & File MP3 Tải Sẵn */}
+                <div className="p-2.5 rounded-2xl bg-slate-900/75 border border-purple-500/35 space-y-2">
+                  <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-black text-purple-200">
+                      📺 Phát YouTube Đa Giọng &amp; File MP3 Máy
+                    </span>
+                    <a
+                      href={globalMusicEngine.getYouTubeSearchUrl(youtubeInput)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2 py-0.5 rounded-md bg-rose-600/30 hover:bg-rose-600/50 border border-rose-400/40 text-rose-200 text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                      <span>Tìm YouTube</span>
+                    </a>
+                  </div>
+
+                  {/* Quick YouTube Voice Buttons */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      {
+                        key: 'hermosa_congb',
+                        label: '🎤 Hermosa - CONGB',
+                        videoId: 'jfKfPfyJRdk',
+                      },
+                      {
+                        key: 'hermosa_btl',
+                        label: '🎤 Hermosa - Bùi Trường Linh',
+                        videoId: '5qap5aO4i9A',
+                      },
+                      {
+                        key: 'thuytrieu_qh',
+                        label: '🌊 Thủy Triều - Quang Hùng',
+                        videoId: '7HDeGnfxSLs',
+                      },
+                      {
+                        key: 'beat',
+                        label: '🎹 Nhạc Beat',
+                        videoId: 'rUxyKA_-grg',
+                      },
+                    ].map((presetBtn) => {
+                      const isYtActive =
+                        youtubeEmbedUrl?.includes(presetBtn.videoId) &&
+                        youtubeLabel === presetBtn.label;
+                      return (
+                        <button
+                          key={presetBtn.key}
+                          type="button"
+                          onClick={() => {
+                            const status = globalMusicEngine.playYouTubeVoice(
+                              presetBtn.videoId,
+                              presetBtn.label,
+                              0
+                            );
+                            setWheelStatusText(status);
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all cursor-pointer border ${
+                            isYtActive
+                              ? 'bg-gradient-to-r from-violet-600 to-purple-500 border-purple-300 text-white shadow'
+                              : 'bg-purple-500/15 hover:bg-purple-500/30 border-purple-400/40 text-purple-100'
+                          }`}
+                        >
+                          {presetBtn.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Custom YouTube URL/ID Input */}
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={youtubeInput}
+                      onChange={(e) => globalMusicEngine.setYoutubeInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const res = globalMusicEngine.playYouTubeFromInput();
+                          if (res.ok && res.statusText) setWheelStatusText(res.statusText);
+                        }
+                      }}
+                      placeholder="Dán link YouTube (Thủy Triều, Say Hi...) hoặc từ khóa..."
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-purple-700/60 focus:border-rose-400 focus:outline-none text-[11px] text-white placeholder:text-slate-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = globalMusicEngine.playYouTubeFromInput();
+                        if (res.ok && res.statusText) setWheelStatusText(res.statusText);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Phát YT
+                    </button>
+                  </div>
+
+                  {youtubeError && (
+                    <p className="text-[10px] font-semibold text-rose-300 px-1">{youtubeError}</p>
+                  )}
+
+                  {youtubeEmbedUrl && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-rose-950/45 border border-rose-400/40">
+                      <span className="text-[10px] font-bold text-rose-200 truncate">
+                        ▶ {youtubeLabel || 'YouTube'} (chạy xuyên suốt)
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            globalMusicEngine.setYoutubeMinimized(!youtubeMinimized)
+                          }
+                          className="px-2 py-0.5 rounded-md bg-rose-500 hover:bg-rose-400 text-white text-[10px] font-black cursor-pointer"
+                        >
+                          {youtubeMinimized ? 'Hiện' : 'Thu gọn'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setWheelStatusText(globalMusicEngine.closeYouTube())}
+                          className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold cursor-pointer"
+                        >
+                          Đóng
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Quick Local MP3 Picker */}
+                  <div className="pt-1.5 border-t border-dashed border-white/15 flex items-center justify-between gap-2">
+                    <label className="flex-1 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-slate-700 text-[11px] text-slate-200 font-bold cursor-pointer">
+                      <span className="truncate">
+                        {activeTrackId === 'custom-file' && customMusicName
+                          ? `📁 Đang phát: ${customMusicName}`
+                          : '📁 Hoặc chọn file MP3 trong máy / điện thoại...'}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-sky-500/25 text-sky-200 text-[10px] shrink-0">
+                        Chọn file
+                      </span>
+                      <input
+                        type="file"
+                        accept="audio/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            handleUploadCustomMusicFile(file);
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
                 {/* Quick Secret Code Input */}
                 <div className="flex items-center gap-1.5">
                   <input
@@ -2147,7 +2317,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleRedeemMusicCode();
                     }}
-                    placeholder="Nhập code nhạc (PHONKMAX10, HERMOSA, SIUUU...)"
+                    placeholder="Nhập code nhạc (PHONKMAX10, VUTRU, SIUUU...)"
                     className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-amber-400 focus:outline-none text-[11px] text-white placeholder:text-slate-500"
                   />
                   <button
@@ -2175,8 +2345,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span className="truncate">
                     {activeMonthMusicInfo.mode === 'holiday'
-                      ? `Nhạc Lễ Tháng ${activeMonthMusicInfo.month} + Hermosa + Phonk + Lofi (${activeMonthMusicInfo.tracks.length} bài)`
-                      : `Tháng ${activeMonthMusicInfo.month} · Phonk + Hermosa + Lofi Offline (${activeMonthMusicInfo.tracks.length} bài)`}
+                      ? `Nhạc Lễ Tháng ${activeMonthMusicInfo.month} + Hermosa + Vũ Trụ (${activeMonthMusicInfo.tracks.length} bài)`
+                      : `Tháng ${activeMonthMusicInfo.month} · Phonk + Hermosa + Vũ Trụ (${activeMonthMusicInfo.tracks.length} bài)`}
                   </span>
                 </button>
 
@@ -2222,7 +2392,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setVocalLyricsEnabled((v) => !v)}
+                        onClick={() => globalMusicEngine.toggleVocalLyrics()}
                         className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer border ${
                           vocalLyricsEnabled
                             ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
@@ -2267,18 +2437,66 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
                       <button
                         type="button"
-                        onClick={() =>
-                          triggerRonaldoSiuCelebration(6800, {
-                            name: 'Cristiano Ronaldo #7 (Xem thử Thần Thoại)',
-                            xpBonus: 2000,
-                          })
-                        }
+                        onClick={testMythic}
                         className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-                        title="Xem thử hiệu ứng quay trúng Thần Thoại CR7 SIUUUU + âm thanh sân cỏ"
+                        title="Xem thử hiệu ứng quay trúng Thần Thoại CR7 + tiếng chuông chiến thắng"
                       >
                         <Crown className="w-3 h-3 shrink-0" />
                         <span>Test Thần Thoại</span>
                       </button>
+                    </div>
+
+                    {/* Chọn bài đa giọng & giọng ca sĩ (CONGB / Bùi Trường Linh / Quang Hùng MasterD / RHYDER / Dương Domic / Nhạc Beat) */}
+                    <div
+                      id="singer-bar"
+                      className="space-y-2 p-2.5 rounded-xl bg-purple-500/15 border border-purple-400/35"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="text-[11px] font-bold text-purple-200">
+                          🎤 Chọn giọng ca sĩ:
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {(['hermosa', 'thuytrieu'] as const).map((songId) => {
+                            const songObj = SPIN_MUSIC_CATALOG.find((t) => t.id === songId);
+                            if (!songObj) return null;
+                            const isSongActive = activeTrackId === songId;
+                            return (
+                              <button
+                                key={songId}
+                                type="button"
+                                onClick={() => handleSelectCatalogTrack(songObj)}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold cursor-pointer transition-colors border ${
+                                  isSongActive
+                                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                    : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:text-white'
+                                }`}
+                              >
+                                {songId === 'hermosa' ? 'Hermosa' : 'Thủy Triều'}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeCatalogSingers.map((voice) => {
+                          const isActive = music.singerVoice === voice.id;
+                          return (
+                            <button
+                              key={voice.id}
+                              type="button"
+                              onClick={() => handleChangeSingerVoice(voice.id)}
+                              title={voice.subtitle}
+                              className={`px-2.5 py-1 rounded-full text-[11px] transition-all cursor-pointer border ${
+                                isActive
+                                  ? 'bg-gradient-to-r from-violet-600 to-purple-500 border-purple-300 text-white font-black shadow-[0_0_12px_rgba(192,132,252,0.5)]'
+                                  : 'bg-white/10 hover:bg-white/15 border-purple-400/50 text-purple-100 font-semibold'
+                              }`}
+                            >
+                              {voice.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -2814,6 +3032,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         onSelectTrack={handleSelectCatalogTrack}
         onUploadCustomFile={handleUploadCustomMusicFile}
         onOpenPricing={onOpenPricing}
+        onOpenZingPortal={handleOpenZingPortal}
       />
 
       {/* Full Offline Lyrics Popup Modal */}

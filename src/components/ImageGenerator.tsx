@@ -76,7 +76,7 @@ interface ImageChatMessage {
 }
 
 type ImageChatbotRoleId = 'illustrator' | 'character' | 'poster' | 'retoucher';
-type ImageChatbotModelId = 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite';
+type ImageChatbotModelId = 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite';
 
 const STORAGE_KEY_IMAGE_CHAT_HISTORY = 'max10_image_chatbot_history_v1';
 
@@ -212,7 +212,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
     return [];
   });
   const [chatbotRole, setChatbotRole] = useState<ImageChatbotRoleId>('illustrator');
-  const [geminiModel, setGeminiModel] = useState<ImageChatbotModelId>('gemini-3.1-flash-lite');
+  const [geminiModel, setGeminiModel] = useState<ImageChatbotModelId>('gemini-3.5-flash-lite');
   const [input, setInput] = useState('');
   const [ratioHint, setRatioHint] = useState<'auto' | '1:1' | '16:9' | '9:16'>('auto');
   const [artStyleHint, setArtStyleHint] = useState<'procreate' | 'watercolor' | 'anime' | 'poster'>('procreate');
@@ -730,7 +730,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
               }`}
             >
               <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Sáng tạo đa lượt)</option>
-              <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (Siêu nhanh)</option>
+              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Siêu nhanh)</option>
             </select>
           </div>
         </div>
