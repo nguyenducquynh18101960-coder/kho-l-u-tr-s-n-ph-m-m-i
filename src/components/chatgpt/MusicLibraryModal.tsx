@@ -22,6 +22,7 @@ import {
   getActiveMonthMusicInfo,
   getTrackLyrics,
 } from './XpSpinMusicCatalog';
+import { globalMusicEngine, useGlobalMusic } from '../../utils/globalMusicEngine';
 
 export interface MusicLibraryModalProps {
   isOpen: boolean;
@@ -81,10 +82,12 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
   onOpenZingPortal,
 }) => {
   const monthInfo = useMemo(() => getActiveMonthMusicInfo(), [isOpen]);
+  const music = useGlobalMusic();
 
   const [activeTab, setActiveTab] = useState<LibraryTab>('month');
   const [phonkFilter, setPhonkFilter] = useState<PhonkFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [ytStatusNote, setYtStatusNote] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -370,8 +373,72 @@ export const MusicLibraryModal: React.FC<MusicLibraryModalProps> = ({
             </div>
             {activeTrackId === 'custom-file' && customMusicName && (
               <span className="px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/40 text-sky-200 font-bold shrink-0 max-w-[160px] truncate">
-                MP3: {customMusicName}
+                🔊 File: {customMusicName}
               </span>
+            )}
+          </div>
+
+          {/* YouTube Search & Paste Link Player */}
+          <div className="p-2.5 rounded-2xl bg-slate-950/80 border border-purple-500/35 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] font-black text-purple-200">
+                📺 Tìm trên YouTube &amp; Dán liên kết phát nhạc (chạy xuyên suốt khi chat)
+              </span>
+              {(ytStatusNote || music.youtubeEmbedUrl) && (
+                <span className="text-[10px] font-bold text-emerald-300 truncate max-w-[260px]">
+                  {ytStatusNote || `🔊 Đang phát: ${music.youtubeLabel || 'YouTube'}`}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+              <input
+                type="text"
+                value={music.youtubeInput}
+                onChange={(e) => globalMusicEngine.setYoutubeInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const res = globalMusicEngine.playYouTubeFromInput();
+                    if (res.ok && res.statusText) setYtStatusNote(res.statusText);
+                  }
+                }}
+                placeholder="Dán link YouTube (hoặc gõ tên bài hát để tìm)..."
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-rose-400 focus:outline-none text-xs text-white placeholder:text-slate-500"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const res = globalMusicEngine.playYouTubeFromInput();
+                  if (res.ok && res.statusText) setYtStatusNote(res.statusText);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer shrink-0"
+              >
+                Phát YT
+              </button>
+              <a
+                href={globalMusicEngine.getYouTubeSearchUrl(music.youtubeInput)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/80 border border-rose-400/40 text-rose-100 text-xs font-black inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>Tìm trên YouTube</span>
+              </a>
+            </div>
+            {music.youtubeError && (
+              <div className="space-y-1">
+                <p className="text-[10px] font-semibold text-rose-300">{music.youtubeError}</p>
+                {music.youtubeInput.trim() && !/^https?:\/\//i.test(music.youtubeInput.trim()) && (
+                  <a
+                    href={globalMusicEngine.getYouTubeSearchUrl(music.youtubeInput)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-200 hover:text-white underline"
+                  >
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                    <span>Tìm &ldquo;{music.youtubeInput.trim()}&rdquo; trên YouTube (Tab mới)</span>
+                  </a>
+                )}
+              </div>
             )}
           </div>
         </div>

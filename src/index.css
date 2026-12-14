@@ -808,3 +808,179 @@
   animation: mythicPop 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards, mythicGoldGlow 1.5s ease-in-out infinite;
 }
 
+/* =========================================================================
+   AAA MODERN DARK GAMING & GLASSMORPHISM EVENT STAGE (XpSpinScreen)
+   ========================================================================= */
+
+.aaa-glass-panel {
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.aaa-glass-subpanel {
+  background: rgba(255, 255, 255, 0.035);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+@keyframes aaaMetallicPulse {
+  0%, 100% {
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, 0.55),
+      0 0 22px rgba(249, 115, 22, 0.42),
+      0 0 40px rgba(239, 68, 68, 0.22),
+      inset 0 0 18px rgba(253, 224, 71, 0.24),
+      inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  }
+  50% {
+    box-shadow:
+      0 12px 30px rgba(0, 0, 0, 0.62),
+      0 0 30px rgba(251, 146, 60, 0.68),
+      0 0 54px rgba(239, 68, 68, 0.34),
+      inset 0 0 24px rgba(254, 240, 138, 0.36),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+}
+
+.aaa-item-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s ease,
+    border-color 0.28s ease,
+    background 0.28s ease;
+  will-change: transform;
+}
+
+.aaa-item-card::after {
+  content: '';
+  position: absolute;
+  top: -30%;
+  left: -130%;
+  width: 65%;
+  height: 160%;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.06) 35%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(255, 255, 255, 0.06) 65%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  transition: left 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.aaa-item-card:hover {
+  transform: translateY(-6px);
+}
+
+.aaa-item-card:hover::after {
+  left: 165%;
+}
+
+/* Thần Thoại: Đỏ cam rực rỡ + hiệu ứng ánh kim */
+.aaa-rarity-mythic {
+  border: 1.5px solid rgba(251, 146, 60, 0.85);
+  background: linear-gradient(155deg, rgba(239, 68, 68, 0.26) 0%, rgba(249, 115, 22, 0.16) 48%, rgba(250, 204, 21, 0.14) 100%);
+  animation: aaaMetallicPulse 2.8s ease-in-out infinite;
+}
+.aaa-rarity-mythic:hover {
+  border-color: rgba(253, 224, 71, 0.98);
+  box-shadow:
+    0 16px 34px rgba(0, 0, 0, 0.72),
+    0 0 34px rgba(249, 115, 22, 0.78),
+    0 0 60px rgba(239, 68, 68, 0.45),
+    inset 0 0 26px rgba(253, 224, 71, 0.38);
+}
+
+/* Huyền Thoại: Vàng kim sang trọng */
+.aaa-rarity-legendary {
+  border: 1.5px solid rgba(250, 204, 21, 0.72);
+  background: linear-gradient(155deg, rgba(250, 204, 21, 0.22) 0%, rgba(217, 119, 6, 0.14) 55%, rgba(9, 13, 22, 0.68) 100%);
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.52),
+    0 0 20px rgba(250, 204, 21, 0.34),
+    inset 0 0 16px rgba(253, 224, 71, 0.18),
+    inset 0 1px 0 rgba(254, 240, 138, 0.3);
+}
+.aaa-rarity-legendary:hover {
+  border-color: rgba(254, 240, 138, 0.96);
+  box-shadow:
+    0 16px 32px rgba(0, 0, 0, 0.68),
+    0 0 30px rgba(250, 204, 21, 0.62),
+    inset 0 0 22px rgba(253, 224, 71, 0.3);
+}
+
+/* Siêu Hiếm: Tím Neon */
+.aaa-rarity-super_rare {
+  border: 1.5px solid rgba(192, 132, 252, 0.72);
+  background: linear-gradient(155deg, rgba(168, 85, 247, 0.24) 0%, rgba(217, 70, 239, 0.14) 55%, rgba(9, 13, 22, 0.68) 100%);
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.52),
+    0 0 18px rgba(168, 85, 247, 0.38),
+    inset 0 0 14px rgba(217, 70, 239, 0.18),
+    inset 0 1px 0 rgba(233, 213, 255, 0.26);
+}
+.aaa-rarity-super_rare:hover {
+  border-color: rgba(232, 121, 249, 0.96);
+  box-shadow:
+    0 16px 32px rgba(0, 0, 0, 0.68),
+    0 0 28px rgba(192, 132, 252, 0.68),
+    inset 0 0 20px rgba(217, 70, 239, 0.28);
+}
+
+/* Hiếm: Xanh Băng Điện */
+.aaa-rarity-rare {
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(155deg, rgba(14, 165, 233, 0.18) 0%, rgba(30, 58, 138, 0.14) 60%, rgba(9, 13, 22, 0.68) 100%);
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.45),
+    0 0 14px rgba(56, 189, 248, 0.25),
+    inset 0 0 12px rgba(125, 211, 252, 0.12);
+}
+.aaa-rarity-rare:hover {
+  border-color: rgba(125, 211, 252, 0.9);
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.62),
+    0 0 22px rgba(56, 189, 248, 0.48),
+    inset 0 0 16px rgba(125, 211, 252, 0.22);
+}
+
+/* Bình Thường: Kính Xám Obsidian */
+.aaa-rarity-common {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.06) 0%, rgba(148, 163, 184, 0.04) 60%, rgba(9, 13, 22, 0.72) 100%);
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.aaa-rarity-common:hover {
+  border-color: rgba(226, 232, 240, 0.38);
+  box-shadow:
+    0 14px 26px rgba(0, 0, 0, 0.58),
+    0 0 16px rgba(148, 163, 184, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aaa-rarity-mythic {
+    animation: none;
+  }
+  .aaa-item-card,
+  .aaa-item-card::after {
+    transition: none;
+  }
+}
+
+

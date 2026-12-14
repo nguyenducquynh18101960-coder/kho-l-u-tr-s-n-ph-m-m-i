@@ -11,10 +11,6 @@ import {
   Gift,
   Info,
   Shield,
-  Volume2,
-  VolumeX,
-  Music,
-  Mic,
   Globe,
   Search,
   ChevronDown,
@@ -24,11 +20,9 @@ import {
   Plane,
   Check,
   Calendar,
-  BookOpen,
   ArrowRight,
-  SkipForward,
-  Crown,
   ExternalLink,
+  BookOpen,
 } from 'lucide-react';
 import {
   RARITY_TIERS,
@@ -61,19 +55,8 @@ import { soundEffects } from '../../utils/soundEffects';
 import ronaldoSiuStadiumImg from '../../assets/images/ronaldo_siu_stadium_1794918922903.jpg';
 import type { MainTabId } from './Sidebar';
 import { Spin3DArtwork, resolveSpin3DArtworkKind } from './Spin3DIcons';
-import { isUserAdmin, STORAGE_KEY_AUTH_USER, UserAccount } from '../../types/auth';
 import type { SubscriptionPlan } from './PricingUpgradeModal';
-import {
-  SPIN_MUSIC_CATALOG,
-  SpinMusicTrack,
-  LyricsLanguage,
-  SingerVoiceId,
-  SINGER_VOICE_OPTIONS,
-  getActiveMonthMusicInfo,
-  getTrackLyrics,
-} from './XpSpinMusicCatalog';
 import { globalMusicEngine, useGlobalMusic } from '../../utils/globalMusicEngine';
-import { MusicLibraryModal } from './MusicLibraryModal';
 import {
   WORLD_COUNTRIES,
   WorldContinent,
@@ -553,65 +536,18 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
   const [history, setHistory] = useState<XpSpinHistoryRecord[]>(() => loadSpinHistory());
   const [bonusSpins, setBonusSpins] = useState<number>(() => loadBonusXpSpins());
   const [showRatesModal, setShowRatesModal] = useState<boolean>(false);
-  const activeMonthMusicInfo = useMemo(() => getActiveMonthMusicInfo(), []);
-  const [showMusicDrawer, setShowMusicDrawer] = useState<boolean>(false);
-  const [musicDrawerGenre, setMusicDrawerGenre] = useState<string>('month');
-  const [showFullLyricsModal, setShowFullLyricsModal] = useState<boolean>(false);
-  const [phonkCodeInput, setPhonkCodeInput] = useState<string>('');
-  const [phonkCodeFeedback, setPhonkCodeFeedback] = useState<string | null>(null);
+  const [xpCodeInput, setXpCodeInput] = useState<string>('');
+  const [xpCodeFeedback, setXpCodeFeedback] = useState<{ text: string; ok: boolean } | null>(null);
   const music = useGlobalMusic();
   const {
-    zingUrlInput,
-    zingEmbedUrl,
-    zingError,
-    showZingPortalModal,
-    zingPortalLoaded,
     youtubeInput,
     youtubeEmbedUrl,
     youtubeLabel,
     youtubeError,
     youtubeMinimized,
-    musicEnabled,
-    musicMutedByUser,
-    vocalLyricsEnabled,
-    lyricsLanguage,
-    lyricLineIdx,
-    customMusicName,
-    activeTrackId,
   } = music;
   const [wheelStatusText, setWheelStatusText] = useState<string>(
     'Bấm Đóng Dấu XP để khám phá thế giới & thăng cấp!'
-  );
-
-  const storedAuthAccount = useMemo<UserAccount | null>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY_AUTH_USER);
-      return raw ? (JSON.parse(raw) as UserAccount) : null;
-    } catch {
-      return null;
-    }
-  }, [showMusicDrawer]);
-
-  const effectiveIsAdmin = isAdminProp ?? isUserAdmin(storedAuthAccount);
-  const effectivePlan: SubscriptionPlan =
-    subscriptionPlanProp ?? (storedAuthAccount?.plan as SubscriptionPlan) ?? 'free';
-
-  const activeCatalogTrack = useMemo(
-    () =>
-      SPIN_MUSIC_CATALOG.find((t) => t.id === activeTrackId) ||
-      activeMonthMusicInfo.tracks[0] ||
-      SPIN_MUSIC_CATALOG[0],
-    [activeTrackId, activeMonthMusicInfo]
-  );
-
-  const activeCatalogSingers = useMemo(
-    () =>
-      activeCatalogTrack.supportedSingers?.length
-        ? SINGER_VOICE_OPTIONS.filter((v) =>
-            activeCatalogTrack.supportedSingers!.includes(v.id)
-          )
-        : SINGER_VOICE_OPTIONS,
-    [activeCatalogTrack]
   );
 
   const spinTimersRef = useRef<number[]>([]);
@@ -716,111 +652,68 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     };
   }, []);
 
-  const handleChangeLyricsLanguage = (lang: LyricsLanguage) => {
-    globalMusicEngine.setLyricsLanguage(lang);
-  };
-
-  const startBackgroundMusic = () => {
-    globalMusicEngine.startBackgroundMusic();
-  };
-
-  const handleToggleMusic = () => {
-    const res = globalMusicEngine.toggleMusic();
-    setWheelStatusText(res.statusText);
-  };
-
-  const handleChangeSingerVoice = (singerKey: SingerVoiceId) => {
-    const status = globalMusicEngine.changeSinger(singerKey);
-    setWheelStatusText(status);
-  };
-
-  const handleSelectCatalogTrack = (track: SpinMusicTrack) => {
-    const status = globalMusicEngine.selectCatalogTrack(track);
-    setWheelStatusText(status);
-  };
-
-  const handleToggleSpaceMusic = () => {
-    const status = globalMusicEngine.toggleSpaceMusic();
-    if (status) {
-      setWheelStatusText(status);
-    }
-  };
-
-  const getZingMp3Url = (keyword = ''): string => globalMusicEngine.getZingMp3Url(keyword);
-
-  const handleOpenZingPortal = () => {
-    const status = globalMusicEngine.openZingPortal();
-    setWheelStatusText(status);
-  };
-
-  const handleCloseStopZingPortal = () => {
-    const status = globalMusicEngine.closeStopZingPortal();
-    setWheelStatusText(status);
-  };
-
-  const handlePlayZingMp3 = () => {
-    const res = globalMusicEngine.playZingMp3();
-    if (res.ok && res.statusText) {
-      setWheelStatusText(res.statusText);
-    }
-  };
-
-  const handleSwitchNextTrack = () => {
-    const status = globalMusicEngine.switchNextTrack();
-    if (status) {
-      setWheelStatusText(status);
-    }
-  };
-
-  const handleRedeemMusicCode = () => {
-    const code = phonkCodeInput.trim().toUpperCase();
-    if (!code) {
-      setPhonkCodeFeedback('Nhập mã: PHONKMAX10, BRASIL, HERMOSA, VUTRU, LOFI hoặc SIUUU');
-      return;
-    }
-
-    if (code === 'SIUUU' || code === 'SIU' || code === 'CR7' || code === 'RONALDO') {
-      setPhonkCodeFeedback('👑 Kích hoạt thử nghiệm Thần Thoại CR7 SIUUUU!');
-      setPhonkCodeInput('');
-      triggerRonaldoSiuCelebration(6800, {
-        name: 'Cristiano Ronaldo #7 (SIUUU Edition)',
-        xpBonus: 2000,
+  const handleRedeemXpCode = () => {
+    const normalized = xpCodeInput.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!normalized) {
+      setXpCodeFeedback({
+        ok: false,
+        text: 'Vui lòng nhập mã code bí mật để nhận XP!',
       });
       return;
     }
 
-    const codeTrackMap: Record<string, string> = {
-      PHONKMAX10: 'phonk-drift-max10',
-      PHONK: 'phonk-drift-max10',
-      DRIFT: 'phonk-drift-max10',
-      BRASIL: 'phonk-brazilian-bass',
-      PHONKBRASIL: 'phonk-brazilian-bass',
-      HERMOSA: 'hermosa',
-      SAYHI: 'hermosa',
-      LOFI: 'lofi-chill-thu-gian',
-      CHILL: 'lofi-chill-thu-gian',
-      VUTRU: 'space-cosmic-ambient',
-      SPACE: 'space-cosmic-ambient',
-      COSMIC: 'space-cosmic-ambient',
+    const XP_SECRET_CODES: Record<string, number> = {
+      '2412': 1000,
+      'mạc khánh duy': 2412,
+      'duykobell': 3000,
     };
 
-    const matchedTrackId = codeTrackMap[code];
-    const matchedTrack = matchedTrackId
-      ? SPIN_MUSIC_CATALOG.find((t) => t.id === matchedTrackId)
-      : undefined;
-
-    if (matchedTrack) {
-      handleSelectCatalogTrack(matchedTrack);
-      setPhonkCodeFeedback(`⚡ Đã mở & phát: ${matchedTrack.title} (${matchedTrack.bpm} BPM)`);
-      setPhonkCodeInput('');
-    } else {
-      setPhonkCodeFeedback('Mã gợi ý: PHONKMAX10, BRASIL, HERMOSA, VUTRU, LOFI, SIUUU');
+    const rewardXp = XP_SECRET_CODES[normalized];
+    if (!rewardXp) {
+      setXpCodeFeedback({
+        ok: false,
+        text: '❌ Mã code chưa chính xác, hãy tự tìm mã bí mật nhé!',
+      });
+      return;
     }
-  };
 
-  const handleUploadCustomMusicFile = (file: File) => {
-    const status = globalMusicEngine.uploadCustomMusicFile(file);
-    setWheelStatusText(status);
+    const current = loadStudentAchievements();
+    const prevLv = calculateLevel(current.totalXp).level;
+    const nextTotalXp = current.totalXp + rewardXp;
+    const nextLvInfo = calculateLevel(nextTotalXp);
+
+    const updated: StudentAchievementStats = {
+      ...current,
+      totalXp: nextTotalXp,
+      level: nextLvInfo.level,
+      levelTitle: nextLvInfo.title,
+      nextLevelXp: nextLvInfo.nextLevelXp,
+    };
+    saveStudentAchievements(updated);
+    setStats(updated);
+    setSessionXpEarned((prev) => prev + rewardXp);
+    setXpCodeInput('');
+
+    if (nextLvInfo.level > prevLv) {
+      setLevelUpNotice({
+        prevLevel: prevLv,
+        newLevel: nextLvInfo.level,
+        newTitle: nextLvInfo.title,
+        xpGained: rewardXp,
+      });
+      setWheelStatusText(`LÊN CẤP ${nextLvInfo.level}! (+${rewardXp.toLocaleString()} XP)`);
+      celebrateMilestone();
+    } else {
+      setLevelUpNotice(null);
+      setWheelStatusText(`Nhận thành công +${rewardXp.toLocaleString()} XP từ mã code!`);
+    }
+
+    launchGoldenStarBurst();
+    soundEffects.playCheckInReward();
+    setXpCodeFeedback({
+      ok: true,
+      text: `🎉 Nhập code thành công! Bạn nhận được +${rewardXp.toLocaleString()} XP!`,
+    });
   };
 
   const handleSelectCountry = (countryCode: string) => {
@@ -1107,9 +1000,6 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         ? `Đang đóng dấu hộ chiếu ${activeCountry.flag} ${activeCountry.name}...`
         : 'Đang đóng dấu Năng Lượng Max10...'
     );
-    if (!musicEnabled && !musicMutedByUser) {
-      startBackgroundMusic();
-    }
     setSpinCount((c) => {
       const next = c + 1;
       saveSpinCount(next);
@@ -1149,9 +1039,6 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
         ? `Đang khám phá nhanh 5 lượt tại ${activeCountry.flag} ${activeCountry.name}...`
         : 'Đang đóng dấu nhanh 5 lượt...'
     );
-    if (!musicEnabled && !musicMutedByUser) {
-      startBackgroundMusic();
-    }
     setSpinCount((c) => {
       const next = c + 5;
       saveSpinCount(next);
@@ -1201,19 +1088,34 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
       ? 'from-emerald-600 via-teal-600 to-sky-600'
       : 'from-indigo-600 via-teal-600 to-emerald-600';
 
-  // Helper for Dark Arena Neon Rarity Card Styles (Treasure Suitcase feel)
+  // Helper for AAA 3D Glassmorphism Rarity Card Styles (defined in src/index.css)
   const getArenaRarityCardStyle = (rarity: GiftRarity) => {
     switch (rarity) {
       case 'mythic':
-        return 'border-emerald-400 bg-gradient-to-b from-emerald-500/25 via-teal-900/60 to-amber-500/20 shadow-[0_0_18px_rgba(52,211,153,0.6),inset_0_0_12px_rgba(251,191,36,0.28)]';
+        return 'aaa-item-card aaa-rarity-mythic';
       case 'legendary':
-        return 'border-orange-400 bg-gradient-to-b from-orange-500/25 via-amber-900/50 to-slate-950 shadow-[0_0_16px_rgba(251,146,60,0.52)]';
+        return 'aaa-item-card aaa-rarity-legendary';
       case 'super_rare':
-        return 'border-purple-400 bg-gradient-to-b from-purple-500/25 via-fuchsia-950/55 to-slate-950 shadow-[0_0_14px_rgba(192,132,252,0.5)]';
+        return 'aaa-item-card aaa-rarity-super_rare';
       case 'rare':
-        return 'border-sky-400/85 bg-gradient-to-b from-sky-500/20 via-sky-950/55 to-slate-950 shadow-[0_0_10px_rgba(56,189,248,0.35)]';
+        return 'aaa-item-card aaa-rarity-rare';
       default:
-        return 'border-slate-500/70 bg-gradient-to-b from-slate-700/35 to-slate-950';
+        return 'aaa-item-card aaa-rarity-common';
+    }
+  };
+
+  const getArenaRarityTextClass = (rarity: GiftRarity) => {
+    switch (rarity) {
+      case 'mythic':
+        return 'text-orange-300 drop-shadow-[0_0_8px_rgba(251,146,60,0.75)]';
+      case 'legendary':
+        return 'text-amber-300 drop-shadow-[0_0_8px_rgba(250,204,21,0.7)]';
+      case 'super_rare':
+        return 'text-fuchsia-300 drop-shadow-[0_0_8px_rgba(217,70,239,0.7)]';
+      case 'rare':
+        return 'text-sky-300';
+      default:
+        return 'text-slate-300';
     }
   };
 
@@ -1221,63 +1123,82 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
     <div
       className={
         variant === 'modal'
-          ? `relative z-10 w-full max-w-5xl rounded-3xl border shadow-2xl overflow-hidden transition-all my-auto select-none backdrop-blur-2xl ${
-              showRonaldoSiu ? 'animate-cr7-shake ring-4 ring-emerald-400/80' : ''
-            } bg-slate-950 border-emerald-400/25 text-slate-100`
-          : `w-full max-w-6xl mx-auto p-3 sm:p-5 space-y-4 select-none ${
+          ? `relative z-10 w-full max-w-5xl rounded-[26px] border border-white/15 bg-[#090d16] text-slate-100 shadow-[0_30px_90px_rgba(0,0,0,0.9)] overflow-hidden transition-all my-auto select-none font-['Plus_Jakarta_Sans','Be_Vietnam_Pro',sans-serif] ${
+              showRonaldoSiu ? 'animate-cr7-shake ring-4 ring-orange-400/80' : ''
+            }`
+          : `relative overflow-hidden w-full max-w-6xl mx-auto rounded-[28px] bg-[#090d16] text-slate-100 border border-white/10 p-4 sm:p-6 lg:p-7 space-y-6 select-none shadow-[0_28px_80px_rgba(0,0,0,0.85)] font-['Plus_Jakarta_Sans','Be_Vietnam_Pro',sans-serif] ${
               showRonaldoSiu ? 'animate-cr7-shake' : ''
             }`
       }
     >
-      {/* 1. LEVEL CARD (THẺ CẤP ĐỘ) WITH GRADIENT, 3D SHIELD MEDAL & SHIMMER XP BAR */}
+      {/* AURORA AMBIENT GLOW BACKDROP */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-32 -left-24 w-[460px] h-[460px] rounded-full bg-cyan-500/18 blur-[125px]" />
+        <div className="absolute top-[18%] -right-28 w-[500px] h-[500px] rounded-full bg-violet-600/20 blur-[135px]" />
+        <div className="absolute -bottom-32 left-[28%] w-[460px] h-[420px] rounded-full bg-orange-500/12 blur-[130px]" />
+        <div
+          className="absolute inset-0 opacity-[0.04]"
+          style={{
+            backgroundImage:
+              'radial-gradient(rgba(255,255,255,0.65) 1px, transparent 1px)',
+            backgroundSize: '26px 26px',
+          }}
+        />
+      </div>
+
+      {/* 1. AAA GLASSMORPHISM LEVEL CARD */}
       <div
-        className={`relative overflow-hidden bg-gradient-to-r ${headerGradient} text-white ${
+        className={`relative z-10 overflow-hidden aaa-glass-panel text-white ${
           variant === 'page'
-            ? 'rounded-3xl p-5 sm:p-6 shadow-[0_18px_40px_-12px_rgba(14,165,233,0.4)] border border-white/25'
-            : 'px-5 py-5 border-b border-white/15'
+            ? 'rounded-[24px] p-5 sm:p-7'
+            : 'px-6 py-5 border-b border-white/12'
         }`}
       >
-        {/* Ambient light reflection */}
+        {/* Subtle Mode Accent Wash */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-16 w-80 h-80 rounded-full bg-white/15 blur-3xl"
+          className={`pointer-events-none absolute inset-0 opacity-20 bg-gradient-to-r ${headerGradient}`}
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-emerald-300/15 blur-3xl"
+          className="pointer-events-none absolute -top-24 -right-12 w-72 h-72 rounded-full bg-cyan-400/15 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -left-12 w-72 h-72 rounded-full bg-violet-500/20 blur-3xl"
         />
 
         {variant === 'modal' && onClose && (
           <button
             type="button"
             onClick={handleClose}
-            className="absolute top-4 right-4 z-20 p-2 rounded-xl bg-black/30 hover:bg-black/50 text-white transition-colors cursor-pointer"
+            className="absolute top-4 right-4 z-20 p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white transition-colors cursor-pointer"
             aria-label="Đóng màn hình quay XP lên cấp"
           >
             <X className="w-4 h-4" />
           </button>
         )}
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           {/* Left: Cosmic XP Progress Ring Badge + Title */}
-          <div className="flex items-center gap-4 min-w-0">
+          <div className="flex items-center gap-4 sm:gap-5 min-w-0">
             {/* Cosmic Circular Progress Level Ring */}
-            <div className="relative w-[76px] h-[76px] sm:w-[82px] sm:h-[82px] shrink-0 flex items-center justify-center rounded-full bg-[#130724] shadow-[0_0_24px_rgba(168,85,247,0.55)]">
+            <div className="relative w-[80px] h-[80px] sm:w-[86px] sm:h-[86px] shrink-0 flex items-center justify-center rounded-full bg-[#070b14] shadow-[0_0_28px_rgba(56,189,248,0.35),0_0_48px_rgba(168,85,247,0.28)] border border-white/10">
               <svg viewBox="0 0 84 84" className="w-full h-full -rotate-90">
                 <defs>
                   <linearGradient id="cosmicXpRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#c084fc" />
-                    <stop offset="55%" stopColor="#ec4899" />
-                    <stop offset="100%" stopColor="#fde047" />
+                    <stop offset="0%" stopColor="#38bdf8" />
+                    <stop offset="52%" stopColor="#a855f7" />
+                    <stop offset="100%" stopColor="#facc15" />
                   </linearGradient>
                 </defs>
                 <circle
                   cx="42"
                   cy="42"
                   r="36"
-                  fill="#130724"
-                  stroke="rgba(168, 85, 247, 0.25)"
-                  strokeWidth="7"
+                  fill="#090d16"
+                  stroke="rgba(255, 255, 255, 0.08)"
+                  strokeWidth="6.5"
                 />
                 <circle
                   cx="42"
@@ -1285,7 +1206,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   r="36"
                   fill="none"
                   stroke="url(#cosmicXpRingGrad)"
-                  strokeWidth="7"
+                  strokeWidth="6.5"
                   strokeLinecap="round"
                   strokeDasharray={2 * Math.PI * 36}
                   strokeDashoffset={2 * Math.PI * 36 * (1 - Math.max(4, xpProgressPct) / 100)}
@@ -1293,27 +1214,27 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-[8px] font-black uppercase tracking-widest text-purple-300 leading-none">
+                <span className="text-[8px] font-bold uppercase tracking-widest text-cyan-300/90 leading-none">
                   CẤP ĐỘ
                 </span>
-                <span className="text-base sm:text-lg font-black text-white tabular-nums leading-tight drop-shadow">
+                <span className="text-lg sm:text-xl font-extrabold text-white tabular-nums leading-tight drop-shadow">
                   {levelInfo.isMaxLevel ? 'MAX' : levelInfo.level}
                 </span>
-                <span className="text-[9px] font-extrabold text-pink-300 tabular-nums leading-none">
+                <span className="text-[9px] font-bold text-amber-300 tabular-nums leading-none">
                   {xpProgressPct}%
                 </span>
               </div>
             </div>
 
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-white/90">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-300">
                 <span className="inline-flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-amber-300 fill-amber-300/30 shrink-0" />
+                  <Shield className="w-3.5 h-3.5 text-amber-300 fill-amber-300/20 shrink-0" />
                   {spinMode === 'holiday' ? (
                     <button
                       type="button"
                       onClick={() => openHolidayShowcasePage(selectedHolidayId)}
-                      className="inline-flex items-center gap-1.5 hover:underline cursor-pointer text-amber-200"
+                      className="inline-flex items-center gap-1.5 hover:underline cursor-pointer text-amber-200 font-bold"
                       title={`Xem trang giới thiệu riêng về ${activeHolidayProfile.shortName}`}
                     >
                       <span>{activeHolidayProfile.emoji}</span>
@@ -1330,35 +1251,38 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                         name={activeCountry.name}
                         size="xs"
                       />
-                      <span>
+                      <span className="text-white font-bold">
                         {activeCountry.name} ({activeCountry.code})
                       </span>
                     </span>
                   ) : (
-                    <span>Năng Lượng Max10 · Thăng Cấp</span>
+                    <span className="text-cyan-200 font-bold">Năng Lượng Max10 · Thăng Cấp</span>
                   )}
                 </span>
-                <span aria-hidden="true">·</span>
-                <span>{userName || 'Bạn học'}</span>
+                <span aria-hidden="true" className="text-white/30">·</span>
+                <span className="text-white/90 font-bold">{userName || 'Bạn học'}</span>
                 {bonusSpins > 0 && (
                   <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-black text-amber-200 tabular-nums">
+                    <span aria-hidden="true" className="text-white/30">·</span>
+                    <span className="font-extrabold text-amber-300 tabular-nums">
                       🎟️ {bonusSpins} lượt thưởng Mini game
                     </span>
                   </>
                 )}
               </div>
 
-              <h2 className="text-lg sm:text-2xl font-black tracking-tight truncate drop-shadow-xs">
-                Lv.{formatLevelLabel(levelInfo.level)} - {levelInfo.title}
+              <h2 className="text-xl sm:text-[26px] font-extrabold tracking-tight truncate text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]">
+                Lv.{formatLevelLabel(levelInfo.level)} — {levelInfo.title}
               </h2>
 
-              <div className="text-xs text-white/90 tabular-nums flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+              <div className="text-xs sm:text-[13px] text-slate-300 tabular-nums flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span>
-                  Tổng XP: <strong className="text-amber-200">{stats.totalXp.toLocaleString()} XP</strong>
+                  Tổng XP:{' '}
+                  <strong className="text-cyan-300 font-extrabold">
+                    {stats.totalXp.toLocaleString()} XP
+                  </strong>
                 </span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="text-white/25">·</span>
                 <span>
                   {levelInfo.isMaxLevel
                     ? `Đã đạt mốc tối đa Cấp ${MAX_LEVEL}!`
@@ -1369,12 +1293,12 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
           </div>
 
           {/* Right: Quick Action + Today Telemetry */}
-          <div className="flex flex-wrap items-center gap-3 shrink-0 pr-6 sm:pr-0">
-            <div className="text-right hidden sm:block tabular-nums">
-              <div className="text-[11px] text-white/80 font-semibold">
-                Hôm nay: <strong className="text-white">{spinCount} lượt</strong>
+          <div className="flex flex-wrap items-center gap-3.5 shrink-0 pr-6 sm:pr-0">
+            <div className="text-right hidden sm:block tabular-nums px-3.5 py-2 rounded-2xl bg-white/[0.04] border border-white/10">
+              <div className="text-[11px] text-slate-300 font-medium">
+                Hôm nay: <strong className="text-white font-bold">{spinCount} lượt</strong>
               </div>
-              <div className="text-xs font-black text-amber-200">
+              <div className="text-xs font-extrabold text-amber-300 mt-0.5">
                 Phiên này: +{sessionXpEarned.toLocaleString()} XP
               </div>
             </div>
@@ -1383,29 +1307,35 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateToTab('group')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-extrabold text-white transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 hover:border-cyan-400/50 text-xs font-bold text-white transition-all cursor-pointer whitespace-nowrap shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
               >
-                <Compass className="w-3.5 h-3.5" />
+                <Compass className="w-4 h-4 text-cyan-300" />
                 <span>Thi đấu Cộng đồng</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Thicker Smooth XP Progress Bar with Shimmer Beam */}
-        <div className="relative z-10 mt-4">
-          <div className="flex items-center justify-between text-[11px] font-extrabold text-white/90 mb-1.5 tabular-nums">
-            <span>Tiến trình thăng cấp</span>
-            <span>{xpProgressPct}%</span>
+        {/* Smooth Multi-Stop Gradient XP Progress Bar with Glowing Leading Edge */}
+        <div className="relative z-10 mt-5">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-200 mb-2 tabular-nums">
+            <span className="tracking-wide text-slate-300">Tiến trình thăng cấp</span>
+            <span className="text-cyan-300 font-extrabold">{xpProgressPct}%</span>
           </div>
-          <div className="w-full h-4 rounded-full bg-slate-950/40 p-0.5 border border-white/20 overflow-hidden shadow-inner">
+          <div className="relative w-full h-3.5 rounded-full bg-[#05080f]/90 p-0.5 border border-white/12 shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)]">
             <div
-              className="relative h-full rounded-full bg-gradient-to-r from-amber-300 via-emerald-300 to-cyan-200 transition-all duration-700 overflow-hidden shadow-[0_0_12px_rgba(167,243,208,0.85)]"
+              className="relative h-full rounded-full bg-gradient-to-r from-violet-500 via-cyan-400 to-amber-300 transition-all duration-700 shadow-[0_0_18px_rgba(56,189,248,0.65)]"
               style={{ width: `${Math.max(4, xpProgressPct)}%` }}
             >
-              <div
+              <div className="absolute inset-0 rounded-full overflow-hidden">
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-xp-shimmer"
+                />
+              </div>
+              <span
                 aria-hidden="true"
-                className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/75 to-transparent animate-xp-shimmer"
+                className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white shadow-[0_0_10px_#ffffff,0_0_22px_#38bdf8,0_0_34px_#facc15]"
               />
             </div>
           </div>
@@ -1414,7 +1344,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
       {/* Inline Level-Up Alert */}
       {levelUpNotice && (
-        <div className="mx-1 px-4 py-2.5 rounded-2xl border border-emerald-400/50 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+        <div className="relative z-10 px-5 py-3 rounded-2xl aaa-glass-subpanel border-emerald-400/45 text-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
           <span className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 shrink-0" />
             <span>
@@ -1422,41 +1352,31 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               {formatLevelLabel(levelUpNotice.newLevel)} ({levelUpNotice.newTitle})
             </span>
           </span>
-          <span className="tabular-nums font-black">
+          <span className="tabular-nums font-black text-amber-300">
             +{levelUpNotice.xpGained.toLocaleString()} XP
           </span>
         </div>
       )}
 
-      {/* 2. DARK ARENA STAGE ("SÂN KHẤU SĂN QUÀ ĐÊM") */}
+      {/* 2. AAA DARK GAMING STAGE */}
       <div
-        className={`relative overflow-hidden bg-slate-900 text-slate-100 border border-amber-400/25 shadow-[0_24px_60px_-14px_rgba(2,6,23,0.9)] ${
-          variant === 'page' ? 'rounded-3xl p-4 sm:p-6' : 'p-4 sm:p-5 max-h-[68vh] overflow-y-auto'
+        className={`relative z-10 overflow-hidden aaa-glass-panel text-slate-100 ${
+          variant === 'page' ? 'rounded-[24px] p-4 sm:p-6' : 'p-4 sm:p-5 max-h-[68vh] overflow-y-auto'
         }`}
       >
-        {/* Radial Center Spotlight Glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(circle at 38% 52%, rgba(16,185,129,0.2) 0%, rgba(14,165,233,0.1) 36%, rgba(15,23,42,0.98) 74%)',
-          }}
-        />
-
-        <div className="relative z-10 space-y-5">
+        <div className="relative z-10 space-y-6">
           {/* Top Arena Bar: Monthly Holiday Gifts + Searchable Country Picker (196 Countries) + Energy Mode */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
-            <div className="flex flex-wrap items-center gap-2 relative" ref={countryDropdownRef}>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+            <div className="flex flex-wrap items-center gap-2.5 relative" ref={countryDropdownRef}>
               {/* Month-Based Holiday Gift Mode Trigger */}
               <button
                 type="button"
                 disabled={isSpinning}
                 onClick={() => handleSelectHolidaySpin(selectedHolidayId)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap border ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap border ${
                   spinMode === 'holiday'
-                    ? `bg-gradient-to-r ${activeHolidayProfile.heroGradient} text-white border-amber-200/80 shadow-[0_0_20px_rgba(251,191,36,0.45)]`
-                    : 'bg-slate-800/90 hover:bg-slate-800 text-amber-200 border-amber-400/35'
+                    ? `bg-gradient-to-r ${activeHolidayProfile.heroGradient} text-white border-amber-200/75 shadow-[0_0_24px_rgba(251,191,36,0.4)]`
+                    : 'bg-white/[0.04] hover:bg-white/[0.09] text-amber-200 border-white/12'
                 }`}
               >
                 <HolidayMax10Avatar
@@ -1472,7 +1392,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               </button>
 
               {monthHolidayProfiles.length > 1 && (
-                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-800/90 border border-white/10">
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/10">
                   {monthHolidayProfiles.map((hp) => {
                     const isActiveH = spinMode === 'holiday' && selectedHolidayId === hp.holidayId;
                     return (
@@ -1481,9 +1401,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                         type="button"
                         disabled={isSpinning}
                         onClick={() => handleSelectHolidaySpin(hp.holidayId)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
                           isActiveH
-                            ? 'bg-amber-400 text-slate-950'
+                            ? 'bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 shadow-sm'
                             : 'text-slate-300 hover:bg-white/10'
                         }`}
                       >
@@ -1499,10 +1419,10 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 type="button"
                 disabled={isSpinning}
                 onClick={() => setShowCountryDropdown((v) => !v)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap border ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap border ${
                   spinMode === 'country'
-                    ? 'bg-gradient-to-r from-amber-300 via-yellow-300 to-emerald-300 text-slate-950 border-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.45)]'
-                    : 'bg-slate-800/90 hover:bg-slate-800 text-slate-100 border-white/15'
+                    ? 'bg-gradient-to-r from-amber-300 via-yellow-300 to-emerald-300 text-slate-950 border-amber-200 shadow-[0_0_22px_rgba(251,191,36,0.42)]'
+                    : 'bg-white/[0.04] hover:bg-white/[0.09] text-slate-100 border-white/12'
                 }`}
               >
                 <Globe className="w-4 h-4 shrink-0" />
@@ -1513,7 +1433,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   size="sm"
                 />
                 <span>{activeCountry.name}</span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded-md bg-slate-950/20">
+                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-black/25">
                   <CountryFlag
                     code={activeCountry.code}
                     flag={activeCountry.flag}
@@ -1522,7 +1442,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   />
                   <span>{activeCountry.code}</span>
                 </span>
-                <span className="hidden sm:inline text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-950/15">
+                <span className="hidden sm:inline text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-black/20">
                   {activeCountry.continent}
                 </span>
                 <ChevronDown
@@ -1534,10 +1454,10 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 type="button"
                 disabled={isSpinning}
                 onClick={() => handleSelectMode('xp')}
-                className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
                   spinMode === 'xp'
-                    ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-[0_0_16px_rgba(52,211,153,0.45)]'
-                    : 'bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-white/10'
+                    ? 'bg-gradient-to-r from-cyan-400 to-emerald-300 text-slate-950 border-cyan-200 shadow-[0_0_20px_rgba(56,189,248,0.45)]'
+                    : 'bg-white/[0.04] hover:bg-white/[0.09] text-slate-200 border-white/12'
                 }`}
               >
                 <Zap className="w-3.5 h-3.5 fill-current" />
@@ -1547,7 +1467,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               <button
                 type="button"
                 onClick={() => openHolidayShowcasePage(selectedHolidayId)}
-                className="px-3 py-2 rounded-xl text-xs font-extrabold bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/45 text-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500/12 hover:bg-rose-500/22 border border-rose-400/35 text-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 title={`Xem trang giới thiệu riêng về ${activeHolidayProfile.shortName}`}
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
@@ -1556,11 +1476,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
               {/* Searchable 196-Country Picker Dropdown */}
               {showCountryDropdown && (
-                <div className="absolute left-0 top-full mt-2 z-50 w-[min(92vw,420px)] rounded-2xl bg-slate-950 border border-amber-400/40 shadow-[0_24px_56px_rgba(0,0,0,0.85)] overflow-hidden">
-                  <div className="p-3 bg-gradient-to-r from-emerald-950 via-slate-900 to-sky-950 border-b border-white/10 space-y-2.5">
+                <div className="absolute left-0 top-full mt-2 z-50 w-[min(92vw,420px)] rounded-2xl bg-[#0b101d]/95 backdrop-blur-2xl border border-white/15 shadow-[0_28px_70px_rgba(0,0,0,0.9)] overflow-hidden">
+                  <div className="p-3.5 bg-gradient-to-r from-cyan-950/70 via-[#0d1424] to-violet-950/70 border-b border-white/10 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-black text-amber-200 flex items-center gap-1.5">
-                        <Globe className="w-4 h-4 text-emerald-400" />
+                      <span className="text-xs font-extrabold text-amber-200 flex items-center gap-1.5">
+                        <Globe className="w-4 h-4 text-cyan-400" />
                         <span>Vòng Quanh Thế Giới ({WORLD_COUNTRIES.length} Quốc Gia)</span>
                       </span>
                       <button
@@ -1582,7 +1502,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                         onChange={(e) => setCountrySearchQuery(e.target.value)}
                         placeholder="Tìm Việt Nam, Nhật Bản, Pháp, Mỹ, Brazil..."
                         autoFocus
-                        className="w-full pl-8 pr-8 py-2 rounded-xl bg-slate-900 border border-white/15 focus:border-emerald-400 outline-none text-xs text-white placeholder:text-slate-400"
+                        className="w-full pl-8 pr-8 py-2 rounded-xl bg-[#060a13] border border-white/15 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-400"
                       />
                       {countrySearchQuery && (
                         <button
@@ -1607,8 +1527,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                             onClick={() => setCountryContinentFilter(cont)}
                             className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
                               active
-                                ? 'bg-emerald-400 text-slate-950'
-                                : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
+                                ? 'bg-cyan-400 text-slate-950'
+                                : 'bg-white/[0.06] text-slate-300 hover:bg-white/12'
                             }`}
                           >
                             {cont === 'all' ? 'Tất cả (196)' : cont}
@@ -1634,8 +1554,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                             onClick={() => handleSelectCountry(country.code)}
                             className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                               isSelected
-                                ? 'bg-emerald-500/20 border border-emerald-400/60 text-white'
-                                : 'hover:bg-slate-800/80 border border-transparent text-slate-200'
+                                ? 'bg-cyan-500/20 border border-cyan-400/60 text-white'
+                                : 'hover:bg-white/[0.06] border border-transparent text-slate-200'
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
@@ -1648,7 +1568,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                               <div className="min-w-0">
                                 <div className="text-xs font-extrabold flex items-center gap-1.5 flex-wrap">
                                   <span className="truncate">{country.name}</span>
-                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800/95 border border-white/15 text-[10px] font-black text-amber-200 shrink-0">
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/15 text-[10px] font-black text-amber-200 shrink-0">
                                     <CountryFlag
                                       code={country.code}
                                       flag={country.flag}
@@ -1668,7 +1588,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                                 </div>
                               </div>
                             </div>
-                            {isSelected && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                            {isSelected && <Check className="w-4 h-4 text-cyan-400 shrink-0" />}
                           </button>
                         );
                       })
@@ -1679,17 +1599,17 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
             </div>
 
             {/* Compact Drop Rate Summary Line + Info Trigger */}
-            <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-300">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
               <span className="hidden xl:inline text-slate-400 tabular-nums">
-                Thần Thoại <strong className="text-emerald-400">0,5%</strong> · Huyền Thoại{' '}
-                <strong className="text-amber-400">10%</strong> · Siêu Hiếm{' '}
-                <strong className="text-purple-400">15%</strong> · Đã mở Thần Thoại:{' '}
-                <strong className="text-emerald-300">{mythicCount}</strong>
+                Thần Thoại <strong className="text-orange-400">0,5%</strong> · Huyền Thoại{' '}
+                <strong className="text-amber-300">10%</strong> · Siêu Hiếm{' '}
+                <strong className="text-fuchsia-300">15%</strong> · Đã mở Thần Thoại:{' '}
+                <strong className="text-orange-300">{mythicCount}</strong>
               </span>
               <button
                 type="button"
                 onClick={() => setShowRatesModal((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/95 hover:bg-slate-700 border border-amber-400/30 text-amber-200 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-amber-200 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Info className="w-3.5 h-3.5 text-amber-300" />
                 <span>Xem tỷ lệ rơi quà (i)</span>
@@ -1699,7 +1619,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
           {/* Collapsible Compact Drop Rates Drawer */}
           {showRatesModal && (
-            <div className="p-3.5 rounded-2xl bg-slate-950/90 border border-amber-400/35 shadow-xl space-y-2.5 animate-in fade-in duration-150">
+            <div className="p-4 rounded-2xl aaa-glass-subpanel border-white/15 space-y-3 animate-in fade-in duration-150">
               <div className="flex items-center justify-between text-xs font-extrabold text-amber-200">
                 <span className="flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-300" />
@@ -1729,8 +1649,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   </span>
                 </span>
                 <div className="flex items-center gap-3">
-                  <span className="text-[11px] text-slate-400 tabular-nums">
-                    Thần Thoại đã mở: <strong className="text-emerald-400">{mythicCount}</strong>
+                  <span className="text-[11px] text-slate-300 tabular-nums">
+                    Thần Thoại đã mở: <strong className="text-orange-300">{mythicCount}</strong>
                   </span>
                   <button
                     type="button"
@@ -1742,13 +1662,13 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
                 {RARITY_TIERS.map((tier) => (
                   <div
                     key={tier.id}
-                    className={`px-2 py-2 rounded-xl border ${getArenaRarityCardStyle(tier.id)}`}
+                    className={`px-2.5 py-2.5 ${getArenaRarityCardStyle(tier.id)}`}
                   >
-                    <div className={`text-sm font-black tabular-nums ${tier.textClass}`}>
+                    <div className={`text-sm font-black tabular-nums ${getArenaRarityTextClass(tier.id)}`}>
                       {tier.rateLabel}
                     </div>
                     <div className="text-[11px] font-bold text-white truncate">{tier.label}</div>
@@ -1758,28 +1678,28 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
             </div>
           )}
 
-          {/* BALANCED 2-COLUMN ARENA: WORLD PASSPORT (LEFT) + COUNTRY TREASURE SUITCASE (RIGHT) */}
+          {/* BALANCED 2-COLUMN ARENA: PASSPORT GLASS PANEL (LEFT) + TREASURE SUITCASE 3D CARDS (RIGHT) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* LEFT COLUMN: HỘ CHIẾU QUYỀN LỰC / BÀN CỜ DU HÀNH THẾ GIỚI */}
-            <div className="lg:col-span-5 flex flex-col items-center justify-center">
+            {/* LEFT COLUMN: HỘ CHIẾU QUYỀN LỰC + YOUTUBE + XP CODE */}
+            <div className="lg:col-span-5 flex flex-col items-center justify-center space-y-4">
               <div
-                className={`relative w-full max-w-[380px] rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-[#0c1b36] via-[#0f172a] to-[#082425] border-2 border-amber-400/45 shadow-[0_20px_46px_rgba(0,0,0,0.7),inset_0_0_24px_rgba(251,191,36,0.08)] overflow-hidden ${
+                className={`relative w-full max-w-[400px] rounded-[24px] p-5 sm:p-6 aaa-glass-panel overflow-hidden ${
                   stampImpact ? 'animate-passport-shake' : ''
                 }`}
               >
-                {/* Stitched inner passport frame */}
+                {/* Luminous frosted inner hairline border */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-2.5 rounded-2xl border border-dashed border-amber-300/25"
+                  className="pointer-events-none absolute inset-2.5 rounded-[18px] border border-white/[0.07]"
                 />
 
                 {/* Top Passport Gold Header */}
-                <div className="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-amber-300/20">
-                  <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-300">
-                    <Plane className="w-3.5 h-3.5 text-emerald-300" />
+                <div className="relative z-10 flex items-center justify-between gap-2 pb-3.5 border-b border-white/10">
+                  <div className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-widest text-amber-300">
+                    <Plane className="w-4 h-4 text-cyan-300" />
                     <span>HỘ CHIẾU QUYỀN LỰC · MAX10</span>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/35 text-[10px] font-black text-amber-200 tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/15 text-[10px] font-extrabold text-amber-200 tabular-nums">
                     {spinMode === 'holiday' ? (
                       <span>
                         {activeHolidayProfile.emoji} LỄ {activeHolidayProfile.monthLabel.toUpperCase()}
@@ -1804,9 +1724,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 {phase === 'result' && bestWonItem && (
                   <div
                     key={bestWonItem.id + spinCount}
-                    className="pointer-events-none absolute top-12 right-4 z-20 animate-stamp-slam"
+                    className="pointer-events-none absolute top-14 right-4 z-20 animate-stamp-slam"
                   >
-                    <div className="px-2.5 py-1.5 rounded-xl border-2 border-dashed border-emerald-400/90 bg-emerald-950/85 text-center shadow-[0_0_16px_rgba(16,185,129,0.55)]">
+                    <div className="px-3 py-1.5 rounded-xl border border-emerald-400/75 bg-emerald-950/85 backdrop-blur-md text-center shadow-[0_0_22px_rgba(16,185,129,0.55)]">
                       <div className="text-[9px] font-black uppercase tracking-wider text-emerald-300 inline-flex items-center justify-center gap-1">
                         {spinMode === 'holiday' ? (
                           <span>ĐÃ NHẬN QUÀ LỄ · {activeHolidayProfile.emoji}</span>
@@ -1832,7 +1752,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 )}
 
                 {/* Country / Holiday / Mode Emblem Centerpiece */}
-                <div className="relative z-10 flex items-center gap-3.5 py-3.5">
+                <div className="relative z-10 flex items-center gap-4 py-4">
                   {spinMode === 'holiday' ? (
                     <HolidayMax10Avatar
                       holiday={activeHolidayProfile}
@@ -1842,7 +1762,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       onClick={() => openHolidayShowcasePage(selectedHolidayId)}
                     />
                   ) : (
-                    <div className="relative w-16 h-16 sm:w-[70px] sm:h-[70px] shrink-0 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 border-2 border-amber-300/50 shadow-[0_8px_20px_rgba(0,0,0,0.6)] flex items-center justify-center">
+                    <div className="relative w-16 h-16 sm:w-[74px] sm:h-[74px] shrink-0 rounded-2xl bg-white/[0.05] border border-white/15 shadow-[0_10px_24px_rgba(0,0,0,0.55)] flex items-center justify-center">
                       {spinMode === 'country' ? (
                         <CountryFlag
                           code={activeCountry.code}
@@ -1851,17 +1771,17 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           size="xl"
                         />
                       ) : (
-                        <Zap className="w-9 h-9 text-emerald-400 fill-emerald-400/30" />
+                        <Zap className="w-9 h-9 text-cyan-400 fill-cyan-400/25" />
                       )}
                     </div>
                   )}
 
                   <div className="min-w-0 space-y-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
                       {spinMode === 'holiday' ? (
-                        <Calendar className="w-3 h-3 shrink-0" />
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
                       ) : (
-                        <MapPin className="w-3 h-3 shrink-0" />
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
                       )}
                       <span className="truncate">
                         {spinMode === 'holiday'
@@ -1871,7 +1791,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           : 'Đấu Trường Tri Thức Max10'}
                       </span>
                     </div>
-                    <h3 className="text-lg sm:text-xl font-black text-white leading-tight flex items-center gap-2 flex-wrap">
+                    <h3 className="text-lg sm:text-xl font-extrabold text-white leading-tight flex items-center gap-2 flex-wrap">
                       {spinMode === 'holiday' ? (
                         <button
                           type="button"
@@ -1887,7 +1807,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                         </span>
                       )}
                       {spinMode === 'country' && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/35 text-[11px] font-black text-amber-200 shrink-0">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/15 text-[11px] font-black text-amber-200 shrink-0">
                           <CountryFlag
                             code={activeCountry.code}
                             flag={activeCountry.flag}
@@ -1898,12 +1818,12 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                         </span>
                       )}
                     </h3>
-                    <p className="text-[11px] font-semibold text-amber-200/90 truncate">
+                    <p className="text-xs font-medium text-slate-300 truncate">
                       {spinMode === 'holiday' ? (
                         <button
                           type="button"
                           onClick={() => openHolidayShowcasePage(selectedHolidayId)}
-                          className="inline-flex items-center gap-1 hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1 hover:text-amber-200 hover:underline cursor-pointer"
                         >
                           <span>{activeHolidayProfile.config.itemCategoryLabel} · Xem giới thiệu</span>
                           <ArrowRight className="w-3 h-3" />
@@ -1918,12 +1838,12 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </div>
 
                 {/* Passport XP Stamps Grid (5 Stamp Tiers) */}
-                <div className="relative z-10 space-y-1.5 pt-1">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-300">
-                    <span>Tem Hộ Chiếu Mức Điểm XP:</span>
-                    <span className="text-emerald-300">Kết Nối Năm Châu</span>
+                <div className="relative z-10 space-y-2 pt-1">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300">
+                    <span>Tem Hộ Chiếu Mức Điểm XP</span>
+                    <span className="text-cyan-300 font-bold">Kết Nối Năm Châu</span>
                   </div>
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-5 gap-2">
                     {passportStampTiers.map((stamp, idx) => {
                       const isWinTier =
                         phase === 'result' && bestWonItem?.rarity === stamp.rarity;
@@ -1934,19 +1854,21 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       return (
                         <div
                           key={stamp.rarity}
-                          className={`rounded-xl border-2 border-dashed p-1.5 text-center transition-all flex flex-col items-center justify-center gap-0.5 ${
+                          className={`p-2 text-center flex flex-col items-center justify-center gap-0.5 ${getArenaRarityCardStyle(
+                            stamp.rarity
+                          )} ${
                             isWinTier
-                              ? `${getArenaRarityCardStyle(stamp.rarity)} ring-2 ring-amber-300 scale-105`
+                              ? 'ring-2 ring-amber-300 scale-105 z-10'
                               : isScanTier
-                              ? 'border-amber-300 bg-amber-400/20 scale-105'
-                              : `${getArenaRarityCardStyle(stamp.rarity)} opacity-90`
+                              ? 'ring-2 ring-cyan-300 scale-105 z-10'
+                              : ''
                           }`}
                         >
                           <span className="text-sm leading-none">{stamp.icon}</span>
-                          <span className="text-[10px] font-black text-white tabular-nums leading-tight">
+                          <span className="text-[10px] font-extrabold text-white tabular-nums leading-tight">
                             +{stamp.xpBonus >= 1000 ? `${(stamp.xpBonus / 1000).toFixed(stamp.xpBonus % 1000 === 0 ? 0 : 1)}k` : stamp.xpBonus}
                           </span>
-                          <span className={`text-[8px] font-black uppercase ${stamp.tier.textClass}`}>
+                          <span className={`text-[8px] font-black uppercase ${getArenaRarityTextClass(stamp.rarity)}`}>
                             {stamp.tier.rateLabel}
                           </span>
                         </div>
@@ -1956,12 +1878,12 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </div>
 
                 {/* Primary Passport Stamp Button ("ĐÓNG DẤU XP") */}
-                <div className="relative z-10 mt-4">
+                <div className="relative z-10 mt-5">
                   <button
                     type="button"
                     disabled={isSpinning}
                     onClick={handleSpinSingle}
-                    className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 hover:brightness-105 disabled:opacity-65 text-slate-950 font-black text-sm btn-3d-emerald flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-[0_6px_22px_rgba(16,185,129,0.45)]"
+                    className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-emerald-400 to-amber-300 hover:brightness-105 disabled:opacity-65 text-slate-950 font-black text-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-[0_10px_28px_rgba(34,211,238,0.35)] transition-all active:scale-[0.99]"
                   >
                     <Stamp className={`w-4 h-4 shrink-0 ${isSpinning ? 'animate-bounce' : ''}`} />
                     <span>{isSpinning ? 'ĐANG ĐÓNG DẤU...' : 'ĐÓNG DẤU XP'}</span>
@@ -1969,263 +1891,27 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </div>
               </div>
 
-              {/* Offline Web Audio Music & Phonk Code Controls (managed by persistent globalMusicEngine) */}
-              <div className="mt-3 w-full max-w-[380px] space-y-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleMusic}
-                    className={`flex-1 min-h-[40px] px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                      musicEnabled
-                        ? 'bg-sky-500/20 border-sky-400 text-sky-200 hover:bg-sky-500/30'
-                        : 'bg-slate-800/90 border-sky-400/40 text-sky-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {musicEnabled ? (
-                      <Volume2 className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <VolumeX className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>{musicEnabled ? 'Tắt nhạc' : 'Bật nhạc'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleSwitchNextTrack}
-                    className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    title="Chuyển nhanh sang bài tiếp theo (Hermosa / Phonk / Lễ hội / Lofi)"
-                  >
-                    <SkipForward className="w-4 h-4 shrink-0" />
-                    <span>Đổi bài</span>
-                  </button>
-
-                  <button
-                    id="btn-chon-nhac"
-                    type="button"
-                    onClick={() => {
-                      setMusicDrawerGenre('month');
-                      setShowMusicDrawer(true);
-                    }}
-                    className="flex-1 min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-amber-400/50 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Music className="w-4 h-4 shrink-0" />
-                    <span>Chọn nhạc</span>
-                  </button>
-                </div>
-
-                {/* Trạm Phát Nhạc Vũ Trụ + Zing MP3 + Code Nhanh */}
-                <div className="p-2.5 rounded-2xl bg-purple-950/35 border border-purple-500/35 space-y-2">
-                  <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-black text-purple-200">
-                      🎵 Nhạc Vũ Trụ &amp; Zing MP3
-                    </span>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={handleToggleSpaceMusic}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-black transition-colors cursor-pointer whitespace-nowrap ${
-                          musicEnabled && activeTrackId === 'space-cosmic-ambient'
-                            ? 'bg-pink-500 text-white shadow'
-                            : 'bg-purple-600 hover:bg-purple-500 text-white'
-                        }`}
-                      >
-                        {musicEnabled && activeTrackId === 'space-cosmic-ambient'
-                          ? 'Tắt Vũ Trụ'
-                          : 'Nhạc Vũ Trụ'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleOpenZingPortal}
-                        className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:brightness-110 text-white text-[10px] font-black transition-all cursor-pointer whitespace-nowrap shadow"
-                      >
-                        🎧 Mở Zing MP3
-                      </button>
-                      <a
-                        href={getZingMp3Url(zingUrlInput)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-purple-700 border border-purple-400/40 text-purple-200 hover:text-white text-[10px] font-black inline-flex items-center gap-1 transition-colors whitespace-nowrap"
-                        title="Mở Zing MP3 sang tab mới (có hỗ trợ từ khóa tìm kiếm)"
-                      >
-                        <ExternalLink className="w-3 h-3 shrink-0" />
-                        <span>Tab mới</span>
-                      </a>
-                    </div>
-                  </div>
-
-                  {zingPortalLoaded && !showZingPortalModal && (
-                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-fuchsia-950/50 border border-fuchsia-400/40">
-                      <span className="text-[10px] font-bold text-fuchsia-200 truncate">
-                        🎧 Zing MP3 đang chạy ngầm
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => globalMusicEngine.setShowZingPortalModal(true)}
-                          className="px-2 py-0.5 rounded-md bg-fuchsia-500 hover:bg-fuchsia-400 text-white text-[10px] font-black cursor-pointer"
-                        >
-                          Mở lại
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleCloseStopZingPortal}
-                          className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold cursor-pointer"
-                        >
-                          Tắt hẳn
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Zing MP3 Link or Keyword Search Input */}
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={zingUrlInput}
-                      onChange={(e) => globalMusicEngine.setZingUrlInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handlePlayZingMp3();
-                      }}
-                      placeholder="Dán link hoặc gõ tên bài hát Zing MP3..."
-                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-purple-700/60 focus:border-pink-400 focus:outline-none text-[11px] text-white placeholder:text-slate-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={handlePlayZingMp3}
-                      className="px-2.5 py-1.5 rounded-lg bg-pink-500 hover:bg-pink-400 text-white text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Phát
-                    </button>
-                    <a
-                      href={getZingMp3Url(zingUrlInput)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                      title={
-                        zingUrlInput.trim() && !/^https?:\/\//i.test(zingUrlInput.trim())
-                          ? `Tìm "${zingUrlInput.trim()}" trên Zing MP3 (Tab mới)`
-                          : 'Mở Zing MP3 (Tab mới)'
-                      }
-                    >
-                      <ExternalLink className="w-3 h-3 shrink-0" />
-                      <span>Tìm Zing</span>
-                    </a>
-                  </div>
-
-                  {zingError && (
-                    <div className="space-y-1 px-1">
-                      <p className="text-[10px] font-semibold text-rose-300">{zingError}</p>
-                      {zingUrlInput.trim() && !/^https?:\/\//i.test(zingUrlInput.trim()) && (
-                        <a
-                          href={getZingMp3Url(zingUrlInput)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[10px] font-bold text-fuchsia-300 hover:text-fuchsia-200 underline"
-                        >
-                          <ExternalLink className="w-3 h-3 shrink-0" />
-                          <span>Bấm vào đây để tìm &ldquo;{zingUrlInput.trim()}&rdquo; trên Zing MP3 (Tab mới)</span>
-                        </a>
-                      )}
-                    </div>
-                  )}
-
-                  {zingEmbedUrl && (
-                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-pink-950/45 border border-pink-400/40">
-                      <span className="text-[10px] font-bold text-pink-200 truncate">
-                        🎵 Trình phát Zing MP3 đang chạy xuyên suốt (kể cả khi chat)
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            globalMusicEngine.setZingEmbedMinimized(!music.zingEmbedMinimized)
-                          }
-                          className="px-2 py-0.5 rounded-md bg-pink-500 hover:bg-pink-400 text-white text-[10px] font-black cursor-pointer"
-                        >
-                          {music.zingEmbedMinimized ? 'Hiện' : 'Thu gọn'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => globalMusicEngine.closeZingEmbed()}
-                          className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold cursor-pointer"
-                        >
-                          Đóng
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Trình Phát Nhạc Đa Giọng YouTube & File MP3 Tải Sẵn */}
-                <div className="p-2.5 rounded-2xl bg-slate-900/75 border border-purple-500/35 space-y-2">
-                  <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-black text-purple-200">
-                      📺 Phát YouTube Đa Giọng &amp; File MP3 Máy
+              {/* YouTube Search & Paste Link + Secret XP Code Redemption */}
+              <div className="w-full max-w-[400px] space-y-3">
+                {/* Trình Phát Nhạc YouTube (Tìm & Dán Liên Kết) */}
+                <div className="p-3.5 rounded-2xl aaa-glass-subpanel space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-extrabold text-slate-100">
+                      📺 Tìm trên YouTube &amp; Dán liên kết phát nhạc
                     </span>
                     <a
                       href={globalMusicEngine.getYouTubeSearchUrl(youtubeInput)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-2 py-0.5 rounded-md bg-rose-600/30 hover:bg-rose-600/50 border border-rose-400/40 text-rose-200 text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                      className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-100 text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                     >
                       <ExternalLink className="w-3 h-3 shrink-0" />
-                      <span>Tìm YouTube</span>
+                      <span>Tìm trên YouTube</span>
                     </a>
                   </div>
 
-                  {/* Quick YouTube Voice Buttons */}
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      {
-                        key: 'hermosa_congb',
-                        label: '🎤 Hermosa - CONGB',
-                        videoId: 'jfKfPfyJRdk',
-                      },
-                      {
-                        key: 'hermosa_btl',
-                        label: '🎤 Hermosa - Bùi Trường Linh',
-                        videoId: '5qap5aO4i9A',
-                      },
-                      {
-                        key: 'thuytrieu_qh',
-                        label: '🌊 Thủy Triều - Quang Hùng',
-                        videoId: '7HDeGnfxSLs',
-                      },
-                      {
-                        key: 'beat',
-                        label: '🎹 Nhạc Beat',
-                        videoId: 'rUxyKA_-grg',
-                      },
-                    ].map((presetBtn) => {
-                      const isYtActive =
-                        youtubeEmbedUrl?.includes(presetBtn.videoId) &&
-                        youtubeLabel === presetBtn.label;
-                      return (
-                        <button
-                          key={presetBtn.key}
-                          type="button"
-                          onClick={() => {
-                            const status = globalMusicEngine.playYouTubeVoice(
-                              presetBtn.videoId,
-                              presetBtn.label,
-                              0
-                            );
-                            setWheelStatusText(status);
-                          }}
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all cursor-pointer border ${
-                            isYtActive
-                              ? 'bg-gradient-to-r from-violet-600 to-purple-500 border-purple-300 text-white shadow'
-                              : 'bg-purple-500/15 hover:bg-purple-500/30 border-purple-400/40 text-purple-100'
-                          }`}
-                        >
-                          {presetBtn.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Custom YouTube URL/ID Input */}
-                  <div className="flex items-center gap-1.5">
+                  {/* YouTube URL/ID Input */}
+                  <div className="flex items-center gap-2">
                     <input
                       type="text"
                       value={youtubeInput}
@@ -2236,8 +1922,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           if (res.ok && res.statusText) setWheelStatusText(res.statusText);
                         }
                       }}
-                      placeholder="Dán link YouTube (Thủy Triều, Say Hi...) hoặc từ khóa..."
-                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-purple-700/60 focus:border-rose-400 focus:outline-none text-[11px] text-white placeholder:text-slate-400"
+                      placeholder="Dán link YouTube (hoặc gõ tên bài hát rồi bấm Tìm)..."
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#050811]/85 border border-white/12 focus:border-rose-400 focus:outline-none text-xs text-white placeholder:text-slate-400"
                     />
                     <button
                       type="button"
@@ -2245,19 +1931,38 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                         const res = globalMusicEngine.playYouTubeFromInput();
                         if (res.ok && res.statusText) setWheelStatusText(res.statusText);
                       }}
-                      className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0"
+                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:brightness-110 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 shadow-[0_6px_18px_rgba(244,63,94,0.35)] transition-all"
                     >
-                      Phát YT
+                      Phát
                     </button>
                   </div>
 
+                  {youtubeEmbedUrl && (
+                    <p id="statusText" className="text-[11px] font-bold text-emerald-300 px-1 truncate">
+                      🔊 Đang phát: {youtubeLabel || 'YouTube'}
+                    </p>
+                  )}
+
                   {youtubeError && (
-                    <p className="text-[10px] font-semibold text-rose-300 px-1">{youtubeError}</p>
+                    <div className="space-y-1 px-1">
+                      <p className="text-[11px] font-semibold text-rose-300">{youtubeError}</p>
+                      {youtubeInput.trim() && !/^https?:\/\//i.test(youtubeInput.trim()) && (
+                        <a
+                          href={globalMusicEngine.getYouTubeSearchUrl(youtubeInput)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-200 hover:text-white underline"
+                        >
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <span>Tìm &ldquo;{youtubeInput.trim()}&rdquo; trên YouTube (Tab mới)</span>
+                        </a>
+                      )}
+                    </div>
                   )}
 
                   {youtubeEmbedUrl && (
-                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-rose-950/45 border border-rose-400/40">
-                      <span className="text-[10px] font-bold text-rose-200 truncate">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-950/40 border border-rose-400/35">
+                      <span className="text-[11px] font-bold text-rose-200 truncate">
                         ▶ {youtubeLabel || 'YouTube'} (chạy xuyên suốt)
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -2266,251 +1971,77 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           onClick={() =>
                             globalMusicEngine.setYoutubeMinimized(!youtubeMinimized)
                           }
-                          className="px-2 py-0.5 rounded-md bg-rose-500 hover:bg-rose-400 text-white text-[10px] font-black cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[10px] font-bold cursor-pointer"
                         >
                           {youtubeMinimized ? 'Hiện' : 'Thu gọn'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setWheelStatusText(globalMusicEngine.closeYouTube())}
-                          className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] font-bold cursor-pointer"
                         >
                           Đóng
                         </button>
                       </div>
                     </div>
                   )}
+                </div>
 
-                  {/* Quick Local MP3 Picker */}
-                  <div className="pt-1.5 border-t border-dashed border-white/15 flex items-center justify-between gap-2">
-                    <label className="flex-1 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-slate-700 text-[11px] text-slate-200 font-bold cursor-pointer">
-                      <span className="truncate">
-                        {activeTrackId === 'custom-file' && customMusicName
-                          ? `📁 Đang phát: ${customMusicName}`
-                          : '📁 Hoặc chọn file MP3 trong máy / điện thoại...'}
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-sky-500/25 text-sky-200 text-[10px] shrink-0">
-                        Chọn file
-                      </span>
-                      <input
-                        type="file"
-                        accept="audio/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            handleUploadCustomMusicFile(file);
-                          }
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
+                {/* Nhập Code Bí Mật Để Nhận XP (dùng nhiều lần, không gợi ý ví dụ) */}
+                <div className="p-3.5 rounded-2xl aaa-glass-subpanel space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-amber-200 flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                      <span>Nhập Code Nhận XP</span>
+                    </span>
+                    <span className="text-[11px] font-medium text-slate-400">
+                      Tự khám phá mã bí mật
+                    </span>
                   </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={xpCodeInput}
+                      onChange={(e) => setXpCodeInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleRedeemXpCode();
+                      }}
+                      placeholder="Nhập code bí mật để nhận XP..."
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#050811]/85 border border-white/12 focus:border-amber-400 focus:outline-none text-xs text-white placeholder:text-slate-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleRedeemXpCode}
+                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:brightness-110 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0 shadow-[0_6px_18px_rgba(249,115,22,0.35)] transition-all"
+                    >
+                      ⚡ Nhận XP
+                    </button>
+                  </div>
+                  {xpCodeFeedback && (
+                    <p
+                      className={`text-[11px] font-bold px-1 ${
+                        xpCodeFeedback.ok ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {xpCodeFeedback.text}
+                    </p>
+                  )}
                 </div>
 
-                {/* Quick Secret Code Input */}
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={phonkCodeInput}
-                    onChange={(e) => setPhonkCodeInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleRedeemMusicCode();
-                    }}
-                    placeholder="Nhập code nhạc (PHONKMAX10, VUTRU, SIUUU...)"
-                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-amber-400 focus:outline-none text-[11px] text-white placeholder:text-slate-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleRedeemMusicCode}
-                    className="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:brightness-110 text-white text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0 shadow"
-                  >
-                    ⚡ Nhập Code
-                  </button>
-                </div>
-                {phonkCodeFeedback && (
-                  <p className="text-[11px] font-bold text-amber-300 text-center px-2">
-                    {phonkCodeFeedback}
-                  </p>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMusicDrawerGenre(activeMonthMusicInfo.mode === 'phonk' ? 'phonk' : 'month');
-                    setShowMusicDrawer(true);
-                  }}
-                  className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="truncate">
-                    {activeMonthMusicInfo.mode === 'holiday'
-                      ? `Nhạc Lễ Tháng ${activeMonthMusicInfo.month} + Hermosa + Vũ Trụ (${activeMonthMusicInfo.tracks.length} bài)`
-                      : `Tháng ${activeMonthMusicInfo.month} · Phonk + Hermosa + Vũ Trụ (${activeMonthMusicInfo.tracks.length} bài)`}
-                  </span>
-                </button>
-
-                <p className="text-center text-xs font-semibold text-amber-300 truncate px-2">
+                <p className="text-center text-xs font-semibold text-amber-200/90 truncate px-2">
                   {wheelStatusText}
                 </p>
-
-                {activeTrackId !== 'custom-file' && (
-                  <div className="px-3 py-2.5 rounded-xl bg-slate-950/80 border border-white/10 space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-[10px]">
-                      <span id="song-title" className="font-bold text-amber-300 truncate">
-                        {activeCatalogTrack.title}
-                      </span>
-                      <span
-                        id="song-category"
-                        className="text-slate-400 truncate shrink-0 max-w-[165px]"
-                      >
-                        {activeCatalogTrack.genre} · {activeCatalogTrack.bpm} BPM
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <p
-                        id="lyric-display-id"
-                        className="text-[11px] italic text-sky-200 truncate flex-1"
-                      >
-                        ♪{' '}
-                        {
-                          getTrackLyrics(activeCatalogTrack, lyricsLanguage)[
-                            lyricLineIdx %
-                              getTrackLyrics(activeCatalogTrack, lyricsLanguage).length
-                          ]
-                        }
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowFullLyricsModal(true)}
-                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                        title="Xem toàn bộ lời bài hát đang chọn"
-                      >
-                        <BookOpen className="w-3 h-3 shrink-0 text-amber-300" />
-                        <span>Đọc lời</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => globalMusicEngine.toggleVocalLyrics()}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer border ${
-                          vocalLyricsEnabled
-                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                            : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
-                        }`}
-                        title="Bật/tắt giọng đọc lời bài hát theo nhạc"
-                      >
-                        <Mic className="w-3 h-3 shrink-0" />
-                        <span>{vocalLyricsEnabled ? 'Đang đọc' : 'Hát AI'}</span>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/5 flex-wrap">
-                      <div
-                        className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-900 border border-slate-800"
-                        role="group"
-                        aria-label="Chọn ngôn ngữ lời bài hát"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleChangeLyricsLanguage('vi')}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                            lyricsLanguage === 'vi'
-                              ? 'bg-emerald-400 text-slate-950'
-                              : 'text-slate-300 hover:text-white'
-                          }`}
-                        >
-                          Tiếng Việt
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleChangeLyricsLanguage('en')}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                            lyricsLanguage === 'en'
-                              ? 'bg-sky-400 text-slate-950'
-                              : 'text-slate-300 hover:text-white'
-                          }`}
-                        >
-                          English
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={testMythic}
-                        className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-                        title="Xem thử hiệu ứng quay trúng Thần Thoại CR7 + tiếng chuông chiến thắng"
-                      >
-                        <Crown className="w-3 h-3 shrink-0" />
-                        <span>Test Thần Thoại</span>
-                      </button>
-                    </div>
-
-                    {/* Chọn bài đa giọng & giọng ca sĩ (CONGB / Bùi Trường Linh / Quang Hùng MasterD / RHYDER / Dương Domic / Nhạc Beat) */}
-                    <div
-                      id="singer-bar"
-                      className="space-y-2 p-2.5 rounded-xl bg-purple-500/15 border border-purple-400/35"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="text-[11px] font-bold text-purple-200">
-                          🎤 Chọn giọng ca sĩ:
-                        </span>
-                        <div className="flex items-center gap-1">
-                          {(['hermosa', 'thuytrieu'] as const).map((songId) => {
-                            const songObj = SPIN_MUSIC_CATALOG.find((t) => t.id === songId);
-                            if (!songObj) return null;
-                            const isSongActive = activeTrackId === songId;
-                            return (
-                              <button
-                                key={songId}
-                                type="button"
-                                onClick={() => handleSelectCatalogTrack(songObj)}
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold cursor-pointer transition-colors border ${
-                                  isSongActive
-                                    ? 'bg-amber-400 text-slate-950 border-amber-300'
-                                    : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:text-white'
-                                }`}
-                              >
-                                {songId === 'hermosa' ? 'Hermosa' : 'Thủy Triều'}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {activeCatalogSingers.map((voice) => {
-                          const isActive = music.singerVoice === voice.id;
-                          return (
-                            <button
-                              key={voice.id}
-                              type="button"
-                              onClick={() => handleChangeSingerVoice(voice.id)}
-                              title={voice.subtitle}
-                              className={`px-2.5 py-1 rounded-full text-[11px] transition-all cursor-pointer border ${
-                                isActive
-                                  ? 'bg-gradient-to-r from-violet-600 to-purple-500 border-purple-300 text-white font-black shadow-[0_0_12px_rgba(192,132,252,0.5)]'
-                                  : 'bg-white/10 hover:bg-white/15 border-purple-400/50 text-purple-100 font-semibold'
-                              }`}
-                            >
-                              {voice.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
 
-            {/* RIGHT COLUMN: VALI KHO BÁU QUỐC GIA (LƯỚI BƯU THIẾP / KIỆN HÀNH LÝ VIP) */}
-            <div className="lg:col-span-7 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-200 flex-wrap">
+            {/* RIGHT COLUMN: VALI QUÀ (11 THẺ BÀI 3D AAA) */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 text-sm sm:text-base font-extrabold text-white flex-wrap">
                   {spinMode === 'holiday' ? (
                     <Gift className="w-4 h-4 text-rose-400 shrink-0" />
                   ) : (
-                    <Luggage className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <Luggage className="w-4 h-4 text-cyan-400 shrink-0" />
                   )}
                   {spinMode === 'country' && (
                     <CountryFlag
@@ -2524,7 +2055,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => openHolidayShowcasePage(selectedHolidayId)}
-                      className="hover:underline text-left cursor-pointer"
+                      className="hover:underline text-left cursor-pointer text-amber-200"
                       title={`Bấm xem trang giới thiệu riêng về ${activeHolidayProfile.shortName}`}
                     >
                       {phase === 'spinning'
@@ -2534,7 +2065,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                         : `Vali Quà Lễ ${activeHolidayProfile.monthLabel}: ${activeHolidayProfile.emoji} ${activeHolidayProfile.shortName}`}
                     </button>
                   ) : (
-                    <span>
+                    <span className="text-amber-100">
                       {phase === 'spinning'
                         ? `Đang đóng dấu mở Vali ${activeCountry.name} (${activeCountry.code})...`
                         : phase === 'spinning_multi'
@@ -2545,7 +2076,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                     </span>
                   )}
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300 tabular-nums px-2.5 py-0.5 rounded-lg bg-slate-800/90 border border-white/10">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-200 tabular-nums px-3 py-1 rounded-xl bg-white/[0.05] border border-white/12">
                   {spinMode === 'holiday' ? (
                     <span>{activeHolidayProfile.emoji}</span>
                   ) : spinMode === 'country' ? (
@@ -2562,27 +2093,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </span>
               </div>
 
-              {/* Luxury Stitched Travel Suitcase Showcase Grid */}
-              <div className="relative p-3 rounded-2xl bg-gradient-to-br from-amber-500/20 via-slate-900 to-emerald-500/20 border-2 border-amber-400/40 shadow-[0_14px_36px_rgba(0,0,0,0.65)]">
-                {/* Brass suitcase corner accents */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1.5 left-1.5 w-3 h-3 border-t-2 border-l-2 border-amber-300/70 rounded-tl-md"
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1.5 right-1.5 w-3 h-3 border-t-2 border-r-2 border-amber-300/70 rounded-tr-md"
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-1.5 left-1.5 w-3 h-3 border-b-2 border-l-2 border-amber-300/70 rounded-bl-md"
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-1.5 right-1.5 w-3 h-3 border-b-2 border-r-2 border-amber-300/70 rounded-br-md"
-                />
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2">
+              {/* Glassmorphism Vali Quà Container */}
+              <div className="relative p-4 sm:p-5 rounded-[22px] aaa-glass-subpanel">
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
                   {activePool.map((item, idx) => {
                     const tier = RARITY_MAP[item.rarity];
                     const isScanned = isSpinning && stampScanIndex === idx;
@@ -2590,30 +2103,32 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className={`relative rounded-xl border-2 p-2.5 flex flex-col items-center justify-between text-center min-h-[108px] transition-all duration-150 ${getArenaRarityCardStyle(
+                        className={`relative p-3.5 flex flex-col items-center justify-between text-center min-h-[126px] ${getArenaRarityCardStyle(
                           item.rarity
                         )} ${
                           isScanned
-                            ? 'ring-2 ring-amber-300 scale-[1.04] shadow-[0_0_22px_rgba(251,191,36,0.75)] z-10'
+                            ? 'ring-2 ring-cyan-300 scale-[1.04] z-10'
                             : isWonCard
-                            ? 'ring-2 ring-emerald-300 scale-[1.03] shadow-[0_0_24px_rgba(52,211,153,0.7)] z-10'
-                            : 'hover:-translate-y-0.5'
+                            ? 'ring-2 ring-emerald-300 scale-[1.03] z-10'
+                            : ''
                         }`}
                       >
                         {isWonCard && (
-                          <span className="absolute -top-2 right-1.5 px-1.5 py-0.5 rounded bg-emerald-400 text-slate-950 text-[8px] font-black uppercase shadow">
+                          <span className="absolute top-1.5 right-1.5 z-20 px-1.5 py-0.5 rounded-md bg-emerald-400 text-slate-950 text-[8px] font-black uppercase shadow">
                             NHẬN QUÀ
                           </span>
                         )}
-                        <div className="my-0.5">{renderItemVisual(item, 'md')}</div>
-                        <div className="text-[11px] font-extrabold text-white line-clamp-1 leading-tight w-full">
+                        <div className="my-1 relative z-10 drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]">
+                          {renderItemVisual(item, 'md')}
+                        </div>
+                        <div className="relative z-10 text-xs font-bold text-white line-clamp-1 leading-snug w-full">
                           {item.name}
                         </div>
-                        <div className="flex items-center justify-between w-full gap-1 pt-0.5">
-                          <span className="text-[10px] font-black text-emerald-300 tabular-nums">
+                        <div className="relative z-10 flex items-center justify-between w-full gap-1.5 pt-1.5 border-t border-white/[0.08]">
+                          <span className="text-[11px] font-extrabold text-cyan-300 tabular-nums">
                             +{item.xpBonus.toLocaleString()} XP
                           </span>
-                          <span className={`text-[9px] font-black uppercase ${tier.textClass}`}>
+                          <span className={`text-[9px] font-black uppercase tracking-wide ${getArenaRarityTextClass(item.rarity)}`}>
                             {tier.label}
                           </span>
                         </div>
@@ -2623,13 +2138,13 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </div>
               </div>
 
-              {/* Prominent 3D Action Buttons */}
+              {/* Prominent AAA Action Buttons */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
                 <button
                   type="button"
                   disabled={isSpinning}
                   onClick={handleSpinSingle}
-                  className="sm:col-span-5 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500 disabled:opacity-60 text-slate-950 font-black text-sm btn-3d-emerald flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="sm:col-span-5 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-400 via-emerald-400 to-teal-400 hover:brightness-105 disabled:opacity-60 text-slate-950 font-black text-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-[0_10px_28px_rgba(20,184,166,0.35)] transition-all active:scale-[0.99]"
                 >
                   <RotateCw className={`w-4 h-4 ${phase === 'spinning' ? 'animate-spin' : ''}`} />
                   <span>
@@ -2641,7 +2156,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   type="button"
                   disabled={isSpinning}
                   onClick={handleSpinMulti5}
-                  className="sm:col-span-4 px-4 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 disabled:opacity-60 text-white font-black text-sm btn-3d-amber flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="sm:col-span-4 px-4 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:brightness-105 disabled:opacity-60 text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-[0_10px_28px_rgba(249,115,22,0.35)] transition-all active:scale-[0.99]"
                 >
                   <Zap className="w-4 h-4 fill-current" />
                   <span>{phase === 'spinning_multi' ? 'Đang mở x5...' : 'Khám Phá x5 Lượt'}</span>
@@ -2651,7 +2166,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   type="button"
                   disabled={isSpinning}
                   onClick={handleDrawHolidayCards}
-                  className="sm:col-span-3 px-3 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-black text-xs sm:text-sm btn-3d-indigo flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="sm:col-span-3 px-3.5 py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 disabled:opacity-60 border border-violet-400/35 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shadow-[0_10px_26px_rgba(124,58,237,0.32)] transition-all active:scale-[0.99]"
                 >
                   <Gift className="w-4 h-4" />
                   <span>Lật 3 Bưu Thiếp</span>
@@ -2659,9 +2174,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               </div>
 
               {/* World Tour Status Footnote inside Arena */}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1">
                 <span className="inline-flex items-center gap-1.5 flex-wrap">
-                  <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <Globe className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                   {spinMode === 'country' ? (
                     <span className="inline-flex items-center gap-1.5 flex-wrap">
                       <span>Hành trình</span>
@@ -2682,7 +2197,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </span>
                 <span className="sm:hidden tabular-nums">
                   Hôm nay: <strong className="text-white">{spinCount} lượt</strong> ·{' '}
-                  <strong className="text-emerald-400">+{sessionXpEarned.toLocaleString()} XP</strong>
+                  <strong className="text-cyan-300">+{sessionXpEarned.toLocaleString()} XP</strong>
                 </span>
               </div>
             </div>
@@ -2690,9 +2205,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
           {/* Interactive 3-Card Country Postcard Flip Area */}
           {flippedCards.length > 0 && (
-            <div className="pt-4 border-t border-white/10 space-y-3">
+            <div className="pt-5 border-t border-white/10 space-y-3.5">
               <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-emerald-400 inline-flex items-center gap-1.5 flex-wrap">
+                <span className="text-cyan-300 inline-flex items-center gap-1.5 flex-wrap">
                   {spinMode === 'holiday' ? (
                     <span>
                       {activeHolidayProfile.emoji} Chọn 1 bưu thiếp quà {activeHolidayProfile.shortName} để lật nhận XP:
@@ -2716,12 +2231,12 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 <button
                   type="button"
                   onClick={handleDrawHolidayCards}
-                  className="text-[11px] font-bold text-amber-300 hover:underline cursor-pointer"
+                  className="text-xs font-bold text-amber-300 hover:underline cursor-pointer"
                 >
                   Trộn lại 3 bưu thiếp
                 </button>
               </div>
-              <div className="grid grid-cols-3 gap-3 max-w-xl mx-auto">
+              <div className="grid grid-cols-3 gap-3.5 max-w-xl mx-auto">
                 {flippedCards.map((card, idx) => {
                   const tier = RARITY_MAP[card.item.rarity];
                   const isHighTierCard =
@@ -2733,10 +2248,10 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       type="button"
                       onClick={() => handleRevealHolidayCard(idx)}
                       disabled={card.revealed}
-                      className={`relative overflow-hidden p-3 rounded-2xl border-2 text-center transition-all cursor-pointer min-h-[126px] flex flex-col items-center justify-center gap-1 ${
+                      className={`relative overflow-hidden p-4 text-center cursor-pointer min-h-[138px] flex flex-col items-center justify-center gap-1.5 ${
                         card.revealed
                           ? getArenaRarityCardStyle(card.item.rarity)
-                          : 'bg-gradient-to-br from-emerald-700 via-teal-800 to-sky-800 border-amber-300/60 text-white hover:-translate-y-1 shadow-lg'
+                          : 'aaa-item-card bg-gradient-to-br from-cyan-950/70 via-slate-900/90 to-violet-950/70 border border-cyan-400/35 text-white shadow-[0_12px_28px_rgba(0,0,0,0.55)]'
                       }`}
                     >
                       {isHighTierCard && (
@@ -2746,21 +2261,21 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           style={{
                             background:
                               card.item.rarity === 'mythic'
-                                ? 'conic-gradient(from 0deg, transparent 0deg, rgba(52,211,153,0.75) 35deg, transparent 70deg, rgba(251,191,36,0.7) 180deg, transparent 215deg)'
+                                ? 'conic-gradient(from 0deg, transparent 0deg, rgba(249,115,22,0.8) 35deg, transparent 70deg, rgba(250,204,21,0.75) 180deg, transparent 215deg)'
                                 : 'conic-gradient(from 0deg, transparent 0deg, rgba(251,191,36,0.85) 35deg, transparent 70deg, rgba(249,115,22,0.75) 180deg, transparent 215deg)',
                           }}
                         />
                       )}
                       {card.revealed ? (
                         <div className="relative z-10 flex flex-col items-center justify-center gap-1">
-                          <span className={`text-[10px] font-black uppercase ${tier.textClass}`}>
+                          <span className={`text-[10px] font-black uppercase ${getArenaRarityTextClass(card.item.rarity)}`}>
                             {tier.label}
                           </span>
                           <div className="my-0.5">{renderItemVisual(card.item, 'md')}</div>
-                          <span className="text-[11px] font-extrabold text-white line-clamp-1">
+                          <span className="text-xs font-extrabold text-white line-clamp-1">
                             {card.item.name}
                           </span>
-                          <span className="text-xs font-black text-emerald-300 tabular-nums">
+                          <span className="text-xs font-black text-cyan-300 tabular-nums">
                             +{card.item.xpBonus.toLocaleString()} XP
                           </span>
                         </div>
@@ -2777,8 +2292,8 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           ) : (
                             <span className="text-3xl leading-none">🎁</span>
                           )}
-                          <span className="text-xs font-black">Bưu Thiếp #{idx + 1}</span>
-                          <span className="text-[10px] opacity-85">Bấm để lật</span>
+                          <span className="text-xs font-extrabold">Bưu Thiếp #{idx + 1}</span>
+                          <span className="text-[11px] text-cyan-200/80">Bấm để lật</span>
                         </>
                       )}
                     </button>
@@ -2790,11 +2305,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
           {/* Multi-5 Spin Progress Strip */}
           {phase === 'spinning_multi' && (
-            <div className="grid grid-cols-5 gap-2.5 max-w-xl mx-auto pt-1">
+            <div className="grid grid-cols-5 gap-3 max-w-xl mx-auto pt-1">
               {[0, 1, 2, 3, 4].map((idx) => (
                 <div
                   key={idx}
-                  className="h-20 rounded-2xl border-2 border-amber-400/45 bg-amber-500/10 flex flex-col items-center justify-center animate-pulse"
+                  className="h-20 rounded-2xl aaa-glass-subpanel border-amber-400/40 flex flex-col items-center justify-center animate-pulse"
                 >
                   <span className="text-2xl">✨</span>
                   <span className="text-[10px] font-bold text-amber-300 mt-1">Lượt {idx + 1}</span>
@@ -2805,7 +2320,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
           {/* RONALDO "SIUUUUU" STADIUM CELEBRATION STAGE */}
           {showRonaldoSiu && (
-            <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-400 bg-slate-950 text-white shadow-[0_0_45px_rgba(34,197,94,0.65)] animate-cr7-stadium">
+            <div className="relative overflow-hidden rounded-2xl border-2 border-orange-400 bg-slate-950 text-white shadow-[0_0_45px_rgba(249,115,22,0.55)] animate-cr7-stadium">
               <div className="relative h-52 sm:h-60 w-full overflow-hidden">
                 {!ronaldoImgFailed ? (
                   <img
@@ -2842,14 +2357,14 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-emerald-950 via-black/30 to-black/55" />
 
                 <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-emerald-400 via-green-400 to-lime-300 text-slate-950 text-[11px] font-black uppercase tracking-wider shadow-lg">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 text-slate-950 text-[11px] font-black uppercase tracking-wider shadow-lg">
                     <Trophy className="w-3.5 h-3.5" />
                     <span>⚽ CHÚC MỪNG TRÚNG THẦN THOẠI 0,5%!</span>
                   </div>
                 </div>
 
                 <div className="absolute bottom-2 inset-x-0 z-20 px-4 text-center">
-                  <div className="animate-cr7-siu-text font-black text-2xl sm:text-4xl italic tracking-widest bg-gradient-to-r from-emerald-300 via-white to-lime-300 bg-clip-text text-transparent drop-shadow-[0_4px_18px_rgba(0,0,0,0.95)] select-none whitespace-nowrap">
+                  <div className="animate-cr7-siu-text font-black text-2xl sm:text-4xl italic tracking-widest bg-gradient-to-r from-amber-200 via-white to-orange-300 bg-clip-text text-transparent drop-shadow-[0_4px_18px_rgba(0,0,0,0.95)] select-none whitespace-nowrap">
                     SIUUUUUUUUUUUU!!!
                   </div>
                 </div>
@@ -2863,7 +2378,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 }}
               >
                 <p className="relative z-10 text-xs font-black text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
-                  🏟️ Hiệu ứng bùng nổ sân cỏ xanh chúc mừng giải THẦN THOẠI XANH LÁ!
+                  🏟️ Hiệu ứng bùng nổ sân cỏ xanh chúc mừng giải THẦN THOẠI!
                 </p>
               </div>
             </div>
@@ -2871,7 +2386,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
           {/* RESULT SECTION AFTER STAMP */}
           {phase === 'result' && bestWonItem && (
-            <div className="space-y-3 pt-1">
+            <div className="space-y-3.5 pt-2">
               {wonItems.length === 1 ? (
                 (() => {
                   const tier = RARITY_MAP[bestWonItem.rarity];
@@ -2879,11 +2394,11 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                     bestWonItem.rarity === 'mythic' || bestWonItem.rarity === 'legendary';
                   return (
                     <div
-                      className={`relative overflow-hidden p-5 rounded-2xl border-2 text-center space-y-2.5 ${getArenaRarityCardStyle(
+                      className={`relative overflow-hidden p-6 text-center space-y-3 ${getArenaRarityCardStyle(
                         bestWonItem.rarity
                       )}`}
                     >
-                      {/* Radiant Rotating Golden / Emerald Aura Halo for Mythic & Legendary Wins */}
+                      {/* Radiant Rotating Golden / Fiery Aura Halo for Mythic & Legendary Wins */}
                       {isGrandWin && (
                         <div
                           aria-hidden="true"
@@ -2891,7 +2406,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           style={{
                             background:
                               bestWonItem.rarity === 'mythic'
-                                ? 'conic-gradient(from 0deg, transparent 0deg, rgba(52,211,153,0.7) 25deg, transparent 55deg, rgba(250,204,21,0.75) 120deg, transparent 150deg, rgba(52,211,153,0.7) 240deg, transparent 275deg)'
+                                ? 'conic-gradient(from 0deg, transparent 0deg, rgba(249,115,22,0.8) 25deg, transparent 55deg, rgba(250,204,21,0.75) 120deg, transparent 150deg, rgba(239,68,68,0.75) 240deg, transparent 275deg)'
                                 : 'conic-gradient(from 0deg, transparent 0deg, rgba(251,191,36,0.8) 25deg, transparent 55deg, rgba(249,115,22,0.75) 120deg, transparent 150deg, rgba(253,224,71,0.7) 240deg, transparent 275deg)',
                           }}
                         />
@@ -2899,7 +2414,9 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
                       <div className="relative z-10 flex items-center justify-center">
                         <span
-                          className={`px-3 py-1 rounded-full text-xs font-black uppercase ${tier.badgeClass}`}
+                          className={`text-xs font-black uppercase tracking-wider ${getArenaRarityTextClass(
+                            bestWonItem.rarity
+                          )}`}
                         >
                           {tier.label} · Tỷ lệ {tier.rateLabel}
                         </span>
@@ -2910,18 +2427,18 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                           <div
                             aria-hidden="true"
                             className={`absolute w-24 h-24 rounded-full blur-xl opacity-70 animate-pulse ${
-                              bestWonItem.rarity === 'mythic' ? 'bg-emerald-400' : 'bg-amber-400'
+                              bestWonItem.rarity === 'mythic' ? 'bg-orange-500' : 'bg-amber-400'
                             }`}
                           />
                         )}
                         <div className="relative z-10">{renderItemVisual(bestWonItem, 'lg')}</div>
                       </div>
 
-                      <div className="relative z-10 space-y-1">
-                        <div className="text-xs font-black text-emerald-300 tabular-nums">
+                      <div className="relative z-10 space-y-1.5">
+                        <div className="text-xs font-black text-cyan-300 tabular-nums">
                           Đã cộng +{bestWonItem.xpBonus.toLocaleString()} XP vào cấp độ của bạn!
                         </div>
-                        <h3 className="text-lg font-black text-white">{bestWonItem.name}</h3>
+                        <h3 className="text-lg sm:text-xl font-extrabold text-white">{bestWonItem.name}</h3>
                         <p className="text-xs text-slate-300 leading-relaxed max-w-md mx-auto">
                           {bestWonItem.description}
                         </p>
@@ -2930,16 +2447,16 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                   );
                 })()
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                    <span className="text-xs font-black text-slate-200">
+                    <span className="text-xs font-extrabold text-slate-200">
                       Kết quả Khám Phá Nhanh x5 Lượt:
                     </span>
-                    <span className="text-xs font-black text-emerald-300 tabular-nums">
+                    <span className="text-xs font-black text-cyan-300 tabular-nums">
                       Tổng cộng +{totalBatchXp.toLocaleString()} XP đã nhận!
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     {wonItems.map((item, idx) => {
                       const tier = RARITY_MAP[item.rarity];
                       const isGrandItem =
@@ -2947,7 +2464,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`relative overflow-hidden p-3 rounded-xl border-2 text-center flex flex-col items-center justify-between gap-1 ${getArenaRarityCardStyle(
+                          className={`relative overflow-hidden p-3.5 text-center flex flex-col items-center justify-between gap-1.5 ${getArenaRarityCardStyle(
                             item.rarity
                           )}`}
                         >
@@ -2958,19 +2475,19 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                               style={{
                                 background:
                                   item.rarity === 'mythic'
-                                    ? 'conic-gradient(from 0deg, transparent 0deg, rgba(52,211,153,0.75) 35deg, transparent 70deg, rgba(250,204,21,0.7) 180deg, transparent 215deg)'
-                                    : 'conic-gradient(from 0deg, transparent 0deg, rgba(251,191,36,0.8) 35deg, transparent 70deg, rgba(249,115,22,0.7) 180deg, transparent 215deg)',
+                                    ? 'conic-gradient(from 0deg, transparent 0deg, rgba(249,115,22,0.8) 35deg, transparent 70deg, rgba(250,204,21,0.75) 180deg, transparent 215deg)'
+                                    : 'conic-gradient(from 0deg, transparent 0deg, rgba(251,191,36,0.8) 35deg, transparent 70deg, rgba(249,115,22,0.75) 180deg, transparent 215deg)',
                               }}
                             />
                           )}
-                          <span className={`relative z-10 text-[10px] font-black uppercase ${tier.textClass}`}>
+                          <span className={`relative z-10 text-[10px] font-black uppercase ${getArenaRarityTextClass(item.rarity)}`}>
                             {tier.label}
                           </span>
                           <div className="my-0.5 relative z-10">{renderItemVisual(item, 'md')}</div>
                           <span className="relative z-10 text-[11px] font-extrabold text-white line-clamp-2 leading-tight">
                             {item.name}
                           </span>
-                          <span className="relative z-10 text-xs font-black text-emerald-300 tabular-nums">
+                          <span className="relative z-10 text-xs font-black text-cyan-300 tabular-nums">
                             +{item.xpBonus.toLocaleString()} XP
                           </span>
                         </div>
@@ -2984,27 +2501,27 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
 
           {/* RECENT STAMP HISTORY STRIP */}
           {history.length > 0 && (
-            <div className="pt-3 border-t border-white/10">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-2">
+            <div className="pt-4 border-t border-white/10">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-2.5">
                 <span className="flex items-center gap-1.5">
-                  <History className="w-3.5 h-3.5 text-emerald-400" />
+                  <History className="w-3.5 h-3.5 text-cyan-400" />
                   <span>Lịch sử nhận thưởng gần đây ({history.length})</span>
                 </span>
-                <span className="text-[10px]">Tự động lưu XP vào cấp độ</span>
+                <span className="text-[11px]">Tự động lưu XP vào cấp độ</span>
               </div>
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              <div className="flex items-center gap-2.5 overflow-x-auto pb-1.5">
                 {history.slice(0, 10).map((rec) => (
                   <div
                     key={rec.id}
-                    className={`shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] flex items-center gap-1.5 ${getArenaRarityCardStyle(
+                    className={`shrink-0 px-3 py-2 text-xs flex items-center gap-2 ${getArenaRarityCardStyle(
                       rec.item.rarity
                     )}`}
                   >
                     {renderItemVisual(rec.item, 'sm')}
-                    <span className="font-bold text-slate-100 max-w-[110px] truncate">
+                    <span className="font-bold text-slate-100 max-w-[120px] truncate">
                       {rec.item.name}
                     </span>
-                    <span className="font-black text-emerald-300 tabular-nums">
+                    <span className="font-black text-cyan-300 tabular-nums">
                       +{rec.item.xpBonus}
                     </span>
                   </div>
@@ -3014,110 +2531,6 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
           )}
         </div>
       </div>
-
-      {/* Music Library Modal & QR VIP Unlock */}
-      <MusicLibraryModal
-        isOpen={showMusicDrawer}
-        onClose={() => setShowMusicDrawer(false)}
-        userName={userName}
-        isAdmin={effectiveIsAdmin}
-        isPremium={effectivePlan === 'premium' || effectivePlan === 'plus'}
-        subscriptionPlan={effectivePlan}
-        activeTrackId={activeTrackId}
-        customMusicName={customMusicName}
-        isMusicPlaying={musicEnabled}
-        lyricsLanguage={lyricsLanguage}
-        onChangeLyricsLanguage={handleChangeLyricsLanguage}
-        initialGenreFilter={musicDrawerGenre}
-        onSelectTrack={handleSelectCatalogTrack}
-        onUploadCustomFile={handleUploadCustomMusicFile}
-        onOpenPricing={onOpenPricing}
-        onOpenZingPortal={handleOpenZingPortal}
-      />
-
-      {/* Full Offline Lyrics Popup Modal */}
-      {showFullLyricsModal && (
-        <div
-          className="fixed inset-0 z-[10010] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setShowFullLyricsModal(false)}
-        >
-          <div
-            className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4 shadow-2xl text-slate-100"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
-              <div className="min-w-0">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">
-                  Lời bài hát · Offline 100%
-                </span>
-                <h3 className="text-base font-black text-white mt-0.5 truncate">
-                  {activeCatalogTrack.title}
-                </h3>
-                <p className="text-xs text-slate-400 truncate">
-                  {activeCatalogTrack.artists || activeCatalogTrack.genre} · {activeCatalogTrack.bpm} BPM
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowFullLyricsModal(false)}
-                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
-                aria-label="Đóng lời bài hát"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => handleChangeLyricsLanguage('vi')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer ${
-                    lyricsLanguage === 'vi' ? 'bg-emerald-400 text-slate-950' : 'text-slate-300'
-                  }`}
-                >
-                  Tiếng Việt
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeLyricsLanguage('en')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer ${
-                    lyricsLanguage === 'en' ? 'bg-sky-400 text-slate-950' : 'text-slate-300'
-                  }`}
-                >
-                  English
-                </button>
-              </div>
-              <span className="text-[11px] text-slate-400 font-semibold">
-                {activeCatalogTrack.genre}
-              </span>
-            </div>
-
-            <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
-              {getTrackLyrics(activeCatalogTrack, lyricsLanguage).map((line, idx) => (
-                <p
-                  key={idx}
-                  className={`px-3 py-2 rounded-xl text-xs leading-relaxed border ${
-                    idx === lyricLineIdx % getTrackLyrics(activeCatalogTrack, lyricsLanguage).length
-                      ? 'bg-sky-500/15 border-sky-400/50 text-sky-200 font-bold'
-                      : 'bg-slate-950/60 border-slate-800 text-slate-300'
-                  }`}
-                >
-                  ♪ {line}
-                </p>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowFullLyricsModal(false)}
-              className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer transition-colors"
-            >
-              Đóng cửa sổ lời nhạc
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* MYTHIC CR7 SIUUUU GOLDEN OVERLAY + ANIMATED #7 RONALDO RUN/SPIN/LAND */}
       {showRonaldoSiu && (
@@ -3172,16 +2585,16 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
             onClick={() => setShowRonaldoSiu(false)}
           >
             <div
-              className="w-full max-w-md rounded-3xl border-4 border-amber-300 bg-gradient-to-b from-amber-950/95 via-slate-950 to-emerald-950/95 p-6 text-center space-y-4 text-white animate-mythic-pop"
+              className="w-full max-w-md rounded-3xl border-2 border-orange-400/80 bg-[#0c0f1a]/95 backdrop-blur-2xl p-6 text-center space-y-4 text-white animate-mythic-pop shadow-[0_0_60px_rgba(249,115,22,0.45)]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-slate-950 text-xs font-black uppercase tracking-wider shadow-lg">
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 text-slate-950 text-xs font-black uppercase tracking-wider shadow-lg">
                 <Trophy className="w-4 h-4" />
                 <span>NỔ HŨ CỰC PHẨM MAX10</span>
               </div>
 
               <div className="space-y-1">
-                <h2 className="text-2xl sm:text-3xl font-black tracking-tight bg-gradient-to-r from-amber-200 via-yellow-300 to-emerald-300 bg-clip-text text-transparent">
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight bg-gradient-to-r from-orange-300 via-amber-200 to-yellow-300 bg-clip-text text-transparent">
                   CHÚC MỪNG THẦN THOẠI!
                 </h2>
                 <p className="text-sm font-bold text-amber-100">
@@ -3189,13 +2602,13 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
                 </p>
               </div>
 
-              <div className="mx-auto inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-500/20 border border-emerald-400 text-emerald-200 text-base font-black tabular-nums">
+              <div className="mx-auto inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-orange-500/20 border border-orange-400/60 text-amber-200 text-base font-black tabular-nums">
                 <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
                 <span>+{(mythicOverlayItem?.xpBonus ?? 2000).toLocaleString()} XP THẦN THOẠI</span>
               </div>
 
               <div className="py-2">
-                <div className="animate-cr7-siu-text font-black text-4xl sm:text-5xl italic tracking-widest bg-gradient-to-r from-amber-200 via-white to-yellow-300 bg-clip-text text-transparent drop-shadow-[0_6px_22px_rgba(250,204,21,0.9)] select-none">
+                <div className="animate-cr7-siu-text font-black text-4xl sm:text-5xl italic tracking-widest bg-gradient-to-r from-amber-200 via-white to-orange-300 bg-clip-text text-transparent drop-shadow-[0_6px_22px_rgba(249,115,22,0.9)] select-none">
                   SIUUUUUU!!!
                 </div>
               </div>
@@ -3203,7 +2616,7 @@ export const XpSpinScreen: React.FC<XpSpinScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setShowRonaldoSiu(false)}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-emerald-400 hover:brightness-105 text-slate-950 font-black text-sm cursor-pointer shadow-lg transition-all"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 hover:brightness-105 text-slate-950 font-black text-sm cursor-pointer shadow-lg transition-all"
               >
                 Nhận Quà &amp; Tiếp Tục
               </button>

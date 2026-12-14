@@ -276,7 +276,7 @@ export const GlobalMusicPlayerHost: React.FC<GlobalMusicPlayerHostProps> = ({
         >
           <div className="px-3 py-1.5 bg-[#1a0814] border-b border-rose-800/60 flex items-center justify-between gap-2">
             <span className="text-[11px] font-black text-rose-200 truncate">
-              ▶ {music.youtubeLabel || 'YouTube Đa Giọng'}
+              🔊 Đang phát: {music.youtubeLabel || 'YouTube Đa Giọng'}
             </span>
             <div className="flex items-center gap-1 shrink-0">
               <button
@@ -302,6 +302,7 @@ export const GlobalMusicPlayerHost: React.FC<GlobalMusicPlayerHostProps> = ({
             src={music.youtubeEmbedUrl}
             title="Trình phát nhạc YouTube MAX10"
             className="w-full h-[175px] border-0 bg-black"
+            referrerPolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
           />

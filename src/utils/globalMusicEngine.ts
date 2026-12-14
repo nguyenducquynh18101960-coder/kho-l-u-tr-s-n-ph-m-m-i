@@ -429,11 +429,12 @@ class GlobalMusicEngine {
       showZingPortalModal: false,
       zingPortalLoaded: false,
       youtubeEmbedUrl: null,
+      youtubeLabel: '',
       youtubeError: null,
       musicMutedByUser: false,
       musicEnabled: true,
     });
-    return `Đang phát: ${file.name}`;
+    return `🔊 Đang phát file từ máy: ${file.name}`;
   }
 
   public setLyricsLanguage(lang: LyricsLanguage) {
@@ -568,14 +569,17 @@ class GlobalMusicEngine {
     const raw = rawInput.trim();
     if (!raw) return null;
     if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
-    const match =
-      raw.match(/(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/i);
+    const match = raw.match(
+      /(?:(?:m\.|www\.|music\.)?youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i
+    );
     return match ? match[1] : null;
   }
 
   public getYouTubeSearchUrl(keyword = ''): string {
     const trimmed = keyword.trim();
-    if (!trimmed) return 'https://www.youtube.com/results?search_query=Hermosa+Anh+Trai+Say+Hi';
+    if (!trimmed || /^https?:\/\//i.test(trimmed) || this.extractYouTubeVideoId(trimmed)) {
+      return 'https://www.youtube.com';
+    }
     return `https://www.youtube.com/results?search_query=${encodeURIComponent(trimmed)}`;
   }
 
@@ -587,10 +591,14 @@ class GlobalMusicEngine {
     this.setState({ youtubeMinimized: minimized });
   }
 
-  public playYouTubeVoice(videoId: string, label: string, startSec?: number): string {
+  public playYouTubeVoice(
+    videoId: string,
+    label: string,
+    startSec?: number
+  ): string {
     this.stopBackgroundMusic();
     const startParam = startSec && startSec > 0 ? `&start=${Math.floor(startSec)}` : '';
-    const embedUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0${startParam}`;
+    const embedUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&playsinline=1${startParam}`;
     this.setState({
       musicMutedByUser: true,
       zingEmbedUrl: null,
@@ -602,7 +610,7 @@ class GlobalMusicEngine {
       youtubeLabel: label,
       youtubeMinimized: false,
     });
-    return `🔊 Đang phát YouTube: ${label} (tiếp tục chạy khi chat & hỏi bài)`;
+    return `🔊 Đang phát: ${label}`;
   }
 
   public playYouTubeFromInput(rawInput?: string): { ok: boolean; statusText?: string } {
@@ -611,11 +619,11 @@ class GlobalMusicEngine {
     if (!videoId) {
       this.setState({
         youtubeError:
-          'Vui lòng dán link YouTube hợp lệ (VD: https://www.youtube.com/watch?v=LpT3Y3taiyc) hoặc bấm nút Tìm YouTube bên cạnh.',
+          'Hãy dán liên kết YouTube hợp lệ (VD: https://www.youtube.com/watch?v=...) hoặc bấm "Tìm YouTube" để tìm bài rồi copy link dán vào đây.',
       });
       return { ok: false };
     }
-    const status = this.playYouTubeVoice(videoId, `YouTube (${videoId})`);
+    const status = this.playYouTubeVoice(videoId, `YouTube (${videoId})`, 0);
     return { ok: true, statusText: status };
   }
 
