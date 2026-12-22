@@ -10,7 +10,7 @@ import {
   VideoOff,
   Mic,
   MicOff,
-  StopCircle,
+  Power,
   Gift,
   Clock,
 } from 'lucide-react';
@@ -91,9 +91,26 @@ export const TikTokLivestreamModal: React.FC<TikTokLivestreamModalProps> = ({
 
   // Gift Picker & Animated Gift Banner
   const [showGiftPicker, setShowGiftPicker] = useState(false);
+  const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [sendingGiftId, setSendingGiftId] = useState<string | null>(null);
   const [activeGiftBanner, setActiveGiftBanner] = useState<LiveGiftEvent | null>(null);
   const giftTimerRef = useRef<number | null>(null);
+
+  // Allow Escape key to close gift picker, end-confirm dialog, or exit watching LIVE (viewer)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showEndConfirm) {
+        setShowEndConfirm(false);
+      } else if (showGiftPicker) {
+        setShowGiftPicker(false);
+      } else if (!isHost) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showEndConfirm, showGiftPicker, isHost, onClose]);
 
   useEffect(() => {
     if (videoRef.current && localStream) {
@@ -303,18 +320,20 @@ export const TikTokLivestreamModal: React.FC<TikTokLivestreamModalProps> = ({
                 {isHost && onEndLive ? (
                   <button
                     type="button"
-                    onClick={() => onEndLive(room.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                    onClick={() => setShowEndConfirm(true)}
+                    className="w-10 h-10 rounded-full bg-rose-600 hover:bg-rose-500 border border-rose-300/60 text-white shadow-[0_0_18px_rgba(244,63,94,0.55)] flex items-center justify-center cursor-pointer transition-all active:scale-90"
+                    title="Tắt phòng LIVE"
+                    aria-label="Tắt phòng LIVE"
                   >
-                    <StopCircle className="w-4 h-4" />
-                    <span>Kết thúc</span>
+                    <Power className="w-5 h-5" />
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onClose}
-                    className="w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex items-center justify-center cursor-pointer transition-colors"
-                    aria-label="Rời phòng Live"
+                    className="w-10 h-10 rounded-full bg-black/65 hover:bg-black/85 border border-white/25 text-white flex items-center justify-center cursor-pointer transition-all active:scale-90"
+                    title="Thoát xem LIVE"
+                    aria-label="Thoát xem LIVE"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -597,6 +616,47 @@ export const TikTokLivestreamModal: React.FC<TikTokLivestreamModalProps> = ({
             </button>
           </form>
         </div>
+        {/* Host End-LIVE Confirmation Dialog */}
+        {showEndConfirm && isHost && onEndLive && (
+          <div
+            className="absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setShowEndConfirm(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs rounded-3xl bg-[#0e1526] border border-white/15 p-5 text-center shadow-2xl space-y-4"
+            >
+              <div className="mx-auto w-12 h-12 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-400 flex items-center justify-center">
+                <Power className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h4 className="text-base font-extrabold text-white">Tắt phòng LIVE?</h4>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Phiên phát trực tiếp này sẽ kết thúc với tất cả người xem.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowEndConfirm(false)}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  Tiếp tục LIVE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEndConfirm(false);
+                    onEndLive(room.id);
+                  }}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  Tắt LIVE
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
