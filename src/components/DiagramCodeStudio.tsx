@@ -13,10 +13,12 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { GradeLevel } from '../types';
+import { saveSvgDiagramToLibrary } from '../data/tiktokHubStore';
 
 interface DiagramCodeStudioProps {
   currentGrade: GradeLevel;
   isDark?: boolean;
+  onAttachToPost?: (title: string, svgMarkup: string) => void;
 }
 
 interface GeneratedDiagramResult {
@@ -32,6 +34,7 @@ interface GeneratedDiagramResult {
 export const DiagramCodeStudio: React.FC<DiagramCodeStudioProps> = ({
   currentGrade,
   isDark = false,
+  onAttachToPost,
 }) => {
   const mermaidContainerId = useId().replace(/:/g, '_');
   const [subject, setSubject] = useState<string>('Toán Hình Học');
@@ -92,7 +95,42 @@ export const DiagramCodeStudio: React.FC<DiagramCodeStudioProps> = ({
         return;
       }
       try {
-        const { default: mermaid } = await import('mermaid');
+        type MermaidApi = {
+          initialize: (cfg: Record<string, unknown>) => void;
+          render: (id: string, code: string) => Promise<{ svg: string }>;
+        };
+        const win = window as Window & {
+          mermaid?: MermaidApi;
+          __max10MermaidPromise?: Promise<MermaidApi>;
+        };
+        const loadMermaid = async (): Promise<MermaidApi> => {
+          if (win.mermaid) return win.mermaid;
+          if (!win.__max10MermaidPromise) {
+            win.__max10MermaidPromise = new Promise<MermaidApi>((resolve, reject) => {
+              const existing = document.querySelector<HTMLScriptElement>('script[data-max10-mermaid="1"]');
+              if (existing) {
+                existing.addEventListener('load', () =>
+                  win.mermaid ? resolve(win.mermaid) : reject(new Error('Mermaid missing'))
+                );
+                existing.addEventListener('error', () => reject(new Error('Failed to load Mermaid')));
+                return;
+              }
+              const script = document.createElement('script');
+              script.src = '/vendor/mermaid.min.js';
+              script.async = true;
+              script.dataset.max10Mermaid = '1';
+              script.onload = () => {
+                if (win.mermaid) resolve(win.mermaid);
+                else reject(new Error('Mermaid global unavailable'));
+              };
+              script.onerror = () => reject(new Error('Failed to load /vendor/mermaid.min.js'));
+              document.head.appendChild(script);
+            });
+          }
+          return win.__max10MermaidPromise;
+        };
+
+        const mermaid = await loadMermaid();
         mermaid.initialize({
           startOnLoad: false,
           theme: 'dark',
@@ -138,6 +176,9 @@ export const DiagramCodeStudio: React.FC<DiagramCodeStudioProps> = ({
       setDiagram(data.diagram);
       setViewMode(data.diagram.primaryFormat === 'mermaid' && data.diagram.mermaidCode ? 'mermaid' : 'svg');
       setZoom(1);
+      if (data.diagram.svgCode) {
+        saveSvgDiagramToLibrary(data.diagram.title || p.slice(0, 48), data.diagram.svgCode);
+      }
     } catch (e: any) {
       setError(e?.message || 'Lỗi kết nối máy chủ.');
     } finally {
@@ -146,6 +187,16 @@ export const DiagramCodeStudio: React.FC<DiagramCodeStudioProps> = ({
   };
 
   const activeSvgMarkup = viewMode === 'mermaid' && mermaidSvgHtml ? mermaidSvgHtml : diagram?.svgCode || '';
+
+  const safeSvgDataUrl = React.useMemo(() => {
+    if (!activeSvgMarkup) return '';
+    const cleaned = activeSvgMarkup
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+      .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+      .replace(/\s+on[a-zA-Z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cleaned)}`;
+  }, [activeSvgMarkup]);
 
   const handleDownloadSvg = () => {
     if (!activeSvgMarkup) return;
@@ -161,30 +212,27 @@ export const DiagramCodeStudio: React.FC<DiagramCodeStudioProps> = ({
   };
 
   const handleDownloadPng = () => {
-    if (!activeSvgMarkup) return;
-    const svgBlob = new Blob([activeSvgMarkup], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(svgBlob);
+    if (!safeSvgDataUrl) return;
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement('canvas');
       canvas.width = 1600;
-      canvas.height = 1000;
+      canvas.height = 1066;
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        ctx.fillStyle = '#0f172a';
+        ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         const pngUrl = canvas.toDataURL('image/png');
         const a = document.createElement('a');
         a.href = pngUrl;
-        a.download = `max10-hinh-chuan-${Date.now()}.png`;
+        a.download = `max10-so-do-svg-${Date.now()}.png`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
       }
-      URL.revokeObjectURL(url);
     };
-    img.src = url;
+    img.src = safeSvgDataUrl;
   };
 
   const handleCopyCode = () => {
@@ -203,9 +251,9 @@ export const DiagramCodeStudio: React.FC<DiagramCodeStudioProps> = ({
             isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
-          <div className="flex items-center gap-2 text-xs font-bold text-sky-600 dark:text-sky-400 mb-3">
-            <ShieldCheck className="w-4 h-4" />
-            <span>Dựng bằng mã SVG & Mermaid.js — Chính xác 100%, không dùng AI vẽ ảnh mờ</span>
+          <div className="flex items-center gap-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 mb-3">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>Dựng bằng mã SVG &amp; Mermaid — Sắc nét, chú thích tiếng Việt rõ ràng</span>
           </div>
 
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
@@ -397,13 +445,16 @@ export const DiagramCodeStudio: React.FC<DiagramCodeStudioProps> = ({
                 </div>
               </div>
 
-              {/* Vector Render Box */}
-              <div className="rounded-2xl overflow-auto border border-slate-700/60 bg-[#0f172a] p-4 flex items-center justify-center min-h-[320px] max-h-[460px]">
-                <div
-                  style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                  className="transition-transform duration-150 w-full flex items-center justify-center [&>svg]:max-w-full [&>svg]:h-auto"
-                  dangerouslySetInnerHTML={{ __html: activeSvgMarkup }}
-                />
+              {/* Safe Vector Render Box */}
+              <div className="rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-700/60 bg-white dark:bg-slate-900 p-4 flex items-center justify-center min-h-[320px] max-h-[500px]">
+                {safeSvgDataUrl ? (
+                  <img
+                    src={safeSvgDataUrl}
+                    alt={diagram.title}
+                    style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
+                    className="transition-transform duration-150 max-w-full h-auto rounded-xl"
+                  />
+                ) : null}
               </div>
 
               {/* Actions */}

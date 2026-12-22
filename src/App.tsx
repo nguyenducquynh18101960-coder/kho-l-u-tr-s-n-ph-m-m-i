@@ -29,7 +29,7 @@ import {
 
 // Study Hub UI Components
 import { Header } from './components/chatgpt/Header';
-import { Sidebar, HubSpaceId, MainTabId, getSpaceFromTab } from './components/chatgpt/Sidebar';
+import { Sidebar, MobileBottomNav, HubSpaceId, MainTabId, getSpaceFromTab } from './components/chatgpt/Sidebar';
 import { ContextPanel } from './components/chatgpt/ContextPanel';
 import { HistoryDrawer } from './components/chatgpt/HistoryDrawer';
 import { ChatView } from './components/chatgpt/ChatView';
@@ -41,17 +41,36 @@ import { MessageNotificationBanner } from './components/chatgpt/MessageNotificat
 import { LevelUpCelebrationOverlay } from './components/chatgpt/LevelUpCelebrationOverlay';
 import { IncomingCallModal } from './components/chatgpt/IncomingCallModal';
 import { GlobalMusicPlayerHost } from './components/chatgpt/GlobalMusicPlayerHost';
+import { ChristmasSnowfall } from './components/chatgpt/ChristmasSnowAndGift';
+import { TikTokAppShell } from './components/tiktok/TikTokAppShell';
+import { WelcomeLandingPage } from './components/WelcomeLandingPage';
 
 // Modals & Device Helper
 import { getOrCreateDeviceId } from './components/chatgpt/Max10SecurityVerification';
 import { Max10IntroSplash } from './components/chatgpt/Max10IntroSplash';
-import { ThemeBackgroundModal } from './components/chatgpt/ThemeBackgroundModal';
-import { AIVoiceModal } from './components/chatgpt/AIVoiceModal';
-import { UserNameModal } from './components/chatgpt/UserNameModal';
-import { AvatarModal } from './components/chatgpt/AvatarModal';
-import { AuthModal } from './components/chatgpt/AuthModal';
-import { StorePublishModal } from './components/chatgpt/StorePublishModal';
-import { PricingUpgradeModal, SubscriptionPlan } from './components/chatgpt/PricingUpgradeModal';
+import type { SubscriptionPlan } from './components/chatgpt/PricingUpgradeModal';
+
+const ThemeBackgroundModal = lazy(() =>
+  import('./components/chatgpt/ThemeBackgroundModal').then((m) => ({ default: m.ThemeBackgroundModal }))
+);
+const AIVoiceModal = lazy(() =>
+  import('./components/chatgpt/AIVoiceModal').then((m) => ({ default: m.AIVoiceModal }))
+);
+const UserNameModal = lazy(() =>
+  import('./components/chatgpt/UserNameModal').then((m) => ({ default: m.UserNameModal }))
+);
+const AvatarModal = lazy(() =>
+  import('./components/chatgpt/AvatarModal').then((m) => ({ default: m.AvatarModal }))
+);
+const AuthModal = lazy(() =>
+  import('./components/chatgpt/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const StorePublishModal = lazy(() =>
+  import('./components/chatgpt/StorePublishModal').then((m) => ({ default: m.StorePublishModal }))
+);
+const PricingUpgradeModal = lazy(() =>
+  import('./components/chatgpt/PricingUpgradeModal').then((m) => ({ default: m.PricingUpgradeModal }))
+);
 
 // Lazy-loaded Heavy Feature Tabs
 const GroupChatStudio = lazy(() =>
@@ -78,6 +97,15 @@ const EssayGrader = lazy(() =>
 const FormulaGuide = lazy(() =>
   import('./components/FormulaGuide').then((m) => ({ default: m.FormulaGuide }))
 );
+const DiagramCodeStudio = lazy(() =>
+  import('./components/DiagramCodeStudio').then((m) => ({ default: m.DiagramCodeStudio }))
+);
+const StudyBoostHub = lazy(() =>
+  import('./components/StudyBoostHub').then((m) => ({ default: m.StudyBoostHub }))
+);
+const AuthorBirthdayModal = lazy(() =>
+  import('./components/chatgpt/ChristmasSnowAndGift').then((m) => ({ default: m.AuthorBirthdayModal }))
+);
 const StudyPlan = lazy(() =>
   import('./components/StudyPlan').then((m) => ({ default: m.StudyPlan }))
 );
@@ -100,11 +128,19 @@ const KnowledgeGapTracker = lazy(() =>
   import('./components/chatgpt/KnowledgeGapTracker').then((m) => ({ default: m.KnowledgeGapTracker }))
 );
 
-import { AchievementsModal } from './components/chatgpt/AchievementsModal';
-import { BirthdaySurpriseModal } from './components/chatgpt/BirthdaySurpriseModal';
 import { HolidayGiftAnimationModal, detectActiveHoliday, getVisibleHolidays, HolidayId } from './components/chatgpt/HolidayGiftAnimationModal';
-import { HolidayShowcaseModal } from './components/chatgpt/HolidayShowcaseModal';
-import { XpSpinModal } from './components/chatgpt/XpSpinModal';
+const AchievementsModal = lazy(() =>
+  import('./components/chatgpt/AchievementsModal').then((m) => ({ default: m.AchievementsModal }))
+);
+const BirthdaySurpriseModal = lazy(() =>
+  import('./components/chatgpt/BirthdaySurpriseModal').then((m) => ({ default: m.BirthdaySurpriseModal }))
+);
+const HolidayShowcaseModal = lazy(() =>
+  import('./components/chatgpt/HolidayShowcaseModal').then((m) => ({ default: m.HolidayShowcaseModal }))
+);
+const XpSpinModal = lazy(() =>
+  import('./components/chatgpt/XpSpinModal').then((m) => ({ default: m.XpSpinModal }))
+);
 import { STORAGE_KEY_USER_DOB } from './types/auth';
 import { loadStudentAchievements, saveStudentAchievements } from './data/initialAchievements';
 import { calculateLevel } from './types/achievements';
@@ -124,19 +160,20 @@ import {
 const STORAGE_KEY_SESSIONS = 'max10_chat_sessions_v3';
 const STORAGE_KEY_SELECTED_GRADE = 'max10_selected_grade_v1';
 const STORAGE_KEY_USER_NAME = 'max10_user_name_v1';
-const STORAGE_KEY_THEME_MODE = 'max10_theme_mode_v1';
+const STORAGE_KEY_THEME_MODE = 'max10_theme_mode_v2';
 const STORAGE_KEY_COUNTRY_CODE = 'max10_country_culture_v1';
 const STORAGE_KEY_BILINGUAL_MODE = 'max10_bilingual_mode_v1';
 const STORAGE_KEY_QUIZ_SUBJECT = 'max10_quiz_subject_v1';
 const STORAGE_KEY_QUIZ_ROLE = 'max10_quiz_role_v1';
+const STORAGE_KEY_WELCOME_SEEN = 'max10_welcome_seen_v1';
 
 export function App() {
-  // Theme & Dark mode
+  // Theme & Light Mode default (clean white/soft-slate with crisp dark text)
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEY_THEME_MODE);
       if (saved) return saved === 'dark';
-      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+      return false;
     }
     return false;
   });
@@ -381,6 +418,7 @@ export function App() {
   const [contextPanelOpen, setContextPanelOpen] = useState<boolean>(true);
   const [mediaStudioSubTab, setMediaStudioSubTab] = useState<'image' | 'procreate' | '3d' | 'video'>('image');
   const [pendingMaxScript, setPendingMaxScript] = useState<string | null>(null);
+  const [showAuthorBirthdayModal, setShowAuthorBirthdayModal] = useState<boolean>(false);
 
   const setActiveTab = (tab: MainTabId) => {
     setActiveTabState(tab);
@@ -436,8 +474,16 @@ export function App() {
   const isBotCrawler = useMemo(() => isSearchEngineBot(), []);
 
   // Modals
-  // Show intro splash for human visitors; hide for search engine bots so Googlebot indexes homepage directly
-  const [showIntroSplash, setShowIntroSplash] = useState<boolean>(() => !isSearchEngineBot());
+  // Land directly on the TikTok-style home feed without arrival popup
+  const [showIntroSplash, setShowIntroSplash] = useState<boolean>(false);
+  const [showWelcomePage, setShowWelcomePage] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return false;
+      return localStorage.getItem(STORAGE_KEY_WELCOME_SEEN) !== 'true';
+    } catch {
+      return true;
+    }
+  });
 
   useEffect(() => {
     syncHomepageSeoMeta();
@@ -2027,281 +2073,37 @@ export function App() {
         isDark={isDark}
       />
 
-      {/* Zone 1 (68px Nav Rail) & Zone 2 (240px Context Panel) - Hidden when in Fullscreen */}
-      {!isChatFullscreen && (
-        <>
-          <Sidebar
-            isOpen={sidebarOpen}
-            onClose={() => setSidebarOpen(false)}
-            isFullscreen={isChatFullscreen}
-            unreadGroupMessagesCount={unreadGroupMessagesCount}
-            sessions={sessions}
-            currentSessionId={currentSessionId}
-            onSelectSession={(id) => {
-              setCurrentSessionId(id);
-              setActiveTab('chat');
-            }}
-            onNewChat={handleNewChat}
-            onDeleteSession={handleDeleteSession}
-            selectedGrade={grade}
-            onSelectGrade={handleSelectGrade}
-            activeTab={activeTab}
-            setActiveTab={setActiveTab}
-            activeSpace={activeSpace}
-            onSelectSpace={handleSelectSpace}
-            isDark={isDark}
-            onToggleTheme={() => setIsDark((prev) => !prev)}
-            onOpenIntroModal={() => setShowIntroSplash(true)}
-            activeTheme={activeTheme}
-            onOpenThemeModal={() => setShowThemeModal(true)}
-            onOpenVoiceModal={() => setShowVoiceModal(true)}
-            userName={userName}
-            onOpenNameModal={() => setShowNameModal(true)}
-            currentUser={currentUser}
-            onOpenAuthModal={() => {
-              setAuthInitialTab('guest');
-              setShowAuthModal(true);
-            }}
-            onOpenAdminLogin={() => {
-              setAuthInitialTab('admin');
-              setShowAuthModal(true);
-            }}
-            userAvatar={userAvatar}
-            onOpenAvatarModal={() => setShowAvatarModal(true)}
-            onOpenStoreModal={() => setShowStoreModal(true)}
-            subscriptionPlan={subscriptionPlan}
-            onOpenPricingModal={handleOpenPricingModal}
-            isAdmin={isAdmin}
-            onOpenAchievementsModal={() => setShowAchievementsModal(true)}
-            onOpenAdminNotifications={() => {
-              markNotificationsAsSeen();
-              setActiveSpace('community');
-              setActiveTab('group');
-              try {
-                localStorage.setItem(
-                  'max10_target_chat_open',
-                  JSON.stringify({ type: 'direct', targetId: 'all_broadcast', timestamp: Date.now() })
-                );
-              } catch {}
-              setTimeout(() => {
-                window.dispatchEvent(
-                  new CustomEvent('max10_open_notifications_in_chat')
-                );
-              }, 30);
-            }}
-            hasAdminNotificationDot={hasUnreadAdminNotifications}
-            onLogout={handleLogout}
-          />
-
-          <ContextPanel
-            isOpen={contextPanelOpen && activeTab !== 'group'}
-            onClose={() => setContextPanelOpen(false)}
-            activeTab={activeTab}
-            activeSpace={activeSpace}
-            setActiveTab={setActiveTab}
-            isDark={isDark}
-            sessions={sessions}
-            currentSessionId={currentSessionId}
-            onSelectSession={(id) => {
-              setCurrentSessionId(id);
-              setActiveTab('chat');
-            }}
-            onNewChat={handleNewChat}
-            onDeleteSession={handleDeleteSession}
-            onRenameSession={handleRenameSession}
-            currentUser={currentUser}
-            isAdmin={isAdmin}
-            subscriptionPlan={subscriptionPlan}
-            onOpenStoreModal={() => setShowStoreModal(true)}
-            onOpenPricingModal={handleOpenPricingModal}
-            onOpenAchievementsModal={() => setShowAchievementsModal(true)}
-          />
-        </>
-      )}
-
-      {/* Zone 3: Main Workspace Column */}
-      <div className={`relative flex flex-col flex-1 h-full min-w-0 overflow-hidden ${isChatFullscreen ? 'z-50' : 'z-10'}`}>
-        {/* Top Header - Hidden in Fullscreen */}
-        {!isChatFullscreen && (
-          <Header
-            onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
-            onToggleContextPanel={() => setContextPanelOpen((prev) => !prev)}
-            isContextPanelOpen={contextPanelOpen}
-            onNewChat={handleNewChat}
-            selectedGrade={grade}
-            onSelectGrade={handleSelectGrade}
-            isDark={isDark}
-            onToggleTheme={() => setIsDark((prev) => !prev)}
-            activeTab={activeTab}
-            activeSpace={activeSpace}
-            onSelectTab={setActiveTab}
-            onOpenIntroModal={() => setShowIntroSplash(true)}
-            activeTheme={activeTheme}
-            onOpenThemeModal={() => setShowThemeModal(true)}
-            onOpenVoiceModal={() => setShowVoiceModal(true)}
-            userName={userName}
-            onOpenNameModal={() => setShowNameModal(true)}
-            currentUser={currentUser}
-            onOpenAuthModal={() => {
-              setAuthInitialTab('guest');
-              setShowAuthModal(true);
-            }}
-            onOpenAdminLogin={() => {
-              setAuthInitialTab('admin');
-              setShowAuthModal(true);
-            }}
-            onOpenControlCenter={isAdmin ? () => setActiveTab('control') : undefined}
-            isAdmin={isAdmin}
-            userAvatar={userAvatar}
-            onOpenAvatarModal={() => setShowAvatarModal(true)}
-            onOpenStoreModal={() => setShowStoreModal(true)}
-            subscriptionPlan={subscriptionPlan}
-            onOpenPricingModal={handleOpenPricingModal}
-            onOpenAchievementsModal={() => setShowAchievementsModal(true)}
-            onOpenHistoryDrawer={() => setHistoryDrawerOpen(true)}
-            onOpenAdminNotifications={() => {
-              markNotificationsAsSeen();
-              setActiveSpace('community');
-              setActiveTab('group');
-              try {
-                localStorage.setItem(
-                  'max10_target_chat_open',
-                  JSON.stringify({ type: 'direct', targetId: 'all_broadcast', timestamp: Date.now() })
-                );
-              } catch {}
-              setTimeout(() => {
-                window.dispatchEvent(
-                  new CustomEvent('max10_open_notifications_in_chat')
-                );
-              }, 30);
-            }}
-            hasUnreadNotifications={hasUnreadAdminNotifications}
-            historyCount={sessions.length}
-            onLogout={handleLogout}
-            countryCode={countryCode}
-            onSelectCountry={handleSelectCountry}
-            bilingualMode={bilingualMode}
-            onToggleBilingualMode={handleToggleBilingualMode}
-            quizVoiceMode={quizVoiceMode}
-            onToggleQuizVoiceMode={handleToggleQuizVoiceMode}
-          />
-        )}
-
-        {/* Admin Update Bar: Visible ONLY for verified owner Mạc Khánh Duy (Hidden in Fullscreen) */}
-        {!isChatFullscreen && isAdmin && (
-          <AdminUpdateBar
-            isDark={isDark}
-            isOwner={isAdmin}
-            onRefreshSystem={() => window.location.reload()}
-            onOpenControlCenter={() => setActiveTab('control')}
-          />
-        )}
-
-        {/* Live Auto-Update Notification Banner with Exact Publish Time */}
-        {!isChatFullscreen && autoUpdateNotice && (
-          <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 shadow-md z-20">
-            <span>{autoUpdateNotice}</span>
-            <div className="flex items-center gap-2">
-              {secondsUntilRefresh !== null && (
-                <span className="px-2 py-0.5 rounded-lg bg-black/25 font-mono text-[11px]">
-                  Làm mới sau {secondsUntilRefresh}s
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="px-3 py-1 rounded-lg bg-white text-emerald-700 font-black text-[11px] hover:bg-emerald-50 cursor-pointer"
-              >
-                Cập nhật ngay
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Admin Maintenance Indicator: Admin does NOT have to wait when maintenance is enabled */}
-        {!isChatFullscreen && autoUpdateStatus.isUpdating && canBypassMaintenance && (
-          <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-black flex flex-wrap items-center justify-between gap-2 shadow-md z-20">
-            <div className="flex items-center gap-2">
-              <span className="text-sm">🛡️</span>
-              <span>
-                HỆ THỐNG ĐANG BẬT BẢO TRÌ — Bạn là Quản trị viên Mạc Khánh Duy: Truy cập đặc quyền không bị chờ!
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await fetch('/api/system/maintenance', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ isUpdating: false, message: 'Hệ thống đã hoạt động bình thường!' }),
-                  });
-                  window.location.reload();
-                } catch (e) {
-                  window.location.reload();
-                }
-              }}
-              className="px-3 py-1 bg-slate-950 text-white rounded-lg hover:bg-slate-800 transition-colors text-[11px] font-bold cursor-pointer shrink-0"
-            >
-              Tắt Bảo Trì Ngay
-            </button>
-          </div>
-        )}
-
-        {/* Global Pinned Announcement Banner published from Admin God-Mode */}
-        {!isChatFullscreen &&
-          pinnedSystemBanner &&
-          dismissedPinId !== pinnedSystemBanner.id && (
-            <div
-              className={`px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 shadow-sm z-20 ${
-                pinnedSystemBanner.severity === 'warning'
-                  ? 'bg-rose-600 text-white'
-                  : pinnedSystemBanner.severity === 'celebrate'
-                  ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white'
-                  : 'bg-gradient-to-r from-indigo-600 via-blue-600 to-emerald-600 text-white'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="px-2 py-0.5 rounded-full bg-black/25 text-[10px] font-black uppercase shrink-0">
-                  📌 {pinnedSystemBanner.title}
-                </span>
-                <span className="truncate sm:whitespace-normal">{pinnedSystemBanner.content}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDismissedPinId(pinnedSystemBanner.id)}
-                className="px-2.5 py-1 rounded-lg bg-black/20 hover:bg-black/35 text-white text-[11px] font-bold cursor-pointer shrink-0"
-              >
-                Ẩn
-              </button>
-            </div>
-          )}
-
-        {/* Non-blocking God-Mode Notification Toast (VIP Gifts / Force Logout) */}
-        {godModeNotice && (
-          <div className="fixed bottom-5 right-5 z-[10070] px-4 py-3 rounded-2xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-2xl border border-amber-400/50 text-xs font-extrabold flex items-center gap-2 max-w-md">
-            <span>{godModeNotice}</span>
-          </div>
-        )}
-
-        {/* Persistent Global Music Player Host (keeps Web Audio, MP3, & Zing MP3 alive across Chat & Homework tabs) */}
-        <GlobalMusicPlayerHost
-          activeTab={activeTab}
-          isChatFullscreen={isChatFullscreen}
-          userName={currentUser?.name || userName}
-          onGoToSpinTab={() => setActiveTab('spin')}
-        />
-
-        {/* Dynamic Main Workspace depending on activeTab */}
-        <main className="relative flex-1 min-h-0 overflow-hidden">
-          <Suspense
-            fallback={
-              <div className="h-full w-full flex items-center justify-center text-sm font-bold text-slate-400">
-                Đang tải không gian học tập...
-              </div>
-            }
-          >
-          {activeTab === 'chat' && (
+      {/* New 5-Tab TikTok-Style Max10 AI Platform Shell */}
+      <div className="relative z-10 flex-1 w-full h-full min-w-0 min-h-0 overflow-hidden">
+        <TikTokAppShell
+          currentUser={currentUser}
+          userName={userName}
+          userAvatar={userAvatar}
+          isAdmin={isAdmin}
+          currentGrade={grade}
+          unreadCount={unreadGroupMessagesCount}
+          onAskAiPrompt={(prompt) => {
+            handleSendMessage(prompt);
+          }}
+          onOpenSpin={() => setShowXpSpinModal(true)}
+          onOpenEditProfile={() => setShowNameModal(true)}
+          onOpenAuthModal={() => {
+            setAuthInitialTab("guest");
+            setShowAuthModal(true);
+          }}
+          onLoginSuccess={handleLoginSuccess}
+          onLogout={() => {
+            if (currentUser) saveAccountToHistory(currentUser);
+            localStorage.removeItem(STORAGE_KEY_AUTH_USER);
+            setCurrentUser(null);
+          }}
+          onOpenAvatarModal={() => setShowAvatarModal(true)}
+          onOpenAchievements={() => setShowAchievementsModal(true)}
+          onOpenBirthdayGift={() => setShowAuthorBirthdayModal(true)}
+          isDark={isDark}
+          onToggleTheme={() => setIsDark((d) => !d)}
+          onOpenWelcomePage={() => setShowWelcomePage(true)}
+          renderTutorChat={() => (
             <ChatView
               grade={grade}
               messages={activeSession ? activeSession.messages : []}
@@ -2309,10 +2111,10 @@ export function App() {
               onSendMessage={handleSendMessage}
               onRegenerate={handleRegenerate}
               isDark={isDark}
-              onOpenImageStudio={() => setActiveTab('image')}
-              onOpenMindMap={() => setActiveTab('mindmap')}
-              onOpenVideoStudio={() => setActiveTab('video')}
-              onOpenControlCenter={isAdmin ? () => setActiveTab('control') : undefined}
+              onOpenImageStudio={() => setActiveTab("image")}
+              onOpenMindMap={() => setActiveTab("mindmap")}
+              onOpenVideoStudio={() => setActiveTab("video")}
+              onOpenControlCenter={isAdmin ? () => setActiveTab("control") : undefined}
               onSelectTab={setActiveTab}
               onOpenAchievementsModal={() => setShowAchievementsModal(true)}
               activeTheme={activeTheme}
@@ -2329,15 +2131,8 @@ export function App() {
               subscriptionPlan={subscriptionPlan}
               onOpenPricingModal={handleOpenPricingModal}
               isAdmin={isAdmin}
-              isFullscreen={isChatFullscreen}
-              onToggleFullscreen={(val?: boolean) => {
-                const nextVal = typeof val === 'boolean' ? val : !isChatFullscreen;
-                setIsChatFullscreen(nextVal);
-                if (nextVal) {
-                  setSidebarOpen(false);
-                  setHistoryDrawerOpen(false);
-                }
-              }}
+              isFullscreen={false}
+              onToggleFullscreen={() => {}}
               countryCode={countryCode}
               bilingualMode={bilingualMode}
               quizVoiceMode={quizVoiceMode}
@@ -2356,303 +2151,7 @@ export function App() {
               onApplyCurriculumSetup={handleApplyCurriculumSetup}
             />
           )}
-
-          {activeTab === 'group' && (
-            <GroupChatStudio
-              currentGrade={grade}
-              userName={userName}
-              currentUser={currentUser}
-              isDark={isDark}
-              onOpenAuthModal={() => setShowAuthModal(true)}
-              onLoginSuccess={handleLoginSuccess}
-              onLogout={() => {
-                if (currentUser) {
-                  saveAccountToHistory(currentUser);
-                }
-                localStorage.removeItem(STORAGE_KEY_AUTH_USER);
-                setCurrentUser(null);
-              }}
-              userAvatar={userAvatar}
-              onOpenAvatarModal={() => setShowAvatarModal(true)}
-              onPresenceStatusChange={(status: UserPresenceStatus) => {
-                if (currentUser) {
-                  const updated = { ...currentUser, presenceStatus: status };
-                  setCurrentUser(updated);
-                  localStorage.setItem(STORAGE_KEY_AUTH_USER, JSON.stringify(updated));
-                }
-              }}
-              onOpenMindMap={() => setActiveTab('mindmap')}
-              onOpenImageStudio={() => setActiveTab('image')}
-              onOpenVideoStudio={() => setActiveTab('video')}
-              onSwitchToChat={() => {
-                setIsChatFullscreen(false);
-                setActiveTab('chat');
-              }}
-              isFullscreen={isChatFullscreen}
-              hideInnerSidebar={false}
-              onToggleFullscreen={(val?: boolean) => {
-                const nextVal = typeof val === 'boolean' ? val : !isChatFullscreen;
-                setIsChatFullscreen(nextVal);
-                if (nextVal) {
-                  setSidebarOpen(false);
-                }
-              }}
-              onExitFullscreen={() => {
-                setIsChatFullscreen(false);
-              }}
-              autoUpdateNotice={autoUpdateNotice}
-              onOpenStoreModal={() => setShowStoreModal(true)}
-              onOpenPricingModal={() => handleOpenPricingModal()}
-              onOpenIntroModal={() => setShowIntroSplash(true)}
-              countryCode={countryCode}
-              bilingualMode={bilingualMode}
-            />
-          )}
-
-          {(activeTab === 'image' || activeTab === 'video') && (
-            <div className="h-full w-full overflow-hidden">
-              <MediaStudio
-                initialTab={activeTab === 'video' ? 'video' : mediaStudioSubTab}
-                initialMaxScript={pendingMaxScript}
-                onConsumeInitialMaxScript={() => setPendingMaxScript(null)}
-                currentGrade={grade}
-                currentSubject={currentSubject}
-                isDark={isDark}
-                currentUser={currentUser}
-                subscriptionPlan={subscriptionPlan}
-                onUpdateAvatar={handleSaveAvatar}
-                onOpenPricing={() => setShowPricingModal(true)}
-                onSendToChat={async (text, imageUrl) => {
-                  setActiveTab('chat');
-                  if (imageUrl && imageUrl.startsWith('data:image/')) {
-                    const commaIdx = imageUrl.indexOf(',');
-                    const header = commaIdx >= 0 ? imageUrl.slice(5, commaIdx) : 'image/png';
-                    const mimeType = header.split(';')[0] || 'image/png';
-                    const data = commaIdx >= 0 ? imageUrl.slice(commaIdx + 1) : '';
-                    if (data) {
-                      handleSendMessage(text, {
-                        data,
-                        mimeType,
-                        previewUrl: imageUrl,
-                        name: mimeType.includes('svg') ? 'max10-art.svg' : 'max10-procreate-art.png',
-                        isImage: true,
-                      });
-                      return;
-                    }
-                  } else if (imageUrl && (imageUrl.startsWith('/api/') || /^https?:\/\//i.test(imageUrl))) {
-                    try {
-                      const fetchUrl =
-                        /^https?:\/\//i.test(imageUrl) && !imageUrl.startsWith(window.location.origin)
-                          ? `/api/proxy-image?url=${encodeURIComponent(imageUrl)}`
-                          : imageUrl;
-                      const resp = await fetch(fetchUrl);
-                      if (resp.ok) {
-                        const blob = await resp.blob();
-                        const dataUrl = await new Promise<string>((resolve, reject) => {
-                          const reader = new FileReader();
-                          reader.onload = () => resolve(String(reader.result || ''));
-                          reader.onerror = reject;
-                          reader.readAsDataURL(blob);
-                        });
-                        const commaIdx = dataUrl.indexOf(',');
-                        if (commaIdx > 5) {
-                          const mimeType = blob.type || 'image/png';
-                          handleSendMessage(text, {
-                            data: dataUrl.slice(commaIdx + 1),
-                            mimeType,
-                            previewUrl: dataUrl,
-                            name: mimeType.includes('svg') ? 'max10-art.svg' : 'max10-image.png',
-                            isImage: true,
-                          });
-                          return;
-                        }
-                      }
-                    } catch {
-                      // fallback to sending prompt text
-                    }
-                  }
-                  handleSendMessage(text);
-                }}
-              />
-            </div>
-          )}
-
-          {activeTab === 'exam' && (
-            <div className="h-full w-full overflow-y-auto">
-              <ExamPractice
-                currentGrade={grade}
-                currentSubject={currentSubject}
-                isAdmin={isAdmin}
-                currentUser={currentUser}
-                userName={userName}
-                isDark={isDark}
-              />
-            </div>
-          )}
-
-          {activeTab === 'grade' && (
-            <div className="h-full w-full overflow-y-auto">
-              <EssayGrader currentGrade={grade} currentSubject={currentSubject} />
-            </div>
-          )}
-
-          {activeTab === 'tips' && (
-            <div className="h-full w-full overflow-y-auto">
-              <FormulaGuide currentGrade={grade} currentSubject={currentSubject} />
-            </div>
-          )}
-
-          {activeTab === 'plan' && (
-            <div className="h-full w-full overflow-y-auto">
-              <StudyPlan currentGrade={grade} />
-            </div>
-          )}
-
-          {activeTab === 'mindmap' && (
-            <div className="h-full w-full overflow-y-auto">
-              <MindMapStudio
-                currentGrade={grade}
-                isDark={isDark}
-                onSendToChat={(text) => {
-                  setActiveTab('chat');
-                  handleSendMessage(text);
-                }}
-              />
-            </div>
-          )}
-
-          {activeTab === 'teacher' && (
-            <div className="h-full w-full overflow-y-auto">
-              <TeacherLounge
-                currentGrade={grade}
-                userName={userName}
-                isDark={isDark}
-                onSendToChat={(text) => {
-                  setActiveTab('chat');
-                  handleSendMessage(text);
-                }}
-                onOpenVideoStudio={() => setActiveTab('video')}
-              />
-            </div>
-          )}
-
-          {activeTab === 'control' && isAdmin && (
-            <div className="h-full w-full overflow-y-auto">
-              <Max10ControlCenter
-                isDark={isDark}
-                isOpen={true}
-                onClose={() => setActiveTab('chat')}
-                isOwner={isAdmin}
-                currentUser={currentUser}
-              />
-            </div>
-          )}
-
-          {activeTab === 'achievements' && (
-            <div className="h-full w-full overflow-y-auto">
-              <Achievements
-                isDark={isDark}
-                userName={userName}
-                userAvatar={userAvatar}
-                onNavigateToTab={(tab) => setActiveTab(tab)}
-              />
-            </div>
-          )}
-
-          {activeTab === 'schedule' && (
-            <div className="h-full w-full overflow-y-auto">
-              <PersonalSchedule
-                currentGrade={grade}
-                isDark={isDark}
-                onSendToChat={(text) => {
-                  setActiveTab('chat');
-                  handleSendMessage(text);
-                }}
-              />
-            </div>
-          )}
-
-          {activeTab === 'class_management' && (
-            <div className="h-full w-full overflow-y-auto">
-              <ClassManagement
-                isDark={isDark}
-                currentUser={currentUser}
-                onNavigateToTab={(tab) => setActiveTab(tab)}
-                onOpenAuthModal={() => setShowAuthModal(true)}
-                onLogout={handleLogout}
-                onOpenConversation={(type, targetId) => {
-                  try {
-                    localStorage.setItem(
-                      'max10_target_chat_open',
-                      JSON.stringify({ type, targetId, timestamp: Date.now() })
-                    );
-                  } catch (e) {}
-                  setActiveTab('group');
-                }}
-              />
-            </div>
-          )}
-          {activeTab === 'spin' && (
-            <div className="h-full w-full overflow-y-auto">
-              <XpSpinScreen
-                variant="page"
-                isDark={isDark}
-                userName={currentUser?.name || userName}
-                onNavigateToTab={setActiveTab}
-                isAdmin={isAdmin}
-                subscriptionPlan={subscriptionPlan}
-                onOpenPricing={(plan) => {
-                  setPricingInitialState({ initialPlan: plan || 'plus', initialStep: 'checkout' });
-                  setShowPricingModal(true);
-                }}
-              />
-            </div>
-          )}
-
-          {activeTab === 'minigame' && (
-            <div className="h-full w-full overflow-y-auto">
-              <MemorizeMinigameHub
-                isDark={isDark}
-                currentGrade={grade}
-                currentSubject={currentSubject?.name}
-                userName={currentUser?.name || userName}
-                userAvatar={currentUser?.avatar || userAvatar}
-                onOpenSpin={() => setActiveTab('spin')}
-              />
-            </div>
-          )}
-
-          {activeTab === 'tracker' && (
-            <KnowledgeGapTracker
-              isDark={isDark}
-              onPracticeTopic={(subject, tutorPrompt) => {
-                const lowerSub = (subject || '').toLowerCase();
-                const mappedTopic: QuizTopicId = lowerSub.includes('văn')
-                  ? 'Văn'
-                  : lowerSub.includes('anh')
-                  ? 'Anh'
-                  : lowerSub.includes('sử')
-                  ? 'Lịch sử'
-                  : lowerSub.includes('địa')
-                  ? 'Địa lý'
-                  : lowerSub.includes('khtn') || lowerSub.includes('lý') || lowerSub.includes('hóa') || lowerSub.includes('sinh')
-                  ? 'KHTN'
-                  : 'Toán';
-                setQuizSubject(mappedTopic);
-                setQuizVoiceMode(true);
-                setActiveTab('chat');
-                setTimeout(() => {
-                  handleSendMessage(tutorPrompt, null, false, 'tutor', {
-                    interactiveQuizMode: true,
-                    quizSubject: mappedTopic,
-                    quizRole: 'tutor',
-                  });
-                }, 90);
-              }}
-            />
-          )}
-          </Suspense>
-        </main>
+        />
       </div>
 
       {/* Modals & Dialogs */}
@@ -2669,162 +2168,194 @@ export function App() {
         }}
       />
 
-      {/* 2. Theme Background Modal */}
-      <ThemeBackgroundModal
-        isOpen={showThemeModal}
-        onClose={() => setShowThemeModal(false)}
-        activeTheme={activeTheme}
-        onSelectTheme={handleSelectTheme}
-        voiceEnabled={voiceThemeEnabled}
-        onToggleVoice={handleToggleVoiceTheme}
-        isDark={isDark}
-      />
+      <Suspense fallback={null}>
+        {showAuthorBirthdayModal && (
+          <AuthorBirthdayModal
+            isOpen={showAuthorBirthdayModal}
+            onClose={() => setShowAuthorBirthdayModal(false)}
+            isDark={isDark}
+          />
+        )}
 
-      {/* 4. AI Voice Modal */}
-      <AIVoiceModal
-        isOpen={showVoiceModal}
-        onClose={() => setShowVoiceModal(false)}
-        isDark={isDark}
-      />
+        {/* 2. Theme Background Modal */}
+        {showThemeModal && (
+          <ThemeBackgroundModal
+            isOpen={showThemeModal}
+            onClose={() => setShowThemeModal(false)}
+            activeTheme={activeTheme}
+            onSelectTheme={handleSelectTheme}
+            voiceEnabled={voiceThemeEnabled}
+            onToggleVoice={handleToggleVoiceTheme}
+            isDark={isDark}
+          />
+        )}
 
-      {/* 5. User Name & Grade Modal */}
-      <UserNameModal
-        isOpen={showNameModal}
-        onClose={() => setShowNameModal(false)}
-        currentName={userName}
-        onSaveName={handleSaveUserName}
-        currentGrade={grade}
-        onSelectGrade={handleSelectGrade}
-        currentGender={userGender}
-        onSaveGender={handleSaveGender}
-        currentAvatar={userAvatar}
-        onSaveAvatar={handleSaveAvatar}
-        currentDob={userDob}
-        onSaveDob={handleSaveDob}
-        onOpenBirthdaySurprise={() => setShowBirthdayModal(true)}
-        onOpenAchievements={() => setShowAchievementsModal(true)}
-        isDark={isDark}
-      />
+        {/* 4. AI Voice Modal */}
+        {showVoiceModal && (
+          <AIVoiceModal
+            isOpen={showVoiceModal}
+            onClose={() => setShowVoiceModal(false)}
+            isDark={isDark}
+          />
+        )}
 
-      {/* 6. Avatar Modal */}
-      <AvatarModal
-        isOpen={showAvatarModal}
-        onClose={() => setShowAvatarModal(false)}
-        currentAvatar={userAvatar}
-        onSaveAvatar={handleSaveAvatar}
-        currentGender={userGender}
-        onSaveGender={handleSaveGender}
-        userName={userName}
-        isDark={isDark}
-      />
+        {/* 5. User Name & Grade Modal */}
+        {showNameModal && (
+          <UserNameModal
+            isOpen={showNameModal}
+            onClose={() => setShowNameModal(false)}
+            currentName={userName}
+            onSaveName={handleSaveUserName}
+            currentGrade={grade}
+            onSelectGrade={handleSelectGrade}
+            currentGender={userGender}
+            onSaveGender={handleSaveGender}
+            currentAvatar={userAvatar}
+            onSaveAvatar={handleSaveAvatar}
+            currentDob={userDob}
+            onSaveDob={handleSaveDob}
+            onOpenBirthdaySurprise={() => setShowBirthdayModal(true)}
+            onOpenAchievements={() => setShowAchievementsModal(true)}
+            isDark={isDark}
+          />
+        )}
 
-      {/* 7. Auth Modal: Student vs Teacher Guest Login or Admin Portal */}
-      <AuthModal
-        isOpen={showAuthModal}
-        onClose={() => setShowAuthModal(false)}
-        currentUser={currentUser}
-        onLoginSuccess={handleLoginSuccess}
-        onLogout={handleLogout}
-        isDark={isDark}
-        onOpenAvatarModal={() => setShowAvatarModal(true)}
-        initialTab={authInitialTab}
-      />
+        {/* 6. Avatar Modal */}
+        {showAvatarModal && (
+          <AvatarModal
+            isOpen={showAvatarModal}
+            onClose={() => setShowAvatarModal(false)}
+            currentAvatar={userAvatar}
+            onSaveAvatar={handleSaveAvatar}
+            currentGender={userGender}
+            onSaveGender={handleSaveGender}
+            userName={userName}
+            isDark={isDark}
+          />
+        )}
 
-      {/* 8. Store & PWA Install Modal */}
-      <StorePublishModal
-        isOpen={showStoreModal}
-        onClose={() => setShowStoreModal(false)}
-        isDark={isDark}
-        isOwner={isAdmin}
-      />
+        {/* 7. Auth Modal: Student vs Teacher Guest Login or Admin Portal */}
+        {showAuthModal && (
+          <AuthModal
+            isOpen={showAuthModal}
+            onClose={() => setShowAuthModal(false)}
+            currentUser={currentUser}
+            onLoginSuccess={handleLoginSuccess}
+            onLogout={handleLogout}
+            isDark={isDark}
+            onOpenAvatarModal={() => setShowAvatarModal(true)}
+            initialTab={authInitialTab}
+          />
+        )}
 
-      {/* 9. Pricing Modal (100% Free Access Guaranteed) */}
-      <PricingUpgradeModal
-        isOpen={showPricingModal}
-        onClose={() => setShowPricingModal(false)}
-        isDark={isDark}
-        currentPlan={subscriptionPlan}
-        onSelectPlan={(newPlan) => {
-          setSubscriptionPlan(newPlan);
-          if (currentUser) {
-            const updated = { ...currentUser, plan: newPlan };
-            setCurrentUser(updated);
-            localStorage.setItem(STORAGE_KEY_AUTH_USER, JSON.stringify(updated));
-          }
-        }}
-        userName={userName}
-        initialPlan={pricingInitialState.initialPlan}
-        initialStep={pricingInitialState.initialStep}
-      />
+        {/* 8. Store & PWA Install Modal */}
+        {showStoreModal && (
+          <StorePublishModal
+            isOpen={showStoreModal}
+            onClose={() => setShowStoreModal(false)}
+            isDark={isDark}
+            isOwner={isAdmin}
+          />
+        )}
 
-      {/* 10. Student Achievements & Badges Modal */}
-      <AchievementsModal
-        isOpen={showAchievementsModal}
-        onClose={() => setShowAchievementsModal(false)}
-        isDark={isDark}
-        userName={userName}
-        userAvatar={userAvatar}
-        onNavigateToTab={(tab) => setActiveTab(tab)}
-      />
+        {/* 9. Pricing Modal (100% Free Access Guaranteed) */}
+        {showPricingModal && (
+          <PricingUpgradeModal
+            isOpen={showPricingModal}
+            onClose={() => setShowPricingModal(false)}
+            isDark={isDark}
+            currentPlan={subscriptionPlan}
+            onSelectPlan={(newPlan) => {
+              setSubscriptionPlan(newPlan);
+              if (currentUser) {
+                const updated = { ...currentUser, plan: newPlan };
+                setCurrentUser(updated);
+                localStorage.setItem(STORAGE_KEY_AUTH_USER, JSON.stringify(updated));
+              }
+            }}
+            userName={userName}
+            initialPlan={pricingInitialState.initialPlan}
+            initialStep={pricingInitialState.initialStep}
+          />
+        )}
 
-      {/* 11. Birthday Surprise Modal (Bất ngờ sinh nhật cho bạn học & giáo viên) */}
-      <BirthdaySurpriseModal
-        isOpen={showBirthdayModal}
-        onClose={() => setShowBirthdayModal(false)}
-        userName={userName}
-        userAvatar={userAvatar}
-        userDob={userDob}
-        isTeacher={currentUser?.role === 'teacher'}
-        isDark={isDark}
-        onClaimBirthdayReward={handleClaimBirthdayReward}
-      />
+        {/* 10. Student Achievements & Badges Modal */}
+        {showAchievementsModal && (
+          <AchievementsModal
+            isOpen={showAchievementsModal}
+            onClose={() => setShowAchievementsModal(false)}
+            isDark={isDark}
+            userName={userName}
+            userAvatar={userAvatar}
+            onNavigateToTab={(tab) => setActiveTab(tab)}
+          />
+        )}
 
-      {/* 12. Holiday Flower & Random Gift Spin Modal (8/3, 20/10, 20/11) */}
-      <HolidayGiftAnimationModal
-        isOpen={!isBotCrawler && showHolidayGiftModal}
-        onClose={() => setShowHolidayGiftModal(false)}
-        userName={currentUser?.name || userName}
-        isTeacher={currentUser?.role === 'teacher'}
-        userGender={userGender}
-        teacherTitle={currentUser?.teacherTitle}
-        isDark={isDark}
-        initialHolidayId={holidayGiftInitialId}
-        isExactHolidayToday={isExactHolidayToday}
-      />
+        {/* 11. Birthday Surprise Modal (Bất ngờ sinh nhật cho bạn học & giáo viên) */}
+        {showBirthdayModal && (
+          <BirthdaySurpriseModal
+            isOpen={showBirthdayModal}
+            onClose={() => setShowBirthdayModal(false)}
+            userName={userName}
+            userAvatar={userAvatar}
+            userDob={userDob}
+            isTeacher={currentUser?.role === 'teacher'}
+            isDark={isDark}
+            onClaimBirthdayReward={handleClaimBirthdayReward}
+          />
+        )}
 
-      {/* 12a. Dedicated Holiday Showcase & Cultural Intro Page */}
-      <HolidayShowcaseModal
-        isOpen={!isBotCrawler && showHolidayShowcaseModal}
-        onClose={() => setShowHolidayShowcaseModal(false)}
-        initialHolidayId={holidayShowcaseInitialId}
-        userName={currentUser?.name || userName}
-        isTeacher={currentUser?.role === 'teacher'}
-        teacherTitle={currentUser?.teacherTitle}
-        isDark={isDark}
-        onGoToHolidaySpin={(holidayId) => {
-          setActiveTab('spin');
-          window.setTimeout(() => {
-            window.dispatchEvent(
-              new CustomEvent('max10_set_spin_holiday', { detail: { holidayId } })
-            );
-          }, 80);
-        }}
-      />
+        {/* 12. Holiday Flower & Random Gift Spin Modal (8/3, 20/10, 20/11) */}
+        <HolidayGiftAnimationModal
+          isOpen={!isBotCrawler && showHolidayGiftModal}
+          onClose={() => setShowHolidayGiftModal(false)}
+          userName={currentUser?.name || userName}
+          isTeacher={currentUser?.role === 'teacher'}
+          userGender={userGender}
+          teacherTitle={currentUser?.teacherTitle}
+          isDark={isDark}
+          initialHolidayId={holidayGiftInitialId}
+          isExactHolidayToday={isExactHolidayToday}
+        />
 
-      {/* 12b. Anytime XP Level-Up Spin & Ronaldo SIUUUU Modal */}
-      <XpSpinModal
-        isOpen={!isBotCrawler && showXpSpinModal}
-        onClose={() => setShowXpSpinModal(false)}
-        isDark={isDark}
-        userName={currentUser?.name || userName}
-        isAdmin={isAdmin}
-        subscriptionPlan={subscriptionPlan}
-        onOpenPricing={(plan) => {
-          setShowXpSpinModal(false);
-          setPricingInitialState({ initialPlan: plan || 'plus', initialStep: 'checkout' });
-          setShowPricingModal(true);
-        }}
-      />
+        {/* 12a. Dedicated Holiday Showcase & Cultural Intro Page */}
+        {!isBotCrawler && showHolidayShowcaseModal && (
+          <HolidayShowcaseModal
+            isOpen={showHolidayShowcaseModal}
+            onClose={() => setShowHolidayShowcaseModal(false)}
+            initialHolidayId={holidayShowcaseInitialId}
+            userName={currentUser?.name || userName}
+            isTeacher={currentUser?.role === 'teacher'}
+            teacherTitle={currentUser?.teacherTitle}
+            isDark={isDark}
+            onGoToHolidaySpin={(holidayId) => {
+              setActiveTab('spin');
+              window.setTimeout(() => {
+                window.dispatchEvent(
+                  new CustomEvent('max10_set_spin_holiday', { detail: { holidayId } })
+                );
+              }, 80);
+            }}
+          />
+        )}
+
+        {/* 12b. Anytime XP Level-Up Spin & Ronaldo SIUUUU Modal */}
+        {!isBotCrawler && showXpSpinModal && (
+          <XpSpinModal
+            isOpen={showXpSpinModal}
+            onClose={() => setShowXpSpinModal(false)}
+            isDark={isDark}
+            userName={currentUser?.name || userName}
+            isAdmin={isAdmin}
+            subscriptionPlan={subscriptionPlan}
+            onOpenPricing={(plan) => {
+              setShowXpSpinModal(false);
+              setPricingInitialState({ initialPlan: plan || 'plus', initialStep: 'checkout' });
+              setShowPricingModal(true);
+            }}
+          />
+        )}
+      </Suspense>
 
       {/* 13. XP Milestone & Level 2412 (MAX) Fireworks + Halo Celebration */}
       <LevelUpCelebrationOverlay
@@ -2863,6 +2394,19 @@ export function App() {
         isDark={isDark}
         disabled={isBotCrawler}
       />
+
+      {/* 16. Separate Full-Screen Welcome Landing Page (first visit + reopenable anytime) */}
+      {!isBotCrawler && showWelcomePage && (
+        <WelcomeLandingPage
+          onEnterApp={() => {
+            try {
+              localStorage.setItem(STORAGE_KEY_WELCOME_SEEN, 'true');
+            } catch {}
+            setShowWelcomePage(false);
+          }}
+          onOpenBirthdayGift={() => setShowAuthorBirthdayModal(true)}
+        />
+      )}
     </div>
   );
 }

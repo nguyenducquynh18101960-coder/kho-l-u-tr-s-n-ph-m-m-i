@@ -30,7 +30,7 @@ import { calculateLevel, formatLevelLabel, MAX_LEVEL } from '../../types/achieve
 import { getUserInitials } from './UserNameModal';
 import { MainTabId, HubSpaceId, getSpaceFromTab } from './Sidebar';
 import { CountryCode, COUNTRY_CULTURES, getCountryCulture } from '../../data/countryCultures';
-import { PWAInstallButton } from './PWAInstallButton';
+import { BirthdayGiftButton } from './ChristmasSnowAndGift';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -72,13 +72,14 @@ interface HeaderProps {
   onToggleBilingualMode?: () => void;
   quizVoiceMode?: boolean;
   onToggleQuizVoiceMode?: () => void;
+  onOpenAuthorBirthday?: () => void;
 }
 
 const SPACE_LABELS: Record<HubSpaceId, string> = {
-  ai: 'Gia sư AI',
+  ai: 'Trang chủ & Gia sư AI',
   community: 'Cộng đồng & Chat',
-  practice: 'Kho Luyện Tập',
-  tools: 'Công cụ AI & Lịch học',
+  practice: 'Luyện đề & Dự án',
+  tools: 'Vẽ Sơ đồ SVG & Công cụ',
 };
 
 const GRADES: GradeLevel[] = ['Lớp 6', 'Lớp 7', 'Lớp 8', 'Lớp 9'];
@@ -119,6 +120,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleBilingualMode,
   quizVoiceMode = false,
   onToggleQuizVoiceMode,
+  onOpenAuthorBirthday,
 }) => {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showCountryMenu, setShowCountryMenu] = useState(false);
@@ -161,9 +163,9 @@ export const Header: React.FC<HeaderProps> = ({
   const levelInfo = calculateLevel(currentXp);
   const nextXp = levelInfo.nextLevelXp;
   const xpNeeded = levelInfo.isMaxLevel ? 0 : Math.max(0, nextXp - currentXp);
-  const displayStreak = achievementStats.streak.currentStreak > 0 ? achievementStats.streak.currentStreak : 10;
+  const displayStreak = achievementStats.streak.currentStreak;
   const unlockedBadges = achievementStats.badges.filter((b) => b.isUnlocked).length;
-  const displayBadges = unlockedBadges >= 7 ? unlockedBadges : 7;
+  const displayBadges = unlockedBadges;
 
   const displayName = currentUser?.name || (userName && userName !== 'Bạn học' ? userName : 'Bạn học');
 
@@ -180,7 +182,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onToggleSidebar}
-          className={`md:hidden p-2 rounded-xl border transition-all shrink-0 cursor-pointer btn-3d-surface ${
+          className={`md:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border transition-all shrink-0 cursor-pointer btn-3d-surface ${
             isDark
               ? 'border-white/10 bg-slate-900/80 text-slate-200 hover:bg-white/[0.08]'
               : 'border-slate-200/70 bg-white text-slate-700 hover:bg-slate-50'
@@ -397,74 +399,64 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </button>
 
-        {/* Cài đặt Max10 AI về điện thoại / máy tính */}
-        <PWAInstallButton onOpenStoreModal={onOpenStoreModal} />
-
         {/* Màn hình quay XP Lên Cấp */}
         <button
           type="button"
           onClick={() => onSelectTab('spin')}
-          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center justify-center gap-1.5 min-w-[38px] min-h-[38px] sm:min-h-[34px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'spin'
-              ? 'bg-gradient-to-r from-emerald-600 to-teal-600 border-emerald-500 text-white btn-3d-emerald'
+              ? 'bg-gradient-to-r from-emerald-600 to-sky-600 border-emerald-500 text-white btn-3d-emerald'
               : isDark
               ? 'bg-emerald-500/15 border-emerald-400/35 hover:bg-emerald-500/22 text-emerald-300 btn-3d-surface'
-              : 'bg-emerald-50 border-emerald-200/80 hover:bg-emerald-100 text-emerald-800 btn-3d-surface'
+              : 'bg-gradient-to-r from-emerald-50 to-sky-50 border-emerald-200/80 hover:border-sky-300 text-emerald-800 btn-3d-surface'
           }`}
           title="Mở Màn Hình Quay XP Lên Cấp"
+          aria-label="Mở Màn Hình Quay XP Lên Cấp"
         >
           <RotateCw className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden lg:inline">Quay XP Lên Cấp</span>
+          <span className="hidden lg:inline">Quay XP</span>
         </button>
+
+        {/* Fast Dark / Light Mode Toggle */}
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className={`inline-flex items-center justify-center min-w-[38px] min-h-[38px] sm:min-h-[34px] px-2 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shrink-0 btn-3d-surface ${
+              isDark
+                ? 'bg-slate-900/75 border-amber-400/30 text-amber-300 hover:bg-amber-500/15'
+                : 'bg-white border-slate-200/80 text-sky-600 hover:bg-sky-50'
+            }`}
+            title={isDark ? 'Chuyển nhanh sang Chế độ Sáng' : 'Chuyển nhanh sang Chế độ Tối'}
+            aria-label={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+          >
+            {isDark ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
+          </button>
+        )}
+
+        {/* Cute Gift Box for Author Mạc Khánh Duy Birthday (24/12 Christmas Eve) — safely in top bar */}
+        {onOpenAuthorBirthday && (
+          <BirthdayGiftButton onClick={onOpenAuthorBirthday} isDark={isDark} />
+        )}
 
         {/* Thông báo từ Admin Slide-Out Drawer Trigger */}
         <button
           type="button"
           onClick={onOpenAdminNotifications}
-          className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 btn-3d-surface ${
+          className={`relative inline-flex items-center justify-center gap-1.5 min-w-[38px] min-h-[38px] sm:min-h-[34px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 btn-3d-surface ${
             isDark
               ? 'bg-slate-900/75 border-emerald-400/25 hover:bg-emerald-500/15 text-emerald-300'
               : 'bg-white border-slate-200/75 hover:bg-emerald-50 text-emerald-800'
           }`}
           title="Xem thông báo cập nhật ứng dụng mới nhất & quà tặng lễ từ Admin"
+          aria-label="Thông báo từ Admin"
         >
           <Bell className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span className="hidden sm:inline">Thông báo từ Admin</span>
+          <span className="hidden xl:inline">Thông báo</span>
           {hasUnreadNotifications && (
             <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
           )}
         </button>
-
-        {/* Cổng Quản trị viên (Đăng nhập hoặc Điều khiển) */}
-        {(onOpenAdminLogin || (isAdmin && onOpenControlCenter)) && (
-          <button
-            type="button"
-            onClick={() => {
-              if (isAdmin && onOpenControlCenter) {
-                onOpenControlCenter();
-              } else {
-                onOpenAdminLogin?.();
-              }
-            }}
-            className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 btn-3d-surface ${
-              isAdmin
-                ? activeTab === 'control'
-                  ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-xs'
-                  : isDark
-                  ? 'bg-amber-500/15 border-amber-400/35 hover:bg-amber-500/25 text-amber-300'
-                  : 'bg-amber-50 border-amber-300 hover:bg-amber-100 text-amber-800'
-                : isDark
-                ? 'bg-slate-900/75 border-amber-400/25 hover:bg-amber-500/15 text-amber-300'
-                : 'bg-white border-amber-200/80 hover:bg-amber-50 text-amber-700'
-            }`}
-            title={isAdmin ? 'Mở Trung tâm Điều khiển Quản trị viên' : 'Đăng nhập Quản trị viên Max10 AI'}
-          >
-            <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-            <span className="hidden xl:inline">
-              {isAdmin ? 'Điều khiển Admin' : 'Quản trị viên'}
-            </span>
-          </button>
-        )}
 
         {/* Compact Profile Dropdown */}
         <div className="relative shrink-0" ref={profileRef}>

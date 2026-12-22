@@ -227,7 +227,7 @@ export const GlobalMusicPlayerHost: React.FC<GlobalMusicPlayerHostProps> = ({
           className={
             music.zingEmbedMinimized
               ? 'hidden'
-              : 'fixed bottom-20 right-4 z-[92] w-[300px] sm:w-[340px] rounded-2xl overflow-hidden border border-purple-500/60 bg-slate-950 shadow-2xl'
+              : 'fixed top-16 right-4 z-[92] w-[300px] sm:w-[330px] rounded-2xl overflow-hidden border border-purple-500/60 bg-slate-950 shadow-2xl'
           }
         >
           <div className="px-3 py-1.5 bg-[#120822] border-b border-purple-800/60 flex items-center justify-between gap-2">
@@ -271,7 +271,7 @@ export const GlobalMusicPlayerHost: React.FC<GlobalMusicPlayerHostProps> = ({
           className={
             music.youtubeMinimized
               ? 'hidden'
-              : 'fixed bottom-20 right-4 z-[92] w-[300px] sm:w-[340px] rounded-2xl overflow-hidden border border-rose-500/60 bg-slate-950 shadow-2xl'
+              : 'fixed top-16 right-4 z-[92] w-[300px] sm:w-[330px] rounded-2xl overflow-hidden border border-rose-500/60 bg-slate-950 shadow-2xl'
           }
         >
           <div className="px-3 py-1.5 bg-[#1a0814] border-b border-rose-800/60 flex items-center justify-between gap-2">

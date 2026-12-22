@@ -349,7 +349,7 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
                         ) : (
                           <>
                             <span className="truncate flex-1">{s.title}</span>
-                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                            <div className="flex items-center gap-0.5 opacity-75 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity shrink-0">
                               {onRenameSession && (
                                 <button
                                   type="button"
@@ -427,7 +427,7 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
                               <MessageSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                               <span className="truncate">{s.title}</span>
                             </span>
-                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                            <div className="flex items-center gap-0.5 opacity-75 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity shrink-0">
                               {onRenameSession && (
                                 <button
                                   type="button"
@@ -858,8 +858,30 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
       {effectiveSpace === 'practice' && (
         <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs">
           <div className="px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-            Luyện thi &amp; Kiểm tra
+            Luyện đề &amp; Dự án
           </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('study_boost')}
+            className={`w-full flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+              activeTab === 'study_boost'
+                ? 'bg-gradient-to-r from-emerald-600/15 to-sky-600/15 border-sky-400/45 text-sky-700 dark:text-sky-300 font-bold shadow-xs'
+                : isDark
+                ? 'bg-slate-950/50 border-white/[0.07] hover:border-sky-400/35 hover:bg-white/[0.05]'
+                : 'bg-white border-slate-200/65 hover:border-sky-300 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.05)]'
+            }`}
+          >
+            <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-bold truncate">Khám phá · Dự án · Đề nhanh</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                Tư duy mở, Slide &amp; Quiz đếm ngược
+              </div>
+            </div>
+          </button>
 
           <button
             type="button"
@@ -979,6 +1001,7 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
           </div>
 
           {[
+            { id: 'svg_studio' as const, label: 'Vẽ Sơ đồ SVG (AI)', icon: Sparkles, color: 'text-sky-500', bg: 'bg-sky-500/12' },
             { id: 'schedule' as const, label: 'Lịch học cá nhân', icon: Calendar, color: 'text-emerald-500', bg: 'bg-emerald-500/12' },
             { id: 'mindmap' as const, label: 'Sơ đồ tư duy AI', icon: GitFork, color: 'text-teal-500', bg: 'bg-teal-500/12' },
             { id: 'tips' as const, label: 'Cảnh báo bẫy đề thi', icon: Lightbulb, color: 'text-amber-500', bg: 'bg-amber-500/12' },

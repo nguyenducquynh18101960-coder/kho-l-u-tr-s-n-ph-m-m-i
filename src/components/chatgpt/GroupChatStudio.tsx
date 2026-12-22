@@ -54,6 +54,8 @@ import {
   Download,
   ExternalLink,
   ChevronDown,
+  ChevronUp,
+  PenTool,
   MessageCircle,
   MoreVertical,
   Maximize2,
@@ -813,7 +815,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
   const [activeMode, setActiveMode] = useState<'group' | 'direct'>('direct');
   
   // Navigation & layout state
-  const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'friends' | 'groups'>('all');
+  const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'friends' | 'groups' | 'communities'>('all');
+  const [expandedNoticeIds, setExpandedNoticeIds] = useState<Record<string, boolean>>({});
   const [categoryFilter, setCategoryFilter] = useState<'all' | MemberCategory>('all');
   const [internalFullscreen, setInternalFullscreen] = useState<boolean>(false);
   const isFullscreen = controlledFullscreen !== undefined ? controlledFullscreen : internalFullscreen;
@@ -4064,7 +4067,9 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
     } else if (filterTab === 'friends') {
       filtered = filtered.filter((item) => item.type === 'direct');
     } else if (filterTab === 'groups') {
-      filtered = filtered.filter((item) => item.type === 'group');
+      filtered = filtered.filter((item) => item.type === 'group' && !item.data?.isCommunity);
+    } else if (filterTab === 'communities') {
+      filtered = filtered.filter((item) => item.type === 'group' && Boolean(item.data?.isCommunity));
     } else if (filterTab === 'unread') {
       filtered = filtered.filter((item) => item.unreadCount > 0);
     }
@@ -5013,12 +5018,13 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
               )}
             </div>
 
-            {/* Clean Messenger Filter Pills */}
+            {/* Smooth Pill Filter Tabs: Tất cả · Nhóm học tập · Bạn bè · Cộng đồng */}
             <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
               {[
                 { id: 'all' as const, label: 'Tất cả' },
                 { id: 'groups' as const, label: 'Nhóm học tập' },
                 { id: 'friends' as const, label: 'Bạn bè' },
+                { id: 'communities' as const, label: 'Cộng đồng' },
               ].map((tab) => {
                 const isActive = filterTab === tab.id && categoryFilter === 'all' && !showCommunitiesView;
                 return (
@@ -5030,14 +5036,12 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       setCategoryFilter('all');
                       setFilterTab(tab.id);
                     }}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
                       isActive
-                        ? isDark
-                          ? 'bg-sky-500/20 text-sky-300'
-                          : 'bg-[#ebf5ff] text-[#0064d1]'
+                        ? 'bg-gradient-to-r from-emerald-500 to-sky-500 text-white border-transparent shadow-sm shadow-sky-500/20'
                         : isDark
-                        ? 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
-                        : 'text-slate-600 hover:bg-[#f0f2f5] hover:text-slate-900'
+                        ? 'bg-white/[0.04] border-white/[0.07] text-slate-300 hover:bg-white/[0.08] hover:text-white'
+                        : 'bg-slate-100/80 border-slate-200/70 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
                     }`}
                   >
                     {tab.label}
@@ -5047,36 +5051,17 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
 
               <button
                 type="button"
-                onClick={() => handleOpenMax10Community()}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
-                  !showCommunitiesView && activeMode === 'group' && activeGroupId === 'community-chat-max10'
-                    ? isDark
-                      ? 'bg-sky-500/20 text-sky-300'
-                      : 'bg-[#ebf5ff] text-[#0064d1]'
-                    : isDark
-                    ? 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
-                    : 'text-slate-600 hover:bg-[#f0f2f5] hover:text-slate-900'
-                }`}
-              >
-                <Sparkles className="w-3 h-3 text-sky-500" />
-                <span>Cộng đồng Max10</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => handleOpenUnifiedGameCommunity()}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1.5 rounded-full text-[11.5px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-all border ${
                   !showCommunitiesView && activeMode === 'group' && activeGroupId === 'community-game-max10'
-                    ? isDark
-                      ? 'bg-sky-500/20 text-sky-300'
-                      : 'bg-[#ebf5ff] text-[#0064d1]'
+                    ? 'bg-teal-500/20 border-teal-400/40 text-teal-700 dark:text-teal-300'
                     : isDark
-                    ? 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
-                    : 'text-slate-600 hover:bg-[#f0f2f5] hover:text-slate-900'
+                    ? 'bg-white/[0.03] border-white/[0.06] text-slate-400 hover:bg-white/[0.07] hover:text-slate-200'
+                    : 'bg-slate-50 border-slate-200/60 text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 <Gamepad2 className="w-3 h-3 text-teal-500" />
-                <span>Trò chơi</span>
+                <span>Game</span>
               </button>
 
               <button
@@ -5090,10 +5075,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                     contextName: activeGroup?.name || 'Đấu trường Tri thức Max10',
                   });
                 }}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1.5 rounded-full text-[11.5px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-all border ${
                   isDark
-                    ? 'text-amber-300 hover:bg-white/[0.06]'
-                    : 'text-amber-700 hover:bg-amber-50'
+                    ? 'bg-amber-500/10 border-amber-400/25 text-amber-300 hover:bg-amber-500/20'
+                    : 'bg-amber-50/90 border-amber-200/70 text-amber-700 hover:bg-amber-100'
                 }`}
               >
                 <Swords className="w-3 h-3" />
@@ -5187,24 +5172,24 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       }
                       handleSelectConversation(item);
                     }}
-                    className={`group flex items-center gap-3 px-2.5 py-2.5 rounded-xl cursor-pointer transition-colors ${
+                    className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-2xl cursor-pointer transition-all border ${
                       isSelected
                         ? isDark
-                          ? 'bg-sky-500/15 text-white'
-                          : 'bg-[#ebf3ff] text-slate-900'
+                          ? 'bg-gradient-to-r from-emerald-500/18 to-sky-500/16 border-sky-400/35 text-white shadow-sm'
+                          : 'bg-gradient-to-r from-emerald-50 to-sky-50 border-sky-200/80 text-slate-950 shadow-2xs'
                         : isDark
-                        ? 'hover:bg-white/[0.06] text-slate-200'
-                        : 'hover:bg-[#f2f2f2] text-slate-900'
+                        ? 'border-transparent hover:bg-white/[0.06] text-slate-200'
+                        : 'border-transparent hover:bg-slate-100/80 text-slate-900'
                     }`}
                   >
-                    {/* Circular Avatar + Crisp Green Online Dot */}
+                    {/* Compact Circular Avatar + Crisp Online Dot */}
                     <div className="relative shrink-0">
                       {item.type === 'direct' ? (
                         <UserAvatarWithStatus
                           name={item.name}
                           src={item.avatar}
                           presenceStatus={item.presenceStatus || 'online'}
-                          size="lg"
+                          size="md"
                           onClick={
                             item.id !== 'all_broadcast'
                               ? (e) => {
@@ -5225,47 +5210,38 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           }
                         />
                       ) : (
-                        <div className="relative w-12 h-12 rounded-full bg-gradient-to-br from-sky-500/15 to-teal-500/20 border border-sky-500/25 flex items-center justify-center text-xl">
+                        <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500/15 to-sky-500/20 border border-sky-500/25 flex items-center justify-center text-lg">
                           <span>{item.icon || '📚'}</span>
-                          <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-[#31a24c] ring-2 ring-white dark:ring-slate-950" />
+                          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#31a24c] ring-2 ring-white dark:ring-slate-950" />
                         </div>
                       )}
                     </div>
 
-                    {/* Name + Muted Preview · Timestamp / Unread Dot */}
+                    {/* Sleek 2-Line Preview: Name + Single Truncated Snippet */}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`text-[14px] truncate ${
+                          className={`text-[13.5px] leading-tight truncate ${
                             unreadCount > 0 && !isSelected ? 'font-bold' : 'font-semibold'
                           } ${isSelected && !isDark ? 'text-slate-950' : ''}`}
                         >
                           {item.name}
                         </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <div className="flex items-center gap-1 min-w-0 flex-1">
-                          <p
-                            className={`text-[12.5px] truncate ${
-                              unreadCount > 0 && !isSelected
-                                ? 'font-semibold text-slate-900 dark:text-white'
-                                : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
-                            {item.lastMessage}
-                          </p>
-                          {item.lastTimestamp && (
-                            <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
-                              · {item.lastTimestamp}
-                            </span>
-                          )}
-                        </div>
                         {unreadCount > 0 && !isSelected && (
-                          <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#0084ff] text-white text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums">
+                          <span className="min-w-[17px] h-[17px] px-1 rounded-full bg-gradient-to-r from-emerald-500 to-sky-500 text-white text-[9.5px] font-black flex items-center justify-center shrink-0 tabular-nums">
                             {unreadCount > 99 ? '99+' : unreadCount}
                           </span>
                         )}
                       </div>
+                      <p
+                        className={`text-[12px] leading-tight mt-0.5 truncate ${
+                          unreadCount > 0 && !isSelected
+                            ? 'font-semibold text-slate-900 dark:text-white'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {item.lastMessage}
+                      </p>
                     </div>
                   </div>
                 );
@@ -7015,8 +6991,8 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
           )}
 
-          {/* CHAT-BUBBLE MESSAGE FEED (MESSENGER WEB CLEAN WHITE) */}
-          <div className="space-y-3 py-2">
+          {/* GLASSMORPHISM MESSAGE FEED WITH AI STUDY CARDS & COLLAPSIBLE NOTICES */}
+          <div className="space-y-4 py-3 pb-6">
           {activeMode === 'direct' ? (
             displayedDirectMsgs.map((msg, idx) => {
               const isAiDm =
@@ -7029,6 +7005,15 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 Boolean((msg as any).isAdminUpdate) ||
                 (msg.senderName || '').includes('Quản trị');
               const isMe = msg.senderId === activeUserId;
+              const rawContent = String(msg.content || '');
+              const isLongAdminNotice =
+                isAdminSender && !isMe && (rawContent.length > 220 || rawContent.split('\n').length > 4);
+              const isNoticeExpanded = Boolean(expandedNoticeIds[msg.id]);
+              const isAiStudyHighlight =
+                isAiDm ||
+                /(?:\$[^$]+\$|\\frac|\\sqrt|√|²|³|Δ|π|Bước\s*\d|Đáp án|Lời giải|Cảnh báo bẫy đề|Phương trình)/i.test(
+                  rawContent
+                );
 
               const prevMsg = idx > 0 ? displayedDirectMsgs[idx - 1] : null;
               const currTime = msg.createdAt || 0;
@@ -7174,18 +7159,37 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                           )}
 
                           <div
-                            className={`px-3.5 py-2.5 break-words ${
-                              isMe
-                                ? 'bg-gradient-to-br from-teal-500 via-sky-500 to-blue-600 text-white rounded-[20px] rounded-br-[6px] shadow-xs'
-                                : isAiDm
+                            className={`px-4 py-3 break-words backdrop-blur-xl transition-all ${
+                              isLongAdminNotice
                                 ? isDark
-                                  ? 'bg-sky-950/40 text-slate-100 border border-sky-500/25 rounded-[20px] rounded-bl-[6px]'
-                                  : 'bg-[#eef7ff] text-slate-900 border border-sky-200/80 rounded-[20px] rounded-bl-[6px]'
+                                  ? 'bg-amber-500/10 text-slate-100 border border-amber-400/35 rounded-2xl shadow-[0_8px_24px_-8px_rgba(245,158,11,0.22)]'
+                                  : 'bg-amber-50/90 text-slate-900 border border-amber-200/90 rounded-2xl shadow-sm'
+                                : isAiStudyHighlight && !isMe
+                                ? isDark
+                                  ? 'bg-gradient-to-br from-emerald-950/60 via-slate-900/75 to-sky-950/60 text-slate-100 border border-emerald-400/40 rounded-2xl rounded-bl-[6px] shadow-[0_0_24px_-6px_rgba(16,185,129,0.28)]'
+                                  : 'bg-gradient-to-br from-emerald-50/95 via-white/95 to-sky-50/95 text-slate-900 border border-emerald-300/80 rounded-2xl rounded-bl-[6px] shadow-[0_8px_24px_-8px_rgba(14,165,233,0.22)]'
+                                : isMe
+                                ? isAiStudyHighlight
+                                  ? 'bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-600 text-white border border-emerald-300/50 rounded-2xl rounded-br-[6px] shadow-[0_0_20px_-6px_rgba(16,185,129,0.4)]'
+                                  : 'bg-gradient-to-br from-emerald-500/95 via-teal-500/95 to-sky-600/95 text-white border border-white/20 rounded-2xl rounded-br-[6px] shadow-md shadow-sky-500/15'
                                 : isDark
-                                ? 'bg-slate-800 text-slate-100 rounded-[20px] rounded-bl-[6px]'
-                                : 'bg-[#f0f2f5] text-slate-900 rounded-[20px] rounded-bl-[6px]'
+                                ? 'bg-white/[0.06] text-slate-100 border border-white/10 rounded-2xl rounded-bl-[6px] shadow-sm'
+                                : 'bg-white/80 text-slate-900 border border-slate-200/75 rounded-2xl rounded-bl-[6px] shadow-[0_6px_20px_-8px_rgba(15,23,42,0.12)]'
                             }`}
                           >
+                            {isAiStudyHighlight && !isMe && !isLongAdminNotice && (
+                              <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
+                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                                <span>AI Study Card · Ôn tập nhanh</span>
+                              </div>
+                            )}
+                            {isLongAdminNotice && (
+                              <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                                <Crown className="w-3.5 h-3.5 shrink-0" />
+                                <span>Thẻ thông báo Admin</span>
+                              </div>
+                            )}
+
                             {msg.replyTo && (
                               <div
                                 className={`mb-2 px-2.5 py-1.5 rounded-xl border-l-2 text-[11px] ${
@@ -7204,10 +7208,32 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                             <div
                               className={`prose max-w-none text-[14px] leading-relaxed break-words ${
                                 isMe ? 'prose-invert text-white' : isDark ? 'prose-invert text-slate-100' : 'text-slate-900'
-                              }`}
+                              } ${isLongAdminNotice && !isNoticeExpanded ? 'max-h-[76px] overflow-hidden relative' : ''}`}
                             >
                               <Markdown>{formatDolaMath(msg.content)}</Markdown>
                             </div>
+
+                            {isLongAdminNotice && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedNoticeIds((prev) => ({ ...prev, [msg.id]: !isNoticeExpanded }))
+                                }
+                                className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-[11px] font-bold cursor-pointer transition-colors"
+                              >
+                                {isNoticeExpanded ? (
+                                  <>
+                                    <ChevronUp className="w-3.5 h-3.5" />
+                                    <span>Thu gọn</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                    <span>Xem thêm thông báo</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
 
                             {msg.attachment && msg.attachment.type === 'image' && msg.attachment.url && (
                               <div
@@ -7383,6 +7409,9 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                   new Date(currTime).toDateString() !== new Date(prevTime).toDateString());
 
               if (msg.isAnnouncement) {
+                const rawAnnounce = String(msg.content || '');
+                const isLongAnnounce = rawAnnounce.length > 180 || rawAnnounce.split('\n').length > 3;
+                const isAnnounceExpanded = Boolean(expandedNoticeIds[msg.id]);
                 return (
                   <React.Fragment key={msg.id}>
                     {showTimeDivider && (
@@ -7393,24 +7422,49 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                       </div>
                     )}
                     <div
-                      className={`mx-4 my-2 p-4 rounded-2xl border shadow-2xs ${
+                      className={`mx-4 my-2 p-3.5 rounded-2xl border backdrop-blur-xl shadow-sm ${
                         isDark
-                          ? 'bg-slate-900 border-sky-500/35 text-slate-100'
-                          : 'bg-[#eef7ff] border-sky-200 text-slate-900'
+                          ? 'bg-sky-950/35 border-sky-400/30 text-slate-100'
+                          : 'bg-sky-50/85 border-sky-200/80 text-slate-900'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#0084ff]">
-                          <Sparkles className="w-4 h-4" />
-                          <span>{msg.senderName || 'Hệ thống Chào mừng'}</span>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-600 dark:text-sky-300">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{msg.senderName || 'Thẻ thông báo Hệ thống'}</span>
                         </span>
                         <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
                           {formatAccurateTime(msg.createdAt, msg.timestamp)}
                         </span>
                       </div>
-                      <div className="prose dark:prose-invert max-w-none text-xs sm:text-[13.5px] leading-relaxed">
+                      <div
+                        className={`prose dark:prose-invert max-w-none text-xs sm:text-[13px] leading-relaxed ${
+                          isLongAnnounce && !isAnnounceExpanded ? 'max-h-[60px] overflow-hidden' : ''
+                        }`}
+                      >
                         <Markdown>{formatDolaMath(msg.content)}</Markdown>
                       </div>
+                      {isLongAnnounce && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedNoticeIds((prev) => ({ ...prev, [msg.id]: !isAnnounceExpanded }))
+                          }
+                          className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-[11px] font-bold cursor-pointer transition-colors"
+                        >
+                          {isAnnounceExpanded ? (
+                            <>
+                              <ChevronUp className="w-3.5 h-3.5" />
+                              <span>Thu gọn</span>
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="w-3.5 h-3.5" />
+                              <span>Xem thêm</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </React.Fragment>
                 );
@@ -7576,41 +7630,92 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                             </div>
                           )}
 
-                          <div
-                            className={`px-3.5 py-2.5 break-words ${
-                              isMe
-                                ? 'bg-gradient-to-br from-teal-500 via-sky-500 to-blue-600 text-white rounded-[20px] rounded-br-[6px] shadow-xs'
-                                : isAi
-                                ? isDark
-                                  ? 'bg-sky-950/40 text-slate-100 border border-sky-500/25 rounded-[20px] rounded-bl-[6px]'
-                                  : 'bg-[#eef7ff] text-slate-900 border border-sky-200/80 rounded-[20px] rounded-bl-[6px]'
-                                : isDark
-                                ? 'bg-slate-800 text-slate-100 rounded-[20px] rounded-bl-[6px]'
-                                : 'bg-[#f0f2f5] text-slate-900 rounded-[20px] rounded-bl-[6px]'
-                            }`}
-                          >
-                            {msg.replyTo && (
+                          {(() => {
+                            const rawGrpText = String(msg.content || '');
+                            const isGrpAiStudy =
+                              isAi ||
+                              /(?:\$[^$]+\$|\\frac|\\sqrt|√|²|³|Δ|π|Bước\s*\d|Đáp án|Lời giải|Cảnh báo bẫy đề|Phương trình)/i.test(
+                                rawGrpText
+                              );
+                            const isLongAdminGrp =
+                              isGrpAdmin && !isMe && (rawGrpText.length > 220 || rawGrpText.split('\n').length > 4);
+                            const isGrpNoticeExpanded = Boolean(expandedNoticeIds[msg.id]);
+                            return (
                               <div
-                                className={`mb-2 px-2.5 py-1.5 rounded-xl border-l-2 text-[11px] ${
-                                  isMe
-                                    ? 'bg-black/15 border-white/80 text-white/95'
+                                className={`px-4 py-3 break-words backdrop-blur-xl transition-all ${
+                                  isLongAdminGrp
+                                    ? isDark
+                                      ? 'bg-amber-500/10 text-slate-100 border border-amber-400/35 rounded-2xl shadow-[0_8px_24px_-8px_rgba(245,158,11,0.22)]'
+                                      : 'bg-amber-50/90 text-slate-900 border border-amber-200/90 rounded-2xl shadow-sm'
+                                    : isGrpAiStudy && !isMe
+                                    ? isDark
+                                      ? 'bg-gradient-to-br from-emerald-950/60 via-slate-900/75 to-sky-950/60 text-slate-100 border border-emerald-400/40 rounded-2xl rounded-bl-[6px] shadow-[0_0_24px_-6px_rgba(16,185,129,0.28)]'
+                                      : 'bg-gradient-to-br from-emerald-50/95 via-white/95 to-sky-50/95 text-slate-900 border border-emerald-300/80 rounded-2xl rounded-bl-[6px] shadow-[0_8px_24px_-8px_rgba(14,165,233,0.22)]'
+                                    : isMe
+                                    ? isGrpAiStudy
+                                      ? 'bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-600 text-white border border-emerald-300/50 rounded-2xl rounded-br-[6px] shadow-[0_0_20px_-6px_rgba(16,185,129,0.4)]'
+                                      : 'bg-gradient-to-br from-emerald-500/95 via-teal-500/95 to-sky-600/95 text-white border border-white/20 rounded-2xl rounded-br-[6px] shadow-md shadow-sky-500/15'
                                     : isDark
-                                    ? 'bg-slate-900/70 border-sky-400 text-slate-300'
-                                    : 'bg-white/80 border-[#0084ff] text-slate-600'
+                                    ? 'bg-white/[0.06] text-slate-100 border border-white/10 rounded-2xl rounded-bl-[6px] shadow-sm'
+                                    : 'bg-white/80 text-slate-900 border border-slate-200/75 rounded-2xl rounded-bl-[6px] shadow-[0_6px_20px_-8px_rgba(15,23,42,0.12)]'
                                 }`}
                               >
-                                <div className="font-bold">@{msg.replyTo.senderName}</div>
-                                <div className="truncate opacity-85">{msg.replyTo.content}</div>
-                              </div>
-                            )}
+                                {isGrpAiStudy && !isMe && !isLongAdminGrp && (
+                                  <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
+                                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                                    <span>AI Study Card · Ôn tập nhanh</span>
+                                  </div>
+                                )}
+                                {isLongAdminGrp && (
+                                  <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                                    <Crown className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Thẻ thông báo Admin</span>
+                                  </div>
+                                )}
+                                {msg.replyTo && (
+                                  <div
+                                    className={`mb-2 px-2.5 py-1.5 rounded-xl border-l-2 text-[11px] ${
+                                      isMe
+                                        ? 'bg-black/15 border-white/80 text-white/95'
+                                        : isDark
+                                        ? 'bg-slate-900/70 border-sky-400 text-slate-300'
+                                        : 'bg-white/80 border-[#0084ff] text-slate-600'
+                                    }`}
+                                  >
+                                    <div className="font-bold">@{msg.replyTo.senderName}</div>
+                                    <div className="truncate opacity-85">{msg.replyTo.content}</div>
+                                  </div>
+                                )}
 
-                            <div
-                              className={`prose max-w-none text-[14px] leading-relaxed break-words ${
-                                isMe ? 'prose-invert text-white' : isDark ? 'prose-invert text-slate-100' : 'text-slate-900'
-                              }`}
-                            >
-                              <Markdown>{formatDolaMath(msg.content)}</Markdown>
-                            </div>
+                                <div
+                                  className={`prose max-w-none text-[14px] leading-relaxed break-words ${
+                                    isMe ? 'prose-invert text-white' : isDark ? 'prose-invert text-slate-100' : 'text-slate-900'
+                                  } ${isLongAdminGrp && !isGrpNoticeExpanded ? 'max-h-[76px] overflow-hidden' : ''}`}
+                                >
+                                  <Markdown>{formatDolaMath(msg.content)}</Markdown>
+                                </div>
+
+                                {isLongAdminGrp && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedNoticeIds((prev) => ({ ...prev, [msg.id]: !isGrpNoticeExpanded }))
+                                    }
+                                    className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-[11px] font-bold cursor-pointer transition-colors"
+                                  >
+                                    {isGrpNoticeExpanded ? (
+                                      <>
+                                        <ChevronUp className="w-3.5 h-3.5" />
+                                        <span>Thu gọn</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <ChevronDown className="w-3.5 h-3.5" />
+                                        <span>Xem thêm thông báo</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
 
                             {msg.attachment && msg.attachment.type === 'image' && msg.attachment.url && (
                               <div
@@ -7699,7 +7804,9 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                             )}
 
                             {renderChallengeCard(msg.challengeId, false)}
-                          </div>
+                              </div>
+                            );
+                          })()}
 
                           {!isMe && (
                             <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
@@ -7827,10 +7934,10 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
           <div ref={messagesEndRef} />
         </div>
 
-        {/* MESSENGER WEB MESSAGE COMPOSER REGION */}
+        {/* FLOATING GLASSMORPHISM COMPOSER REGION */}
         <div
-          className={`px-3 sm:px-4 pb-3 pt-2.5 border-t relative shrink-0 ${
-            isDark ? 'bg-slate-950 border-white/[0.08]' : 'bg-white border-slate-200/80'
+          className={`px-3 sm:px-5 pb-4 pt-2 relative shrink-0 ${
+            isDark ? 'bg-transparent' : 'bg-transparent'
           }`}
         >
           <input
@@ -8082,9 +8189,16 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
             </div>
           )}
 
-          {/* PILL COMPOSER BAR: [Attach / Emoji / +] [Pill Input] [Blue Send Button] */}
-          <form onSubmit={handleSendMessage} className="flex items-center gap-1.5 sm:gap-2">
-            {/* Left media & emoji controls */}
+          {/* FLOATING ROUNDED INPUT BAR: Upload Image · Draw SVG · Input · Quick @Max10 AI · Send */}
+          <form
+            onSubmit={handleSendMessage}
+            className={`flex items-center gap-1.5 sm:gap-2 p-2 rounded-[26px] border backdrop-blur-2xl transition-all ${
+              isDark
+                ? 'bg-slate-900/85 border-emerald-400/20 shadow-[0_14px_38px_-10px_rgba(0,0,0,0.65)] focus-within:border-sky-400/50'
+                : 'bg-white/92 border-slate-200/85 shadow-[0_12px_34px_-10px_rgba(15,23,42,0.14)] focus-within:border-sky-400/70'
+            }`}
+          >
+            {/* Left media & SVG & + controls */}
             <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
@@ -8092,116 +8206,127 @@ export const GroupChatStudio: React.FC<GroupChatStudioProps> = ({
                 onClick={() => composerFileInputRef.current?.click()}
                 className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 ${
                   isDark
-                    ? 'text-[#0084ff] hover:bg-white/[0.08]'
-                    : 'text-[#0084ff] hover:bg-[#f0f2f5]'
+                    ? 'text-emerald-400 hover:bg-emerald-500/15'
+                    : 'text-emerald-600 hover:bg-emerald-50'
                 }`}
-                title="Đính kèm ảnh"
+                title="Tải ảnh đề bài / hình minh họa"
               >
-                <ImageIcon className="w-5 h-5" />
+                <ImageIcon className="w-[18px] h-[18px]" />
               </button>
-
-              <button
-                type="button"
-                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                  showEmojiPicker
-                    ? 'bg-[#ebf5ff] text-[#0084ff] dark:bg-sky-500/20'
-                    : isDark
-                    ? 'text-[#0084ff] hover:bg-white/[0.08]'
-                    : 'text-[#0084ff] hover:bg-[#f0f2f5]'
-                }`}
-                title="Chọn biểu tượng cảm xúc"
-              >
-                <Smile className="w-5 h-5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowComposerPlusMenu((prev) => !prev)}
-                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                  showComposerPlusMenu
-                    ? 'bg-[#ebf5ff] text-[#0084ff] dark:bg-sky-500/20'
-                    : isDark
-                    ? 'text-slate-300 hover:bg-white/[0.08]'
-                    : 'text-slate-600 hover:bg-[#f0f2f5]'
-                }`}
-                title="Thêm tiện ích (@Max10 AI, @Admin, Thi đấu)"
-              >
-                <Plus className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Center Pill Input */}
-            <div
-              className={`flex-1 flex items-center gap-2 min-w-0 rounded-full px-4 py-2 border transition-colors ${
-                isDark
-                  ? 'bg-slate-900 border-white/[0.08] focus-within:border-sky-500/50'
-                  : 'bg-[#f0f2f5] border-transparent focus-within:bg-[#e9ecf0]'
-              }`}
-            >
-              <input
-                type="text"
-                disabled={activeMode === 'direct' && isFriendBlocked}
-                value={inputMessage}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setInputMessage(val);
-                  const m = val.match(/(?:^|\s)@([^\s@]*)$/);
-                  if (m) {
-                    setMentionQuery(m[1] || '');
-                    setMentionActiveIdx(0);
-                  } else {
-                    setMentionQuery(null);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (mentionQuery !== null && mentionCandidates.length > 0) {
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault();
-                      setMentionActiveIdx((prev) => (prev + 1) % mentionCandidates.length);
-                    } else if (e.key === 'ArrowUp') {
-                      e.preventDefault();
-                      setMentionActiveIdx((prev) => (prev - 1 + mentionCandidates.length) % mentionCandidates.length);
-                    } else if (e.key === 'Enter' || e.key === 'Tab') {
-                      e.preventDefault();
-                      const chosen = mentionCandidates[mentionActiveIdx] || mentionCandidates[0];
-                      if (chosen) handleInsertMention(chosen.name);
-                    } else if (e.key === 'Escape') {
-                      setMentionQuery(null);
-                    }
-                  }
-                }}
-                placeholder={
-                  isAiReplying
-                    ? aiStatusLabel
-                    : activeMode === 'group'
-                    ? `Aa · Nhắn tin nhóm hoặc gõ @Max10 AI...`
-                    : `Aa · Nhắn tin tới ${activeConversationTitle}...`
-                }
-                className="flex-1 min-w-0 bg-transparent border-none text-[13.5px] outline-none text-slate-900 dark:text-slate-100 placeholder-slate-500 dark:placeholder-slate-400"
-              />
 
               <button
                 type="button"
                 disabled={isAiReplying || (activeMode === 'direct' && isFriendBlocked)}
                 onClick={() => {
                   const trimmed = inputMessage.trim();
-                  if (!trimmed) setInputMessage('@Max10 AI ');
-                  else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
+                  if (!trimmed) setInputMessage('@Max10 AI /sodo ');
+                  else if (!trimmed.includes('/sodo')) setInputMessage(`@Max10 AI /sodo ${trimmed.replace(/@max10\s*ai\s*/i, '')}`);
                 }}
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/15 hover:bg-sky-500/25 text-[#0084ff] dark:text-sky-300 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
-                title="Gọi @Max10 AI giải bài hoặc vẽ ảnh minh họa"
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 ${
+                  isDark
+                    ? 'text-sky-400 hover:bg-sky-500/15'
+                    : 'text-sky-600 hover:bg-sky-50'
+                }`}
+                title="Vẽ sơ đồ SVG cùng @Max10 AI ngay trong nhóm"
               >
-                <Sparkles className="w-3 h-3" />
-                <span>@Max10 AI</span>
+                <PenTool className="w-[17px] h-[17px]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                className={`hidden sm:flex w-8 h-8 rounded-full items-center justify-center transition-colors cursor-pointer ${
+                  showEmojiPicker
+                    ? 'bg-sky-500/20 text-sky-500'
+                    : isDark
+                    ? 'text-slate-300 hover:bg-white/[0.08]'
+                    : 'text-slate-500 hover:bg-slate-100'
+                }`}
+                title="Chọn biểu tượng cảm xúc"
+              >
+                <Smile className="w-[17px] h-[17px]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowComposerPlusMenu((prev) => !prev)}
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  showComposerPlusMenu
+                    ? 'bg-sky-500/20 text-sky-500'
+                    : isDark
+                    ? 'text-slate-300 hover:bg-white/[0.08]'
+                    : 'text-slate-500 hover:bg-slate-100'
+                }`}
+                title="Thêm tiện ích (@Admin, Thi đấu, Like)"
+              >
+                <Plus className="w-[18px] h-[18px]" />
               </button>
             </div>
 
-            {/* Prominent Blue Send Button */}
+            {/* Center Input */}
+            <input
+              type="text"
+              disabled={activeMode === 'direct' && isFriendBlocked}
+              value={inputMessage}
+              onChange={(e) => {
+                const val = e.target.value;
+                setInputMessage(val);
+                const m = val.match(/(?:^|\s)@([^\s@]*)$/);
+                if (m) {
+                  setMentionQuery(m[1] || '');
+                  setMentionActiveIdx(0);
+                } else {
+                  setMentionQuery(null);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (mentionQuery !== null && mentionCandidates.length > 0) {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setMentionActiveIdx((prev) => (prev + 1) % mentionCandidates.length);
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setMentionActiveIdx((prev) => (prev - 1 + mentionCandidates.length) % mentionCandidates.length);
+                  } else if (e.key === 'Enter' || e.key === 'Tab') {
+                    e.preventDefault();
+                    const chosen = mentionCandidates[mentionActiveIdx] || mentionCandidates[0];
+                    if (chosen) handleInsertMention(chosen.name);
+                  } else if (e.key === 'Escape') {
+                    setMentionQuery(null);
+                  }
+                }
+              }}
+              placeholder={
+                isAiReplying
+                  ? aiStatusLabel
+                  : activeMode === 'group'
+                  ? `Nhắn tin nhóm hoặc bấm @Max10 AI giải bài...`
+                  : `Nhắn tin tới ${activeConversationTitle}...`
+              }
+              className="flex-1 min-w-0 bg-transparent border-none px-1.5 py-1.5 text-[13.5px] outline-none text-slate-900 dark:text-slate-100 placeholder-slate-500 dark:placeholder-slate-400"
+            />
+
+            {/* Quick @Max10 AI Button */}
+            <button
+              type="button"
+              disabled={isAiReplying || (activeMode === 'direct' && isFriendBlocked)}
+              onClick={() => {
+                const trimmed = inputMessage.trim();
+                if (!trimmed) setInputMessage('@Max10 AI ');
+                else if (!trimmed.toLowerCase().includes('@max10')) setInputMessage(`@Max10 AI ${trimmed}`);
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-emerald-500/15 to-sky-500/15 hover:from-emerald-500/25 hover:to-sky-500/25 border border-emerald-400/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold cursor-pointer shrink-0 disabled:opacity-50 transition-all"
+              title="Gọi nhanh @Max10 AI giải bài ngay trong nhóm"
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">@Max10 AI</span>
+            </button>
+
+            {/* Send Button */}
             <button
               type="submit"
               disabled={isSendingDm || isAiReplying || (!inputMessage.trim() && !pendingAttachment)}
-              className="w-9 h-9 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 disabled:opacity-45 text-white shadow-sm flex items-center justify-center transition-all cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-full bg-gradient-to-r from-emerald-500 to-sky-600 hover:brightness-105 disabled:opacity-45 text-white shadow-md shadow-sky-500/25 flex items-center justify-center transition-all cursor-pointer shrink-0"
               title="Gửi tin nhắn"
             >
               <Send className="w-4 h-4" />

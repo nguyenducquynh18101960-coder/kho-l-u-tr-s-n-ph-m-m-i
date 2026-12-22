@@ -14,6 +14,7 @@ import {
   generateHuggingFaceFluxImage,
 } from "./server/visualStudio";
 import { registerSecurityRoutesAndMiddleware, MASTER_SECURITY_CODE } from "./server/securityFirewall";
+import { registerTiktokSocialHubRoutes } from "./server/tiktokSocialHub";
 import { getCountryCulture } from "./src/data/countryCultures";
 import {
   detectDiagramCategory,
@@ -264,6 +265,7 @@ async function startServer() {
   // Real Anti-Hack Firewall Middleware & Cryptographic Verification (mounted BEFORE all API routes)
   let purgeAccountDataImpl: (params: { userId?: string; email?: string; name?: string }) => void = () => {};
   let broadcastGroupEvent: (groupId: string, payload: unknown) => void = () => {};
+  let broadcastAllHubEvent: (payload: unknown) => void = () => {};
   registerSecurityRoutesAndMiddleware(app, {
     purgeAccountData: (params) => purgeAccountDataImpl(params),
   });
@@ -475,6 +477,7 @@ async function startServer() {
 
   // Visual Studio Routes: Async Job Queue, Keyword Cache, Daily Quota, Exact STEM SVG/Mermaid
   registerVisualStudioRoutes(app);
+  registerTiktokSocialHubRoutes(app, (payload) => broadcastAllHubEvent(payload));
 
   // Serve PWA Manifest & Service Worker with CORS for PWABuilder & App Stores
   app.get(["/manifest.json", "/manifest.webmanifest"], (_req, res) => {
@@ -4112,12 +4115,13 @@ QUY TẮC PHẢN HỒI BẮT BUỘC (TUÂN THỦ TUYỆT ĐỐI 100%):
 ${countryStyleBlock}
 
 1. CHUYÊN MÔN TOÀN DIỆN CẤP THCS (TOÁN, NGỮ VĂN, TIẾNG ANH, KHTN LÝ-HÓA-SINH, LỊCH SỬ & ĐỊA LÝ LỚP 6–9):
-   - Khi học sinh hỏi bài tập (bằng chữ hoặc tải ảnh chụp đề bài lên): đọc thật kỹ từng dữ kiện, điều kiện xác định và yêu cầu đề bài.
-   - Trình bày bài giải **chi tiết từng bước (Bước 1, Bước 2, ...)**, mạch lạc, dễ hiểu đúng trình độ ${grade}.
-   - **Luôn chốt rõ ĐÁP ÁN / KẾT QUẢ CUỐI CÙNG** (ví dụ: "**Đáp án:** $x = 3$" hoặc "**Đáp án đúng: B**").
-   - Ở cuối mỗi bài giải tập/đề thi, LUÔN trình bày rõ 2 mục ngắn gọn, giá trị cao:
-     - **⚠️ Cảnh báo bẫy đề thi:** Chỉ ra lỗi học sinh hay mất điểm oan trong dạng bài này (thiếu điều kiện xác định, quên đổi đơn vị, sai dấu khi chuyển vế, nhầm thì/giới từ, thiếu ý nghị luận...).
-     - **⚡ Mẹo làm nhanh:** Bí quyết kiểm tra lại đáp án hoặc hướng tư duy rút gọn trong phòng thi.
+   - Khi học sinh hỏi bài tập hoặc **tải ảnh chụp đề bài / trang vở ghi lên**: đọc thật kỹ từng dữ kiện, điều kiện xác định và yêu cầu đề bài.
+   - Đóng vai gia sư gợi mở tư duy: giải thích ngắn gọn **bản chất kiến thức bằng ví dụ thực tế sinh động**, sau đó trình bày hướng dẫn **chi tiết từng bước (Bước 1, Bước 2, ...)** dễ hiểu đúng trình độ ${grade} thay vì chỉ đưa đáp án cuối cùng.
+   - **Luôn chốt rõ ĐÁP ÁN / KẾT QUẢ CUỐI CÙNG** sau khi đã dẫn dắt rõ ràng (ví dụ: "**Đáp án:** $x = 3$" hoặc "**Đáp án đúng: B**").
+   - Ở cuối mỗi bài giải tập/đề thi hoặc câu hỏi khái niệm, trình bày gọn gàng các mục giá trị cao:
+     - **⚠️ Cảnh báo bẫy đề thi:** Chỉ ra lỗi học sinh hay mất điểm oan (thiếu điều kiện xác định, quên đổi đơn vị, sai dấu, nhầm thì/giới từ...).
+     - **⚡ Mẹo làm nhanh:** Bí quyết kiểm tra lại đáp án hoặc tư duy rút gọn trong phòng thi.
+     - **💡 2 Câu hỏi tư duy mở:** Đặt 2 câu hỏi ngắn kích thích học sinh tự suy nghĩ sâu hơn hoặc mở rộng bài toán.
 
 2. ĐỊNH DẠNG CÔNG THỨC TOÁN & KHOA HỌC CHUẨN LATEX (RENDER ĐẸP NHƯ CHATGPT):
    - Sử dụng LaTeX chuẩn trong Markdown: dùng \`$...$\` cho công thức trong dòng (VD: \`$x^2 - 4x + 3 = 0$\`, \`$\\Delta = b^2 - 4ac$\`, \`$\\text{H}_2\\text{SO}_4$\`) và \`$$...$$\` cho biểu thức/phương trình quan trọng đứng riêng dòng (VD: \`$$x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}$$\`).
@@ -4152,7 +4156,7 @@ Chế độ hiện tại: ${
         if (attachmentPart) {
           const defaultAttachPrompt =
             msgAttachment?.mimeType && String(msgAttachment.mimeType).startsWith("image/")
-              ? "Hãy đọc kỹ nội dung trong ảnh này, giải trực tiếp chi tiết từng bước và chốt rõ đáp án cuối cùng."
+              ? "Hãy đọc kỹ nội dung đề bài/trang vở trong ảnh này. Đóng vai gia sư gợi mở tư duy: giải thích bản chất dễ hiểu, hướng dẫn giải từng bước chi tiết (không chỉ đưa đáp án cuối), kèm cảnh báo bẫy đề thi và 2 câu hỏi tư duy mở."
               : "Hãy đọc kỹ và trả lời trực tiếp, đầy đủ nội dung tệp đính kèm này giúp mình nhé.";
           contentsPayload.push({
             role: msg.role === "assistant" ? "model" : "user",
@@ -5478,6 +5482,350 @@ Yêu cầu trả về đúng định dạng JSON theo schema đã chỉ định.
       res.status(500).json({
         success: false,
         error: err.message || "Lỗi tạo đề kiểm tra.",
+      });
+    }
+  });
+
+  // 2b. Deep Conceptual Learning & Open Thinking Endpoint ("Khám phá & Tư duy mở")
+  app.post("/api/explore-concept", async (req, res) => {
+    const {
+      concept = "",
+      subject = "Khoa học tự nhiên",
+      grade = "Lớp 8",
+    } = req.body || {};
+    const cleanConcept = String(concept || "").trim();
+    if (!cleanConcept) {
+      return res.status(400).json({ success: false, error: "Hãy nhập một khái niệm hoặc chủ đề THCS muốn khám phá." });
+    }
+
+    try {
+      const response = await generateContentWithRetry({
+        contents: `Học sinh ${grade} muốn học sâu bản chất khái niệm "${cleanConcept}" (môn ${subject}).
+Hãy trả về JSON đúng schema gồm:
+- title: Tiêu đề ngắn gọn, truyền cảm hứng
+- essence: Giải thích bản chất cốt lõi thật dễ hiểu (2-3 đoạn ngắn, tránh học vẹt)
+- realLifeExample: Một ví dụ thực tế sinh động, gần gũi với đời sống học sinh Việt Nam
+- keyTakeaways: Mảng 3-4 ý chốt quan trọng nhất
+- criticalQuestions: Đúng 2 câu hỏi tư duy phản biện kích thích sáng tạo
+- miniProject: Dự án nhỏ thực hành (title, steps: 3-4 bước cụ thể, outcome: sản phẩm đạt được)`,
+        config: {
+          systemInstruction:
+            "Bạn là gia sư truyền cảm hứng của Max10 AI. Luôn giúp học sinh THCS hiểu sâu bản chất vấn đề bằng ngôn ngữ trong sáng, ví dụ đời sống thú vị và gợi mở tư duy phản biện.",
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              essence: { type: Type.STRING },
+              realLifeExample: { type: Type.STRING },
+              keyTakeaways: { type: Type.ARRAY, items: { type: Type.STRING } },
+              criticalQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+              miniProject: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  outcome: { type: Type.STRING },
+                },
+                required: ["title", "steps", "outcome"],
+              },
+            },
+            required: ["title", "essence", "realLifeExample", "keyTakeaways", "criticalQuestions", "miniProject"],
+          },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+      const parsed = JSON.parse(response.text || "{}");
+      return res.json({ success: true, exploration: parsed });
+    } catch (err: any) {
+      console.warn("/api/explore-concept fallback:", err?.message || err);
+      return res.json({
+        success: true,
+        exploration: {
+          title: `Khám phá bản chất: ${cleanConcept}`,
+          essence: `Chủ đề "${cleanConcept}" thuộc môn ${subject} (${grade}). Thay vì học thuộc lòng định nghĩa khô khan, hãy tìm quy luật nhân quả: điều gì gây ra hiện tượng này, nó hoạt động ra sao và thay đổi khi điều kiện thay đổi thế nào.`,
+          realLifeExample: `Hãy quan sát ngay quanh nhà hoặc trên đường đi học để tìm 1 tình huống có sự xuất hiện của "${cleanConcept}" và ghi chú lại điều em thấy thú vị nhất.`,
+          keyTakeaways: [
+            `Xác định đúng khái niệm trung tâm và điều kiện xảy ra của ${cleanConcept}.`,
+            "Liên hệ với kiến thức bài trước để tạo thành sơ đồ mạng lưới logic.",
+            "Tự diễn đạt lại bằng chính ngôn từ của em trong 3 câu ngắn.",
+          ],
+          criticalQuestions: [
+            `Nếu một điều kiện cơ bản của "${cleanConcept}" biến mất trong thực tế, điều gì sẽ xảy ra tiếp theo?`,
+            `Em có thể ứng dụng "${cleanConcept}" để giải quyết một vấn đề nhỏ nào trong lớp học hoặc gia đình không?`,
+          ],
+          miniProject: {
+            title: `Thẻ ghi nhớ trực quan về ${cleanConcept}`,
+            steps: [
+              "Vẽ 1 sơ đồ tư duy A4 gồm: Định nghĩa, Ví dụ, Công thức/Sự kiện.",
+              "Chụp 1 ảnh minh họa ngoài đời thực hoặc tự phác họa hình vẽ.",
+              "Thuyết trình thử trong 60 giây cho bạn bè hoặc người thân nghe.",
+            ],
+            outcome: "1 poster học tập ngắn gọn giúp nhớ sâu và giảng lại được cho người khác.",
+          },
+        },
+      });
+    }
+  });
+
+  // 2c. Group Project & Presentation Assistant ("Trợ lý Dự án & Thuyết trình")
+  app.post("/api/project-planner", async (req, res) => {
+    const {
+      idea = "",
+      subject = "Khoa học tự nhiên",
+      grade = "Lớp 8",
+      teamSize = 4,
+    } = req.body || {};
+    const cleanIdea = String(idea || "").trim();
+    if (!cleanIdea) {
+      return res.status(400).json({ success: false, error: "Hãy nhập ý tưởng dự án nhóm hoặc chủ đề thuyết trình." });
+    }
+
+    try {
+      const response = await generateContentWithRetry({
+        contents: `Học sinh ${grade} (nhóm ${teamSize} bạn, môn ${subject}) cần kế hoạch cho dự án/thuyết trình: "${cleanIdea}".
+Hãy trả về JSON đúng schema gồm:
+- title: Tên dự án ấn tượng
+- goal: Mục tiêu cốt lõi 1-2 câu
+- executionPlan: Mảng 4-5 bước thực hiện (step, title, detail, tip)
+- slideOutline: Mảng 6 slide thuyết trình thu hút (slide, heading, bullets: 2-3 ý ngắn, visualIdea)
+- defenseQuestions: ĐÚNG 3 câu hỏi phản biện khó từ thầy cô/bạn học kèm suggestedAnswer tự tin, thuyết phục.`,
+        config: {
+          systemInstruction:
+            "Bạn là cố vấn dự án STEM và kỹ năng thuyết trình THCS của Max10 AI. Viết kế hoạch rõ ràng, sáng tạo, dễ phân công nhóm và thực tế.",
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              goal: { type: Type.STRING },
+              executionPlan: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    step: { type: Type.INTEGER },
+                    title: { type: Type.STRING },
+                    detail: { type: Type.STRING },
+                    tip: { type: Type.STRING },
+                  },
+                  required: ["step", "title", "detail", "tip"],
+                },
+              },
+              slideOutline: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    slide: { type: Type.INTEGER },
+                    heading: { type: Type.STRING },
+                    bullets: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    visualIdea: { type: Type.STRING },
+                  },
+                  required: ["slide", "heading", "bullets", "visualIdea"],
+                },
+              },
+              defenseQuestions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    question: { type: Type.STRING },
+                    suggestedAnswer: { type: Type.STRING },
+                  },
+                  required: ["question", "suggestedAnswer"],
+                },
+              },
+            },
+            required: ["title", "goal", "executionPlan", "slideOutline", "defenseQuestions"],
+          },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+      const parsed = JSON.parse(response.text || "{}");
+      return res.json({ success: true, project: parsed });
+    } catch (err: any) {
+      console.warn("/api/project-planner fallback:", err?.message || err);
+      return res.json({
+        success: true,
+        project: {
+          title: `Dự án: ${cleanIdea}`,
+          goal: `Giúp cả lớp ${grade} hiểu sâu và ứng dụng thực tiễn chủ đề "${cleanIdea}" thông qua phần trình bày trực quan.`,
+          executionPlan: [
+            { step: 1, title: "Khởi động & Phân công", detail: `Chia ${teamSize} thành viên phụ trách: Nội dung, Thiết kế slide, Minh họa/Thí nghiệm và Thuyết trình.`, tip: "Ghi rõ hạn hoàn thành từng việc trên nhóm lớp." },
+            { step: 2, title: "Thu thập tư liệu", detail: "Tổng hợp kiến thức chuẩn SGK, tìm 2 dẫn chứng hoặc số liệu thực tế tại Việt Nam.", tip: "Chỉ giữ thông tin đã kiểm chứng từ nguồn uy tín." },
+            { step: 3, title: "Thiết kế Slide & Sản phẩm", detail: "Dựng 6 slide ít chữ, nhiều hình ảnh/sơ đồ SVG minh họa dễ nhìn từ cuối lớp.", tip: "Áp dụng quy tắc tối đa 5 dòng mỗi slide." },
+            { step: 4, title: "Tổng duyệt & Phản biện", detail: "Tập nói bấm giờ 5-7 phút và thử đặt câu hỏi chéo trong nhóm.", tip: "Chuẩn bị sẵn 1 câu hỏi tương tác cho khán giả." },
+          ],
+          slideOutline: [
+            { slide: 1, heading: "Trang bìa & Câu hỏi mở đầu", bullets: [`Tên dự án: ${cleanIdea}`, "Danh sách thành viên nhóm"], visualIdea: "Ảnh nền sáng, biểu tượng chủ đề nổi bật" },
+            { slide: 2, heading: "Vì sao chủ đề này quan trọng?", bullets: ["Đặt vấn đề gần gũi đời sống", "Mục tiêu nhóm muốn giải quyết"], visualIdea: "Biểu đồ hoặc 1 con số ấn tượng cỡ lớn" },
+            { slide: 3, heading: "Kiến thức cốt lõi", bullets: ["Khái niệm trọng tâm", "Cơ chế hoạt động hoặc nguyên nhân"], visualIdea: "Sơ đồ nhánh / hình minh họa SVG" },
+            { slide: 4, heading: "Ví dụ thực tiễn & Ứng dụng", bullets: ["Trường hợp điển hình", "Lợi ích mang lại cho cộng đồng"], visualIdea: "Khung so sánh Trước / Sau" },
+            { slide: 5, heading: "Sản phẩm / Đề xuất của nhóm", bullets: ["Giải pháp hoặc thí nghiệm minh họa", "Kết quả thu được"], visualIdea: "Ảnh chụp quá trình làm việc nhóm" },
+            { slide: 6, heading: "Tổng kết & Mini Quiz tương tác", bullets: ["3 ý cần nhớ nhất", "Cảm ơn thầy cô và các bạn lắng nghe"], visualIdea: "QR/câu hỏi đố nhanh tạo không khí sôi nổi" },
+          ],
+          defenseQuestions: [
+            {
+              question: "Điểm khác biệt hoặc sáng tạo nhất trong dự án của nhóm so với sách giáo khoa là gì?",
+              suggestedAnswer: "Nhóm em không chỉ tóm tắt lý thuyết SGK mà còn gắn với ví dụ thực tế gần gũi và thiết kế sơ đồ/hoạt động tương tác để cả lớp dễ nhớ và áp dụng ngay.",
+            },
+            {
+              question: "Trong quá trình làm, nhóm gặp khó khăn gì lớn nhất và đã xử lý ra sao?",
+              suggestedAnswer: "Khó khăn lớn nhất là chọn lọc thông tin ngắn gọn mà vẫn đầy đủ ý. Nhóm đã họp nhanh, kiểm tra lại tiêu chí bài học và chuyển phần chữ dài thành sơ đồ trực quan.",
+            },
+            {
+              question: "Nếu có thêm thời gian và nguồn lực, nhóm sẽ mở rộng đề tài này như thế nào?",
+              suggestedAnswer: "Nhóm sẽ bổ sung khảo sát thực tế trong trường hoặc làm mô hình thử nghiệm mini để đo lường hiệu quả cụ thể hơn.",
+            },
+          ],
+        },
+      });
+    }
+  });
+
+  // 2d. Rapid Practice & Timed Quiz Endpoint ("Luyện đề siêu tốc")
+  app.post("/api/quick-quiz", async (req, res) => {
+    const {
+      grade = "Lớp 8",
+      subject = "Toán học",
+      topic = "Kiến thức trọng tâm",
+      count = 5,
+    } = req.body || {};
+    const safeCount = Math.min(10, Math.max(5, Number(count) || 5));
+    const cleanTopic = String(topic || "Kiến thức trọng tâm").trim();
+
+    try {
+      const response = await generateContentWithRetry({
+        contents: `Tạo ĐÚNG ${safeCount} câu hỏi trắc nghiệm nhanh dành cho học sinh ${grade}, môn ${subject}, chủ đề "${cleanTopic}".
+Bám sát chương trình GDPT 2018 Việt Nam, câu hỏi rõ ràng, 4 đáp án A/B/C/D khác nhau, 1 đáp án đúng duy nhất (correctIndex từ 0 đến 3) và giải thích chi tiết ngắn gọn dễ hiểu (explanation) giúp học sinh sửa lỗi sai ngay lập tức.`,
+        config: {
+          systemInstruction:
+            "Bạn là chuyên gia ra đề kiểm tra nhanh THCS của Max10 AI. Luôn kiểm tra kỹ phép tính và tính chính xác khoa học trước khi xuất đáp án.",
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              questions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.INTEGER },
+                    question: { type: Type.STRING },
+                    options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    correctIndex: { type: Type.INTEGER },
+                    explanation: { type: Type.STRING },
+                  },
+                  required: ["id", "question", "options", "correctIndex", "explanation"],
+                },
+              },
+            },
+            required: ["title", "questions"],
+          },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+      const parsed = JSON.parse(response.text || "{}");
+      const rawQuestions = Array.isArray(parsed.questions) ? parsed.questions : [];
+      const validQuestions = rawQuestions
+        .filter((q: any) => q && q.question && Array.isArray(q.options) && q.options.length === 4)
+        .slice(0, safeCount)
+        .map((q: any, idx: number) => ({
+          id: idx + 1,
+          question: String(q.question),
+          options: q.options.map((opt: any) => String(opt)),
+          correctIndex: Math.min(3, Math.max(0, Number(q.correctIndex) || 0)),
+          explanation: String(q.explanation || "Xem lại kiến thức trọng tâm để tránh nhầm lẫn nhé."),
+        }));
+
+      if (validQuestions.length >= 3) {
+        return res.json({
+          success: true,
+          quiz: {
+            title: parsed.title || `Luyện nhanh ${subject} — ${grade}`,
+            grade,
+            subject,
+            durationSeconds: validQuestions.length * 45,
+            questions: validQuestions,
+          },
+        });
+      }
+      throw new Error("Insufficient generated questions");
+    } catch (err: any) {
+      console.warn("/api/quick-quiz fallback:", err?.message || err);
+      const fallbackBank = [
+        {
+          id: 1,
+          question: `Trong môn ${subject} (${grade}), bước đầu tiên quan trọng nhất khi đọc một đề bài mới là gì?`,
+          options: [
+            "Gạch chân dữ kiện, đơn vị và yêu cầu đề bài",
+            "Khoanh ngay đáp án dài nhất",
+            "Bỏ qua điều kiện xác định",
+            "Chỉ nhìn con số cuối cùng",
+          ],
+          correctIndex: 0,
+          explanation: "Xác định rõ dữ kiện, đơn vị và điều kiện ngay từ đầu giúp em tránh tới 80% lỗi mất điểm oan.",
+        },
+        {
+          id: 2,
+          question: "Phương pháp ôn tập nào giúp nhớ kiến thức lâu và hiểu sâu bản chất nhất?",
+          options: [
+            "Chép lại nguyên văn 10 lần không cần nghĩ",
+            "Tự giải thích lại bằng ví dụ thực tế và làm câu hỏi kiểm tra",
+            "Đọc lướt qua 1 phút trước giờ kiểm tra",
+            "Chỉ xem lời giải mà không tự làm thử",
+          ],
+          correctIndex: 1,
+          explanation: "Chủ động tự kiểm tra và diễn đạt lại bằng ngôn ngữ riêng (Active Recall + Feynman) giúp não ghi nhớ bền vững.",
+        },
+        {
+          id: 3,
+          question: "Khi làm bài trắc nghiệm có đồng hồ đếm ngược, chiến lược tối ưu là gì?",
+          options: [
+            "Dành toàn bộ thời gian cho 1 câu quá khó",
+            "Làm nhanh câu chắc chắn trước, đánh dấu câu khó quay lại sau",
+            "Nộp bài ngay khi chưa đọc kỹ câu hỏi phủ định",
+            "Để trống các câu chưa chắc chắn",
+          ],
+          correctIndex: 1,
+          explanation: "Ưu tiên ăn trọn điểm câu nhận biết/thông hiểu trước sẽ giữ tâm lý bình tĩnh và tối đa hóa điểm số.",
+        },
+        {
+          id: 4,
+          question: "Dấu hiệu nào thường là 'bẫy' trong câu hỏi trắc nghiệm?",
+          options: [
+            "Các từ khóa phủ định như 'KHÔNG đúng', 'NGOẠI TRỪ'",
+            "Tiêu đề in đậm của bài kiểm tra",
+            "Số thứ tự câu hỏi",
+            "Tên môn học ở đầu trang",
+          ],
+          correctIndex: 0,
+          explanation: "Nhiều học sinh đọc vội bỏ sót từ 'KHÔNG' hoặc 'SAI' dẫn đến chọn ngược hoàn toàn đáp án đúng.",
+        },
+        {
+          id: 5,
+          question: "Sau khi xem kết quả bài kiểm tra, việc nào giúp tiến bộ nhanh nhất?",
+          options: [
+            "Đóng bài lại và quên luôn câu sai",
+            "Đọc kỹ lời giải từng câu sai và ghi lại mẹo tránh lặp lỗi",
+            "Chỉ khoe các câu làm đúng",
+            "Không bao giờ luyện lại dạng bài đó",
+          ],
+          correctIndex: 1,
+          explanation: "Mỗi câu sai là một lỗ hổng kiến thức cụ thể; sửa dứt điểm câu sai sẽ tăng điểm rõ rệt ở lần thi sau.",
+        },
+      ];
+      return res.json({
+        success: true,
+        quiz: {
+          title: `Luyện đề siêu tốc ${subject} — ${grade} (Chế độ dự phòng)`,
+          grade,
+          subject,
+          durationSeconds: fallbackBank.length * 45,
+          questions: fallbackBank,
+        },
       });
     }
   });
@@ -12879,6 +13227,16 @@ export class ErrorOverlay {}
       }
     } catch {}
   });
+
+  broadcastAllHubEvent = (payload: unknown) => {
+    const serialized = JSON.stringify(payload);
+    wss.clients.forEach((client) => {
+      if (client.readyState !== WebSocket.OPEN) return;
+      try {
+        client.send(serialized);
+      } catch {}
+    });
+  };
 
   broadcastGroupEvent = (groupId: string, payload: unknown) => {
     const serialized = JSON.stringify(payload);

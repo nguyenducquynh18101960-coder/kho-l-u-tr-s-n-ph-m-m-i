@@ -4,6 +4,11 @@ import crypto from "crypto";
 import { Express } from "express";
 import { GoogleGenAI, Type } from "@google/genai";
 import { buildSmartSubjectVectorArt } from "./smartVectorArt";
+import {
+  buildFallbackDiagramSvg,
+  detectDiagramCategory,
+  sanitizeSvgMarkup,
+} from "./svgDiagramGenerator";
 
 export type VisualStudioMode =
   | "flashcard"
@@ -1094,7 +1099,7 @@ export function registerVisualStudioRoutes(app: Express) {
     res.json({ success: true, job });
   });
 
-  // 6. Exact STEM Diagram Generator (SVG & Mermaid.js — gemini-2.5-flash Free Tier!)
+  // 6. Exact STEM & Educational Diagram Generator (Vibrant Vietnamese SVG & Mermaid.js — Zero Pollinations.ai)
   app.post("/api/generate-diagram", async (req, res) => {
     try {
       const {
@@ -1109,58 +1114,77 @@ export function registerVisualStudioRoutes(app: Express) {
         return res.status(400).json({ success: false, error: "Vui lòng nhập đề bài hoặc nội dung cần vẽ hình/sơ đồ." });
       }
 
-      const ai = getGenAIClient();
-      const diagramInstruction = `You are a precision STEM & Educational Diagram Code Generator for Vietnamese ${grade} students (${subject}).
-CRITICAL RULE: Generate 100% EXACT mathematical/scientific vector SVG code AND/OR Mermaid.js syntax.
-User Request: "${cleanPrompt}"
-Subject: "${subject}"
-Preferred Format: "${preferredFormat}"
+      const category = detectDiagramCategory(`${subject} ${cleanPrompt}`);
+      let parsed: any = null;
 
-Requirements:
-1. For Geometry, Function Graphs, Physics, Chemistry:
-   - Produce a crisp, mathematically accurate standalone "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 500' width='800' height='500'>...</svg>".
-   - Use a clean high-contrast dark blueprint background (#0f172a), crisp strokes (#38bdf8, #34d399, #f59e0b, #f43f5e, #e2e8f0), dashed auxiliary lines (stroke-dasharray="6,4"), clear point dots, right-angle square markers when perpendicular, and crisp Vietnamese/math Unicode labels (font-family="system-ui, sans-serif", font-size="16").
-2. Also produce clean "mermaidCode" (e.g., "flowchart TD" or "mindmap" or "graph LR") wrapping node labels in double quotes: A["Bước 1: ..."].
-3. Set primaryFormat to "mermaid" if preferredFormat === "mermaid", otherwise "svg".
-4. Return concise Vietnamese explanation and keyFormulas array.`;
+      try {
+        const ai = getGenAIClient();
+        const diagramInstruction = `Bạn là chuyên gia thiết kế Đồ họa Vector Giáo dục (SVG Architect) của Max10 AI dành cho học sinh ${grade} Việt Nam (môn ${subject}).
+Yêu cầu vẽ: "${cleanPrompt}"
+Định dạng ưu tiên: "${preferredFormat}"
 
-      const response = await ai.models.generateContent({
-        model: FREE_TIER_GEMINI_MODEL,
-        contents: diagramInstruction,
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              primaryFormat: { type: Type.STRING },
-              svgCode: { type: Type.STRING },
-              mermaidCode: { type: Type.STRING },
-              explanation: { type: Type.STRING },
-              keyFormulas: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
+QUY TẮC BẮT BUỘC:
+1. Tạo mã SVG độc lập, sắc nét, màu sắc sinh động, có chú thích tiếng Việt rõ ràng:
+   - Thẻ gốc: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
+   - Nền sáng sạch sẽ, hiện đại (#ffffff hoặc gradient nhẹ #f8fafc -> #ecfdf5), khung lưới nhẹ cho hình học/đồ thị, đường nét nổi bật với bảng màu Emerald (#059669), Tech Blue (#0284c7), Indigo (#4f46e5), Amber (#d97706), Rose (#e11d48).
+   - Font chữ: font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif", tiếng Việt có dấu chuẩn xác 100%, không chồng chữ, không tràn khung (giữ trong vùng x: [36..924], y: [30..610]).
+   - Đường khuất dùng stroke-dasharray="6,5", mũi tên dùng <marker>, ký hiệu góc vuông chuẩn xác, có tiêu đề lớn ở trên và hộp Chú giải/Công thức gọn gàng.
+   - TUYỆT ĐỐI KHÔNG dùng <script>, <foreignObject>, sự kiện onclick/onload hay URL ảnh bên ngoài.
+2. Tạo thêm "mermaidCode" (flowchart TD hoặc mindmap) với nhãn bọc trong dấu ngoặc kép A["Nội dung"].
+3. Đặt primaryFormat = "mermaid" nếu preferredFormat === "mermaid", còn lại là "svg".
+4. Trả về explanation ngắn gọn dễ hiểu bằng tiếng Việt và mảng keyFormulas (3 công thức/từ khóa trọng tâm).`;
+
+        const response = await Promise.race([
+          ai.models.generateContent({
+            model: FREE_TIER_GEMINI_MODEL,
+            contents: diagramInstruction,
+            config: {
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  primaryFormat: { type: Type.STRING },
+                  svgCode: { type: Type.STRING },
+                  mermaidCode: { type: Type.STRING },
+                  explanation: { type: Type.STRING },
+                  keyFormulas: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                },
+                required: ["title", "primaryFormat", "svgCode", "explanation", "keyFormulas"],
               },
             },
-            required: ["title", "primaryFormat", "svgCode", "explanation", "keyFormulas"],
-          },
-        },
-      });
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("Diagram generation timed out")), 15000)
+          ),
+        ]);
 
-      const parsed = JSON.parse(response.text || "{}");
-      let svgCode: string = String(parsed.svgCode || "").trim();
-      svgCode = svgCode.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "");
+        parsed = JSON.parse(response.text || "{}");
+      } catch (aiErr: any) {
+        console.warn("Gemini SVG generation notice, using clean educational SVG fallback:", aiErr?.message || aiErr);
+      }
+
+      const rawSvg = String(parsed?.svgCode || "").trim();
+      const sanitizedSvg = sanitizeSvgMarkup(rawSvg, 960, 640);
+      const svgCode = sanitizedSvg || buildFallbackDiagramSvg(cleanPrompt, category, subject, grade);
 
       return res.json({
         success: true,
         diagram: {
-          title: parsed.title || cleanPrompt,
+          title: parsed?.title || cleanPrompt,
           subject,
-          primaryFormat: parsed.primaryFormat === "mermaid" ? "mermaid" : "svg",
+          primaryFormat: parsed?.primaryFormat === "mermaid" && parsed?.mermaidCode ? "mermaid" : "svg",
           svgCode,
-          mermaidCode: String(parsed.mermaidCode || "").trim(),
-          explanation: parsed.explanation || "",
-          keyFormulas: Array.isArray(parsed.keyFormulas) ? parsed.keyFormulas : [],
+          mermaidCode: String(parsed?.mermaidCode || "").trim(),
+          explanation:
+            parsed?.explanation ||
+            `Max10 AI đã dựng sơ đồ vector SVG trực quan cho "${cleanPrompt}" với chú thích tiếng Việt rõ nét.`,
+          keyFormulas: Array.isArray(parsed?.keyFormulas) && parsed.keyFormulas.length > 0
+            ? parsed.keyFormulas
+            : ["Quan sát các nhãn chú thích và mũi tên để nắm rõ bản chất kiến thức."],
         },
       });
     } catch (err: any) {

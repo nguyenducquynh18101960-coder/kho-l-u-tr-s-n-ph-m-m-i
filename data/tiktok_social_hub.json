@@ -1,0 +1,251 @@
+{
+  "posts": [],
+  "stories": [
+    {
+      "id": "story-1797942692982-p2yprv",
+      "authorId": "thanh_vien",
+      "authorName": "Thành Viên",
+      "authorAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=thanh_vien",
+      "type": "text",
+      "content": "tôi chẳng làm gì cả tôi đang nghịch",
+      "gradientBg": "linear-gradient(145deg, #041c1b 0%, #053d38 45%, #065f46 100%)",
+      "reactions": [
+        {
+          "userId": "thanh_vien",
+          "userName": "Thành Viên",
+          "emoji": "❤️",
+          "createdAt": 1797942700731
+        }
+      ],
+      "viewerIds": [
+        "thanh_vien"
+      ],
+      "createdAt": 1797942692982,
+      "expiresAt": 1798029092982
+    }
+  ],
+  "follows": [
+    {
+      "followerId": "local-mạc-khánh-duy",
+      "targetId": "admin-mac-khanh-duy",
+      "createdAt": 1797943125579
+    },
+    {
+      "followerId": "admin-mac-khanh-duy",
+      "targetId": "local-mạc-khánh-duy",
+      "createdAt": 1797943125579
+    },
+    {
+      "followerId": "thanh_vien",
+      "targetId": "admin-mac-khanh-duy",
+      "createdAt": 1797943150898
+    },
+    {
+      "followerId": "admin-mac-khanh-duy",
+      "targetId": "thanh_vien",
+      "createdAt": 1797943150898
+    }
+  ],
+  "livestreams": [
+    {
+      "id": "live-1797944563317-4bolc6",
+      "hostId": "thanh_vien",
+      "hostName": "Thành Viên",
+      "hostAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=thanh_vien",
+      "title": "đăng bừa",
+      "subjectTag": "#Toán9",
+      "isLive": true,
+      "viewerIds": [
+        "thanh_vien"
+      ],
+      "likeCount": 17,
+      "comments": [
+        {
+          "id": "lcmt-1797944579160-j8loo6",
+          "userId": "thanh_vien",
+          "userName": "Thành Viên",
+          "userAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=thanh_vien",
+          "content": "ê",
+          "createdAt": 1797944579160
+        }
+      ],
+      "startedAt": 1797944563317
+    }
+  ],
+  "registeredUsers": [
+    {
+      "id": "admin-mac-khanh-duy",
+      "name": "Mạc Khánh Duy",
+      "handle": "@mackhanhduy",
+      "grade": "Founder · Admin",
+      "role": "admin",
+      "isOnline": true,
+      "createdAt": 1797943125579
+    },
+    {
+      "id": "thanh_vien",
+      "name": "Thành Viên",
+      "handle": "@thanhvien",
+      "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=thanh_vien",
+      "grade": "Lớp 6",
+      "role": "student",
+      "isOnline": true,
+      "createdAt": 1797941729811
+    },
+    {
+      "id": "local-mạc-khánh-duy",
+      "name": "Mạc Khánh Duy",
+      "handle": "@mackhanhduy",
+      "grade": "Lớp 9",
+      "role": "student",
+      "isOnline": true,
+      "createdAt": 1797941720589
+    }
+  ],
+  "friends": [],
+  "conversations": [
+    {
+      "id": "dm-admin-mac-khanh-duy__thanh_vien",
+      "type": "direct",
+      "name": "Mạc Khánh Duy",
+      "memberIds": [
+        "admin-mac-khanh-duy",
+        "thanh_vien"
+      ],
+      "lastMessageText": "lô",
+      "lastMessageAt": 1797943211547,
+      "lastSenderName": "Thành Viên",
+      "createdAt": 1797943150898,
+      "pinned": true,
+      "locked": true
+    },
+    {
+      "id": "dm-admin-mac-khanh-duy__local-mạc-khánh-duy",
+      "type": "direct",
+      "name": "Mạc Khánh Duy",
+      "memberIds": [
+        "admin-mac-khanh-duy",
+        "local-mạc-khánh-duy"
+      ],
+      "lastMessageText": "👑 Bạn đã được kết nối mặc định với Founder / Admin Mạc Khánh Duy!",
+      "lastMessageAt": 1797943125579,
+      "lastSenderName": "Mạc Khánh Duy",
+      "createdAt": 1797943125579,
+      "pinned": true,
+      "locked": true
+    },
+    {
+      "id": "conv-official-max10-community",
+      "type": "group",
+      "name": "👑 Cộng đồng Max10 AI - Admin Mạc Khánh Duy",
+      "memberIds": [
+        "admin-mac-khanh-duy",
+        "local-mạc-khánh-duy",
+        "thanh_vien"
+      ],
+      "pinned": true,
+      "isOfficial": true,
+      "locked": true,
+      "lastMessageText": "Chào mừng các bạn đến với Cộng đồng Max10 AI Chính Thức! 👑",
+      "lastMessageAt": 1797943125579,
+      "lastSenderName": "Mạc Khánh Duy",
+      "createdAt": 1797943125579
+    },
+    {
+      "id": "conv-max10-ai",
+      "type": "direct",
+      "name": "Trợ lý Max10 AI",
+      "memberIds": [
+        "max10-ai-tutor"
+      ],
+      "isAi": true,
+      "lastMessageText": "Sẵn sàng giải đáp Toán - Lý - Hóa 24/7 cùng bạn!",
+      "lastMessageAt": 1797941703621,
+      "lastSenderName": "Max10 AI",
+      "createdAt": 1797941703621
+    }
+  ],
+  "inboxMessages": [
+    {
+      "id": "imsg-ai-welcome",
+      "conversationId": "conv-max10-ai",
+      "senderId": "max10-ai-tutor",
+      "senderName": "Max10 AI",
+      "content": "Xin chào! Mình là Trợ lý Max10 AI. Gửi câu hỏi chữ hoặc ảnh chụp đề bài để mình hướng dẫn từng bước nhé!",
+      "isAi": true,
+      "createdAt": 1797941703621
+    },
+    {
+      "id": "imsg-official-welcome-1797943125579",
+      "conversationId": "conv-official-max10-community",
+      "senderId": "admin-mac-khanh-duy",
+      "senderName": "Mạc Khánh Duy",
+      "content": "👑 Chào mừng toàn thể học sinh gia nhập Cộng đồng Max10 AI Chính Thức! Mọi người có thể trao đổi bài tập, thả cảm xúc và gõ @Max10 AI để được hỗ trợ ngay nhé.",
+      "reactions": [],
+      "createdAt": 1797943125579
+    },
+    {
+      "id": "imsg-admin-hi-1797943125579-94qv8p",
+      "conversationId": "dm-admin-mac-khanh-duy__local-mạc-khánh-duy",
+      "senderId": "admin-mac-khanh-duy",
+      "senderName": "Mạc Khánh Duy",
+      "content": "👑 Chào mừng bạn đến với Max10 AI! Đây là kênh kết nối trực tiếp với Founder / Admin Mạc Khánh Duy. Cần góp ý hay hỗ trợ cứ nhắn mình tại đây nhé!",
+      "reactions": [],
+      "createdAt": 1797943125579
+    },
+    {
+      "id": "imsg-admin-hi-1797943150898-zptr41",
+      "conversationId": "dm-admin-mac-khanh-duy__thanh_vien",
+      "senderId": "admin-mac-khanh-duy",
+      "senderName": "Mạc Khánh Duy",
+      "content": "👑 Chào mừng bạn đến với Max10 AI! Đây là kênh kết nối trực tiếp với Founder / Admin Mạc Khánh Duy. Cần góp ý hay hỗ trợ cứ nhắn mình tại đây nhé!",
+      "reactions": [],
+      "createdAt": 1797943150899
+    },
+    {
+      "id": "imsg-1797943211547-fo843w",
+      "conversationId": "dm-admin-mac-khanh-duy__thanh_vien",
+      "senderId": "thanh_vien",
+      "senderName": "Thành Viên",
+      "senderAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=thanh_vien",
+      "content": "lô",
+      "isAi": false,
+      "createdAt": 1797943211547
+    }
+  ],
+  "streaks": {
+    "dm-admin-mac-khanh-duy__local-mạc-khánh-duy": {
+      "conversationId": "dm-admin-mac-khanh-duy__local-mạc-khánh-duy",
+      "peerName": "Mạc Khánh Duy",
+      "days": 0,
+      "lostCount": 0,
+      "lastActiveDate": "",
+      "lastMessageDate": "2026-12-22",
+      "sentByToday": [],
+      "state": "zero",
+      "frozen": false,
+      "updatedAt": 1797943125579
+    },
+    "dm-admin-mac-khanh-duy__thanh_vien": {
+      "conversationId": "dm-admin-mac-khanh-duy__thanh_vien",
+      "peerName": "Mạc Khánh Duy",
+      "days": 0,
+      "lostCount": 0,
+      "lastActiveDate": "",
+      "lastMessageDate": "2026-12-22",
+      "sentByToday": [
+        "thanh_vien"
+      ],
+      "state": "zero",
+      "frozen": false,
+      "updatedAt": 1797943211547
+    }
+  },
+  "announcements": [],
+  "memberOverrides": {},
+  "adminStats": {
+    "aiQuestionsSolved": 0,
+    "streakBreaksToday": 0,
+    "streakBreaksDate": "2026-12-22"
+  }
+}

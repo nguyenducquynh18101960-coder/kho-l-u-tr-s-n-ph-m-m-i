@@ -858,95 +858,100 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const studentClassLabel = currentUser?.studentClass
     ? `Lớp ${currentUser.studentClass}`
     : grade;
-  const displayStreak =
-    achievementStats.streak.currentStreak > 0 ? achievementStats.streak.currentStreak : 10;
+  const displayStreak = achievementStats.streak.currentStreak;
   const unlockedBadgesCount = achievementStats.badges.filter((b) => b.isUnlocked).length;
-  const displayBadgesCount = unlockedBadgesCount > 0 ? unlockedBadgesCount : 7;
+  const displayBadgesCount = unlockedBadgesCount;
   const levelInfo = calculateLevel(achievementStats.totalXp);
   const levelSpan = Math.max(1, levelInfo.nextLevelXp - levelInfo.currentLevelXp);
   const xpProgressPct = levelInfo.isMaxLevel
     ? 100
     : Math.min(100, Math.max(6, Math.round(((achievementStats.totalXp - levelInfo.currentLevelXp) / levelSpan) * 100)));
 
-  // 3-Column Bento Grid Tasks
+  // 3-Column Bento Grid Tasks (6 Core Features)
   const bentoTasks = [
     {
       id: 'photo-solve',
-      title: 'Giải bài tập qua ảnh',
-      desc: 'Tải ảnh chụp đề Toán, Lý, Hóa, Văn, Anh để nhận lời giải từng bước chuẩn SGK.',
-      cta: 'Tải ảnh ngay',
+      title: 'Gia sư Đa phương tiện',
+      desc: 'Tải ảnh chụp đề bài hoặc trang vở. AI hướng dẫn từng bước gợi mở tư duy thay vì chỉ đưa đáp án.',
+      cta: 'Tải ảnh đề bài',
       icon: Camera,
-      iconBg: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-      hoverBorder: 'hover:border-emerald-400/70 dark:hover:border-emerald-500/40',
+      iconBg: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
+      hoverBorder: 'hover:border-emerald-400/70 dark:hover:border-emerald-500/50',
       onClick: () => fileInputRef.current?.click(),
     },
     {
-      id: 'exam-traps',
-      title: 'Cảnh báo bẫy đề thi',
-      desc: 'Nhận diện các bẫy điều kiện, đổi đơn vị và lỗi sai hay mất điểm oan trong đề.',
-      cta: 'Soi bẫy ngay',
-      icon: Zap,
-      iconBg: 'bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/20',
-      hoverBorder: 'hover:border-amber-400/70 dark:hover:border-amber-500/40',
+      id: 'svg-studio',
+      title: 'Vẽ Sơ đồ & Minh họa SVG',
+      desc: 'Tạo hình học, sơ đồ tư duy & mô hình khoa học màu sắc sinh động, chú thích tiếng Việt rõ nét kèm nút tải về.',
+      cta: 'Mở xưởng SVG',
+      icon: Shapes,
+      iconBg: 'bg-sky-500/12 text-sky-600 dark:text-sky-400 border-sky-500/25',
+      hoverBorder: 'hover:border-sky-400/70 dark:hover:border-sky-500/50',
       onClick: () => {
         if (onSelectTab) {
-          onSelectTab('tips');
+          onSelectTab('svg_studio');
         } else {
-          setDeepThinking(true);
-          setInput('Hãy phân tích và cảnh báo các bẫy đề thi hay mất điểm trong bài: ');
+          setMediaMode('diagram');
           textareaRef.current?.focus();
         }
       },
     },
     {
-      id: 'mindmap',
-      title: 'Sơ đồ tư duy',
-      desc: 'Hệ thống hóa toàn bộ chương học bằng sơ đồ nhánh dễ nhớ, ôn thi cấp tốc.',
-      cta: 'Mở MindMap',
-      icon: GitFork,
-      iconBg: 'bg-teal-500/12 text-teal-600 dark:text-teal-400 border-teal-500/20',
-      hoverBorder: 'hover:border-teal-400/70 dark:hover:border-teal-500/40',
+      id: 'explore-concept',
+      title: 'Khám phá & Tư duy mở',
+      desc: 'Hiểu sâu bản chất kiến thức qua ví dụ thực tế, 2 câu hỏi phản biện và 1 mini-project nhỏ thực hành.',
+      cta: 'Khám phá ngay',
+      icon: Sparkles,
+      iconBg: 'bg-teal-500/12 text-teal-600 dark:text-teal-400 border-teal-500/25',
+      hoverBorder: 'hover:border-teal-400/70 dark:hover:border-teal-500/50',
       onClick: () => {
-        if (onOpenMindMap) onOpenMindMap();
-        else if (onSelectTab) onSelectTab('mindmap');
+        try {
+          sessionStorage.setItem('max10_study_boost_tab', 'explore');
+        } catch {}
+        onSelectTab?.('study_boost');
       },
     },
     {
-      id: 'minigame-top1',
-      title: 'Mini game săn Top 1',
-      desc: 'Trả lời nhanh câu hỏi thuộc bài, tích lũy điểm kinh nghiệm XP & lên cấp 2412.',
-      cta: 'Chơi ngay',
-      icon: Trophy,
-      iconBg: 'bg-orange-500/12 text-orange-600 dark:text-orange-400 border-orange-500/20',
-      hoverBorder: 'hover:border-orange-400/70 dark:hover:border-orange-500/40',
+      id: 'project-planner',
+      title: 'Dự án & Thuyết trình',
+      desc: 'Lập kế hoạch nhóm từng bước, dàn ý slide thu hút và 3 câu hỏi phản biện khó kèm gợi ý trả lời.',
+      cta: 'Lập kế hoạch nhóm',
+      icon: FileText,
+      iconBg: 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 border-indigo-500/25',
+      hoverBorder: 'hover:border-indigo-400/70 dark:hover:border-indigo-500/50',
       onClick: () => {
-        setActiveLessonContext('');
-        setShowMiniGameModal(true);
+        try {
+          sessionStorage.setItem('max10_study_boost_tab', 'project');
+        } catch {}
+        onSelectTab?.('study_boost');
       },
     },
     {
       id: 'quick-exam',
-      title: 'Luyện đề cấp tốc',
-      desc: 'Thử sức với bộ đề kiểm tra 15 phút, giữa kỳ & tuyển sinh vào 10 (hỗ trợ Offline).',
-      cta: 'Vào phòng thi',
+      title: 'Luyện đề siêu tốc',
+      desc: 'Chọn Lớp 6–9 & Môn học để làm 5–10 câu trắc nghiệm đếm ngược, tự chấm và giải thích chi tiết câu sai.',
+      cta: 'Bắt đầu đếm ngược',
       icon: BookOpen,
-      iconBg: 'bg-sky-500/12 text-sky-600 dark:text-sky-400 border-sky-500/20',
-      hoverBorder: 'hover:border-sky-400/70 dark:hover:border-sky-500/40',
+      iconBg: 'bg-sky-500/12 text-sky-600 dark:text-sky-400 border-sky-500/25',
+      hoverBorder: 'hover:border-sky-400/70 dark:hover:border-sky-500/50',
       onClick: () => {
-        if (onSelectTab) onSelectTab('exam');
+        try {
+          sessionStorage.setItem('max10_study_boost_tab', 'quiz');
+        } catch {}
+        onSelectTab?.('study_boost');
       },
     },
     {
-      id: 'video-lecture',
-      title: 'Video bài giảng AI',
-      desc: 'Tạo video thuyết trình sinh động có giáo viên AI giảng bài và phụ đề rõ nét.',
-      cta: 'Mở Video AI',
-      icon: Video,
-      iconBg: 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
-      hoverBorder: 'hover:border-indigo-400/70 dark:hover:border-indigo-500/40',
+      id: 'spin-community',
+      title: 'Quay XP & Cộng đồng',
+      desc: 'Tích lũy XP, chuỗi ngày học, huy hiệu, nghe YouTube, nhập code bí mật và trò chuyện cùng bạn bè.',
+      cta: 'Mở Quay XP',
+      icon: Trophy,
+      iconBg: 'bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/25',
+      hoverBorder: 'hover:border-amber-400/70 dark:hover:border-amber-500/50',
       onClick: () => {
-        if (onOpenVideoStudio) onOpenVideoStudio();
-        else if (onSelectTab) onSelectTab('video');
+        if (onSelectTab) onSelectTab('spin');
+        else setShowMiniGameModal(true);
       },
     },
   ];
@@ -1802,7 +1807,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
           {/* ACTIVE CONVERSATION THREAD */}
           {!isEmptyState && (
-            <div className="space-y-6 pb-8 max-w-3xl mx-auto">
+            <div className="space-y-6 pb-12 max-w-3xl mx-auto">
               {messages.map((msg) => (
                 <div key={msg.id} className="space-y-2">
                   {msg.role === 'user' ? (
@@ -2630,8 +2635,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       </div>
 
-      {/* FLOATING PILL COMMAND BAR (Anchored cleanly at bottom on both Home & Chat) */}
-      <div className="shrink-0 px-3 sm:px-6 pb-3 pt-1.5 z-20">
+      {/* FLOATING PILL COMMAND BAR (Generous bottom clearance so never overlapped) */}
+      <div className="shrink-0 px-3 sm:px-6 pb-5 sm:pb-6 pt-2 z-20">
         <div
           className={`mx-auto w-full transition-all ${
             isFullscreen ? 'max-w-5xl' : 'max-w-4xl'

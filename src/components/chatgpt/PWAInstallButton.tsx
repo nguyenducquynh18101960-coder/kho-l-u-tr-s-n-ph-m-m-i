@@ -46,7 +46,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       const currentUrl = window.location.href.replace(/^https?:\/\//, '');
       window.location.href = `intent://${currentUrl}#Intent;scheme=https;package=com.android.chrome;end`;
     } catch {
-      window.open(window.location.href, '_system');
+      setGuideMode('universal');
     }
   };
 

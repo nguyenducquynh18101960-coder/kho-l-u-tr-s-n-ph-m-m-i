@@ -9,10 +9,8 @@ import {
   MessageSquare,
   Sun,
   Moon,
-  Sparkles,
   GraduationCap,
   GitFork,
-  Video,
   Users,
   Sliders,
   Trophy,
@@ -25,6 +23,9 @@ import {
   RotateCw,
   TrendingUp,
   Crown,
+  Home,
+  Compass,
+  PenTool,
 } from 'lucide-react';
 import { GradeLevel, ChatSession } from '../../types';
 import { BackgroundTheme } from '../../types/theme';
@@ -51,13 +52,24 @@ export type MainTabId =
   | 'class_management'
   | 'spin'
   | 'tracker'
-  | 'minigame';
+  | 'minigame'
+  | 'svg_studio'
+  | 'study_boost';
 
 export type HubSpaceId = 'ai' | 'community' | 'practice' | 'tools';
 
 export function getSpaceFromTab(tab: MainTabId): HubSpaceId {
   if (tab === 'group') return 'community';
-  if (tab === 'exam' || tab === 'grade' || tab === 'spin' || tab === 'tracker' || tab === 'minigame') return 'practice';
+  if (
+    tab === 'exam' ||
+    tab === 'grade' ||
+    tab === 'spin' ||
+    tab === 'tracker' ||
+    tab === 'minigame' ||
+    tab === 'study_boost'
+  ) {
+    return 'practice';
+  }
   if (
     tab === 'schedule' ||
     tab === 'mindmap' ||
@@ -68,7 +80,8 @@ export function getSpaceFromTab(tab: MainTabId): HubSpaceId {
     tab === 'teacher' ||
     tab === 'achievements' ||
     tab === 'class_management' ||
-    tab === 'control'
+    tab === 'control' ||
+    tab === 'svg_studio'
   ) {
     return 'tools';
   }
@@ -147,80 +160,133 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const avatarSrc = currentUser?.avatar || userAvatar;
   const showNotifDot = Boolean(hasAdminNotificationDot);
 
-  const railSpaces: Array<{
-    id: HubSpaceId;
+  const railItems: Array<{
+    key: string;
     label: string;
     subtitle: string;
     icon: React.FC<{ className?: string }>;
     badgeCount?: number;
-    defaultTab: MainTabId;
+    isActive: boolean;
+    onClick: () => void;
   }> = [
     {
-      id: 'ai',
-      label: 'Gia sư AI',
-      subtitle: 'Hỏi bài, giải chi tiết, sơ đồ tư duy',
-      icon: Bot,
-      defaultTab: 'chat',
+      key: 'home',
+      label: 'Trang chủ Học tập',
+      subtitle: 'Bảng điều khiển Bento & Tiến độ XP',
+      icon: Home,
+      isActive: activeTab === 'chat',
+      onClick: () => {
+        if (onSelectSpace) onSelectSpace('ai');
+        setActiveTab('chat');
+        onNewChat();
+        onClose();
+      },
     },
     {
-      id: 'community',
+      key: 'ai',
+      label: 'Gia sư AI',
+      subtitle: 'Hỏi bài qua chữ & ảnh chụp đề',
+      icon: Bot,
+      isActive: activeTab === 'chat',
+      onClick: () => {
+        if (onSelectSpace) onSelectSpace('ai');
+        setActiveTab('chat');
+        onClose();
+      },
+    },
+    {
+      key: 'svg',
+      label: 'Vẽ Sơ đồ SVG',
+      subtitle: 'Hình học, khoa học & sơ đồ tiếng Việt',
+      icon: PenTool,
+      isActive: activeTab === 'svg_studio',
+      onClick: () => {
+        setActiveTab('svg_studio');
+        onClose();
+      },
+    },
+    {
+      key: 'practice',
+      label: 'Luyện đề & Dự án',
+      subtitle: 'Khám phá, dự án nhóm, đề nhanh, Quay XP',
+      icon: Compass,
+      isActive: currentSpace === 'practice' && activeTab !== 'svg_studio',
+      onClick: () => {
+        setActiveTab('study_boost');
+        onClose();
+      },
+    },
+    {
+      key: 'community',
       label: 'Cộng đồng & Chat',
       subtitle: 'Nhóm học tập & Nhắn tin 1-1',
       icon: Users,
       badgeCount: unreadGroupMessagesCount,
-      defaultTab: 'group',
-    },
-    {
-      id: 'practice',
-      label: 'Kho Luyện Tập',
-      subtitle: 'Luyện đề, Chấm bài, Mini game, Quay XP',
-      icon: BookOpen,
-      defaultTab: 'exam',
-    },
-    {
-      id: 'tools',
-      label: 'Công cụ AI & Lịch học',
-      subtitle: 'Lịch học, Sơ đồ tư duy, Ảnh & Video AI',
-      icon: LayoutGrid,
-      defaultTab: 'schedule',
+      isActive: currentSpace === 'community',
+      onClick: () => {
+        if (onSelectSpace) onSelectSpace('community');
+        else setActiveTab('group');
+        onClose();
+      },
     },
   ];
 
-  const handleSpaceClick = (space: (typeof railSpaces)[number]) => {
-    if (onSelectSpace) {
-      onSelectSpace(space.id);
-    } else {
-      setActiveTab(space.defaultTab);
-    }
-    onClose();
-  };
-
-  const mobileSubTools: Array<{
-    id: MainTabId;
-    label: string;
-    icon: React.FC<{ className?: string }>;
-    accent: string;
+  const mobileSpaceGroups: Array<{
+    id: HubSpaceId;
+    heading: string;
+    tools: Array<{
+      id: MainTabId;
+      label: string;
+      icon: React.FC<{ className?: string }>;
+      accent: string;
+    }>;
   }> = [
-    { id: 'chat', label: 'Gia sư AI', icon: MessageSquare, accent: 'text-emerald-500' },
-    { id: 'group', label: 'Cộng đồng & Chat', icon: Users, accent: 'text-teal-500' },
-    { id: 'exam', label: 'Luyện đề thi', icon: BookOpen, accent: 'text-emerald-500' },
-    { id: 'grade', label: 'Chấm bài AI', icon: FileCheck2, accent: 'text-sky-500' },
-    { id: 'tracker', label: 'Phân tích Lỗ hổng AI', icon: TrendingUp, accent: 'text-emerald-500' },
-    { id: 'minigame', label: 'Mini game thuộc bài', icon: Trophy, accent: 'text-amber-500' },
-    { id: 'spin', label: 'Quay XP Lên Cấp', icon: RotateCw, accent: 'text-emerald-500' },
-    { id: 'schedule', label: 'Lịch học cá nhân', icon: Calendar, accent: 'text-emerald-500' },
-    { id: 'mindmap', label: 'Sơ đồ tư duy', icon: GitFork, accent: 'text-teal-500' },
-    { id: 'tips', label: 'Cảnh báo bẫy đề', icon: Lightbulb, accent: 'text-amber-500' },
-    { id: 'image', label: 'Studio Ảnh & Video AI', icon: ImageIcon, accent: 'text-sky-500' },
-    { id: 'plan', label: 'Lộ trình ôn thi', icon: Target, accent: 'text-indigo-500' },
-    { id: 'teacher', label: 'Hỏi bài Thầy Cô', icon: GraduationCap, accent: 'text-emerald-500' },
-    { id: 'achievements', label: 'Thành tích & Huy hiệu', icon: Trophy, accent: 'text-amber-500' },
-    ...((currentUser?.role === 'teacher' && currentUser?.isVerifiedTeacher !== false) || isAdmin
-      ? [{ id: 'class_management' as const, label: 'Quản lý Lớp học', icon: Users, accent: 'text-violet-500' }]
-      : []),
-    ...(isAdmin
-      ? [{ id: 'control' as const, label: 'Điều khiển Max10 AI', icon: Sliders, accent: 'text-amber-500' }]
-      : []),
+    {
+      id: 'ai',
+      heading: 'Gia sư AI',
+      tools: [
+        { id: 'chat', label: 'Gia sư AI', icon: MessageSquare, accent: 'text-emerald-500' },
+      ],
+    },
+    {
+      id: 'community',
+      heading: 'Cộng đồng & Chat',
+      tools: [
+        { id: 'group', label: 'Cộng đồng & Nhắn tin', icon: Users, accent: 'text-teal-500' },
+      ],
+    },
+    {
+      id: 'practice',
+      heading: 'Luyện đề & Dự án',
+      tools: [
+        { id: 'study_boost', label: 'Khám phá · Dự án · Đề nhanh', icon: Compass, accent: 'text-sky-500' },
+        { id: 'exam', label: 'Luyện đề thi', icon: BookOpen, accent: 'text-emerald-500' },
+        { id: 'grade', label: 'Chấm bài AI', icon: FileCheck2, accent: 'text-sky-500' },
+        { id: 'tracker', label: 'Phân tích Lỗ hổng AI', icon: TrendingUp, accent: 'text-emerald-500' },
+        { id: 'minigame', label: 'Mini game thuộc bài', icon: Trophy, accent: 'text-amber-500' },
+        { id: 'spin', label: 'Quay XP Lên Cấp', icon: RotateCw, accent: 'text-emerald-500' },
+      ],
+    },
+    {
+      id: 'tools',
+      heading: 'Vẽ Sơ đồ SVG & Công cụ AI',
+      tools: [
+        { id: 'svg_studio', label: 'Vẽ Sơ đồ SVG', icon: PenTool, accent: 'text-sky-500' },
+        { id: 'schedule', label: 'Lịch học cá nhân', icon: Calendar, accent: 'text-emerald-500' },
+        { id: 'mindmap', label: 'Sơ đồ tư duy', icon: GitFork, accent: 'text-teal-500' },
+        { id: 'tips', label: 'Cảnh báo bẫy đề', icon: Lightbulb, accent: 'text-amber-500' },
+        { id: 'image', label: 'Studio Ảnh & Video AI', icon: ImageIcon, accent: 'text-sky-500' },
+        { id: 'plan', label: 'Lộ trình ôn thi', icon: Target, accent: 'text-indigo-500' },
+        { id: 'teacher', label: 'Hỏi bài Thầy Cô', icon: GraduationCap, accent: 'text-emerald-500' },
+        { id: 'achievements', label: 'Thành tích & Huy hiệu', icon: Trophy, accent: 'text-amber-500' },
+        ...((currentUser?.role === 'teacher' && currentUser?.isVerifiedTeacher !== false) || isAdmin
+          ? [{ id: 'class_management' as const, label: 'Quản lý Lớp học', icon: Users, accent: 'text-violet-500' }]
+          : []),
+        ...(isAdmin
+          ? [{ id: 'control' as const, label: 'Điều khiển Max10 AI', icon: Sliders, accent: 'text-amber-500' }]
+          : []),
+      ],
+    },
   ];
 
   return (
@@ -265,28 +331,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }`}
           />
 
-          {/* 4 Primary Spaces */}
+          {/* 5 Core Spaces */}
           <nav className="flex flex-col items-center gap-2.5 w-full px-2.5">
-            {railSpaces.map((space) => {
+            {railItems.map((space, idx) => {
               const Icon = space.icon;
-              const isActive = currentSpace === space.id;
+              // Avoid highlighting both Home and Gia sư AI simultaneously when on chat
+              const isActive = idx === 0 ? false : space.isActive;
 
               return (
-                <div key={space.id} className="relative group flex justify-center w-full">
+                <div key={space.key} className="relative group flex justify-center w-full">
                   {/* Active Left Glow Marker */}
                   {isActive && (
-                    <span className="absolute -left-2.5 top-1/2 -translate-y-1/2 w-1 h-6 rounded-r-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.75)]" />
+                    <span className="absolute -left-2.5 top-1/2 -translate-y-1/2 w-1 h-6 rounded-r-full bg-gradient-to-b from-emerald-400 to-sky-400 shadow-[0_0_10px_rgba(14,165,233,0.65)]" />
                   )}
 
                   <button
                     type="button"
-                    onClick={() => handleSpaceClick(space)}
+                    onClick={space.onClick}
                     className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
                       isActive
-                        ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white btn-3d-emerald'
+                        ? 'bg-gradient-to-br from-emerald-500 to-sky-600 text-white btn-3d-emerald'
                         : isDark
                         ? 'text-slate-400 hover:bg-white/[0.07] hover:text-emerald-300 btn-3d-surface'
-                        : 'text-slate-500 hover:bg-emerald-50/90 hover:text-emerald-700 btn-3d-surface'
+                        : 'text-slate-500 hover:bg-sky-50/90 hover:text-sky-700 btn-3d-surface'
                     }`}
                     aria-label={space.label}
                   >
@@ -299,7 +366,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
 
                   {/* Hover Tooltip */}
-                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-2 rounded-xl bg-slate-900/95 backdrop-blur-md text-white shadow-xl z-50 border border-emerald-400/20 whitespace-nowrap">
+                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-2 rounded-xl bg-slate-900/95 backdrop-blur-md text-white shadow-xl z-50 border border-sky-400/20 whitespace-nowrap">
                     <div className="text-xs font-extrabold">{space.label}</div>
                     <div className="text-[10px] text-slate-300 font-medium">{space.subtitle}</div>
                   </div>
@@ -457,34 +524,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span>Đặt câu hỏi mới</span>
               </button>
 
-              <div className="space-y-1.5">
-                <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                  Không gian học tập
-                </div>
-                {mobileSubTools.map((tool) => {
-                  const Icon = tool.icon;
-                  const active = activeTab === tool.id;
-                  return (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveTab(tool.id);
-                        onClose();
-                      }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${
-                        active
-                          ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-extrabold border border-emerald-400/30 shadow-xs'
-                          : isDark
-                          ? 'hover:bg-white/[0.06] text-slate-200'
-                          : 'hover:bg-white hover:shadow-xs text-slate-700'
+              <div className="space-y-4">
+                {mobileSpaceGroups.map((group) => (
+                  <div key={group.id} className="space-y-1">
+                    <div
+                      className={`px-2 text-[10px] font-extrabold uppercase tracking-wider ${
+                        currentSpace === group.id
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-slate-400 dark:text-slate-500'
                       }`}
                     >
-                      <Icon className={`w-4 h-4 ${tool.accent}`} />
-                      <span>{tool.label}</span>
-                    </button>
-                  );
-                })}
+                      {group.heading}
+                    </div>
+                    {group.tools.map((tool) => {
+                      const Icon = tool.icon;
+                      const active = activeTab === tool.id || (tool.id === 'image' && activeTab === 'video');
+                      return (
+                        <button
+                          key={tool.id}
+                          type="button"
+                          onClick={() => {
+                            if (onSelectSpace) onSelectSpace(group.id);
+                            setActiveTab(tool.id);
+                            onClose();
+                          }}
+                          className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${
+                            active
+                              ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-extrabold border border-emerald-400/30 shadow-xs'
+                              : isDark
+                              ? 'hover:bg-white/[0.06] text-slate-200 border border-transparent'
+                              : 'hover:bg-white hover:shadow-xs text-slate-700 border border-transparent'
+                          }`}
+                        >
+                          <Icon className={`w-4 h-4 shrink-0 ${tool.accent}`} />
+                          <span className="truncate">{tool.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -556,3 +634,84 @@ export const Sidebar: React.FC<SidebarProps> = ({
     </>
   );
 };
+
+export interface MobileBottomNavProps {
+  activeTab: MainTabId;
+  activeSpace?: HubSpaceId;
+  onSelectSpace: (space: HubSpaceId) => void;
+  onOpenDrawer: () => void;
+  isDark: boolean;
+  unreadGroupMessagesCount?: number;
+}
+
+export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
+  activeTab,
+  activeSpace,
+  onSelectSpace,
+  onOpenDrawer,
+  isDark,
+  unreadGroupMessagesCount = 0,
+}) => {
+  const currentSpace: HubSpaceId = activeSpace || getSpaceFromTab(activeTab);
+
+  const items: Array<{
+    id: HubSpaceId;
+    label: string;
+    icon: React.FC<{ className?: string }>;
+    badgeCount?: number;
+  }> = [
+    { id: 'ai', label: 'Gia sư', icon: Bot },
+    { id: 'community', label: 'Cộng đồng', icon: Users, badgeCount: unreadGroupMessagesCount },
+    { id: 'practice', label: 'Luyện tập', icon: BookOpen },
+    { id: 'tools', label: 'Công cụ', icon: LayoutGrid },
+  ];
+
+  return (
+    <nav
+      aria-label="Điều hướng nhanh trên điện thoại"
+      className={`md:hidden shrink-0 border-t px-1.5 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 select-none backdrop-blur-xl z-20 ${
+        isDark
+          ? 'bg-slate-950/92 border-white/[0.08] text-slate-400'
+          : 'bg-white/95 border-slate-200/75 text-slate-500 shadow-[0_-4px_18px_-8px_rgba(15,23,42,0.08)]'
+      }`}
+    >
+      {items.map((item) => {
+        const Icon = item.icon;
+        const isActive = currentSpace === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => {
+              if (item.id === 'tools' || (item.id === 'practice' && isActive)) {
+                onSelectSpace(item.id);
+                onOpenDrawer();
+              } else {
+                onSelectSpace(item.id);
+              }
+            }}
+            className={`relative min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              isActive
+                ? isDark
+                  ? 'text-emerald-400 bg-emerald-500/12'
+                  : 'text-emerald-700 bg-emerald-50'
+                : isDark
+                ? 'hover:bg-white/[0.05] text-slate-400'
+                : 'hover:bg-slate-100 text-slate-500'
+            }`}
+            aria-current={isActive ? 'page' : undefined}
+          >
+            <Icon className="w-[18px] h-[18px] shrink-0" />
+            <span>{item.label}</span>
+            {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
+              <span className="absolute top-1 right-[20%] min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+                {item.badgeCount > 9 ? '9+' : item.badgeCount}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+};
+
