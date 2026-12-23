@@ -7,7 +7,7 @@ import {
   saveLocalDecorations,
 } from './profileDecorations';
 
-export type TikTokNavTab = 'home' | 'inbox' | 'shop' | 'profile' | 'admin' | 'create';
+export type TikTokNavTab = 'home' | 'games' | 'inbox' | 'shop' | 'profile' | 'admin' | 'create';
 
 export type SocialPostType = 'text' | 'image' | 'video' | 'svg';
 
@@ -331,6 +331,7 @@ export type ChatBubbleStyleId =
   | 'glassmorphism'
   | 'cosmic_nebula'
   | 'aurora_prism'
+  | 'corgi_red'
   | 'royal_crown'
   | 'diamond_premium';
 
@@ -347,152 +348,147 @@ export interface ChatBubbleStyleOption {
 }
 
 export const CHAT_BUBBLE_STYLES: ChatBubbleStyleOption[] = [
-  // --- Mẫu thường & Mua bằng XP (11 mẫu) ---
+  // --- Bong bóng thường: Mở khóa bằng điểm XP (0 XP → 300 XP) ---
   {
     id: 'rounded',
     name: 'Mặc định',
-    description: 'Bong bóng bo tròn tinh gọn, dễ đọc khi học bài cùng bạn bè.',
+    description: 'Bong bóng xanh dương bo tròn cơ bản, gọn gàng và dễ đọc.',
     priceXp: 0,
     tier: 'xp',
     free: true,
-    previewClass: 'rounded-2xl bg-slate-800 border border-white/15 text-slate-100',
+    previewClass: 'rounded-2xl bg-blue-600 border border-blue-500 text-white shadow-xs',
   },
   {
     id: 'cotton_cloud',
-    name: 'Đám mây Kẹo Bông',
-    description: 'Dáng mây bồng bềnh hồng - xanh pastel dịu mắt, mềm mại.',
+    name: 'Vịt Vàng',
+    description: 'Bồn tắm vàng pastel đáng yêu kèm vịt con và ếch nhỏ.',
     priceXp: 100,
     tier: 'xp',
-    previewClass:
-      'rounded-[28px] bg-gradient-to-r from-pink-400 via-fuchsia-300 to-sky-400 border-2 border-white/80 text-slate-900 shadow-[0_6px_18px_rgba(244,114,182,0.45)]',
+    previewClass: 'rounded-2xl bg-yellow-200 border-2 border-yellow-400 text-yellow-950 shadow-xs',
   },
   {
     id: 'ocean_wave',
-    name: 'Sóng Nước Đại Dương',
-    description: 'Sắc xanh biển sâu mát mắt với viền gợn sóng thanh khiết.',
-    priceXp: 150,
+    name: 'Mèo Trắng',
+    description: 'Khung trắng tối giản viền nét vẽ mèo con dễ thương.',
+    priceXp: 120,
     tier: 'xp',
-    previewClass:
-      'rounded-[22px] rounded-tl-md rounded-br-md bg-gradient-to-r from-cyan-600 via-sky-500 to-teal-500 border-2 border-cyan-200/80 text-white shadow-[0_6px_18px_rgba(6,182,212,0.45)]',
+    previewClass: 'rounded-2xl bg-white border-2 border-slate-800 text-slate-900 shadow-xs',
   },
   {
     id: 'cyber_neon',
-    name: 'Khung Cyber Neon',
-    description: 'Khung cắt góc sắc sảo phát sáng xanh cyan & hồng neon.',
-    priceXp: 250,
+    name: 'Ếch Xanh',
+    description: 'Chú ếch xanh tươi vui mắt tròn với viền cam năng động.',
+    priceXp: 150,
     tier: 'xp',
-    previewClass:
-      'rounded-none bg-[#061524] border-2 border-[#00f0ff] text-cyan-100 shadow-[0_0_16px_rgba(0,240,255,0.5)] [clip-path:polygon(10px_0,100%_0,100%_calc(100%-10px),calc(100%-10px)_100%,0_100%,0_10px)]',
+    previewClass: 'rounded-2xl bg-emerald-600 border-2 border-orange-500 text-white shadow-xs',
   },
   {
     id: 'sweet_heart',
-    name: 'Trái Tim Ngọt Ngào',
-    description: 'Bong bóng bo tròn kép sắc hồng đào lãng mạn, nổi bật.',
-    priceXp: 300,
+    name: 'Ôm Mặt',
+    description: 'Bong bóng trắng xinh xắn với đôi tay vẫy chào thân thiện.',
+    priceXp: 160,
     tier: 'xp',
-    previewClass:
-      'rounded-[26px] rounded-tr-md rounded-bl-md bg-gradient-to-br from-rose-500 via-pink-500 to-fuchsia-500 border-2 border-rose-200/90 text-white shadow-[0_6px_18px_rgba(244,63,94,0.45)]',
+    previewClass: 'rounded-2xl bg-white border-2 border-slate-900 text-slate-900 shadow-xs',
   },
   {
     id: 'starry_sky',
-    name: 'Bầu Trời Sao',
-    description: 'Nền đêm chàm sâu thẳm lấp lánh ánh sao bạc và viền xanh tím.',
-    priceXp: 350,
+    name: 'Gấu Nâu',
+    description: 'Gấu nâu ló mặt dễ thương trên nền hồng phấn dịu mắt.',
+    priceXp: 180,
     tier: 'xp',
-    previewClass:
-      'rounded-2xl bg-[radial-gradient(circle_at_20%_25%,rgba(255,255,255,0.4)_1px,transparent_1.5px),radial-gradient(circle_at_75%_35%,rgba(255,255,255,0.35)_1px,transparent_1.5px),radial-gradient(circle_at_55%_75%,rgba(165,243,252,0.45)_1px,transparent_1.5px),linear-gradient(135deg,#0f172a,#1e1b4b,#312e81)] border-2 border-indigo-300/75 text-indigo-50 shadow-[0_0_18px_rgba(99,102,241,0.45)]',
+    previewClass: 'rounded-2xl bg-rose-100 border-2 border-rose-700 text-rose-950 shadow-xs',
   },
   {
     id: 'vintage_scroll',
-    name: 'Cuộn Giấy Cổ Điển',
-    description: 'Tông giấy da cừu ấm áp kèm viền nâu cổ điển như thư tay.',
-    priceXp: 400,
+    name: 'Đôi Bạn Mèo Cún',
+    description: 'Gối kem ấm áp với mèo vàng và cún trắng siêu thân thiết.',
+    priceXp: 200,
     tier: 'xp',
-    previewClass:
-      'rounded-lg bg-gradient-to-br from-amber-100 via-yellow-50 to-orange-100 border-2 border-amber-700/70 text-amber-950 font-serif shadow-[0_4px_14px_rgba(180,83,9,0.28)]',
+    previewClass: 'rounded-2xl bg-amber-100 border-2 border-amber-500 text-amber-950 shadow-xs',
   },
   {
     id: 'knowledge_flame',
-    name: 'Ngọn Lửa Tri Thức',
-    description: 'Hiệu ứng lửa đỏ cam rực cháy truyền cảm hứng học tập mỗi ngày.',
-    priceXp: 450,
+    name: 'Cá Mập Tím Nhạt',
+    description: 'Bong bóng tím pastel kèm cá hồng và cá mập mini ngủ ngoan.',
+    priceXp: 220,
     tier: 'xp',
-    previewClass:
-      'rounded-[20px] rounded-tr-sm bg-gradient-to-r from-orange-600 via-red-500 to-amber-500 border-2 border-yellow-200/85 text-white shadow-[0_0_20px_rgba(249,115,22,0.55)]',
+    previewClass: 'rounded-2xl bg-violet-100 border-2 border-violet-400 text-violet-950 shadow-xs',
   },
   {
     id: 'lightning_bolt',
-    name: 'Tia Sét Năng Lượng',
-    description: 'Dáng nghiêng tốc độ với viền vàng điện tích rực sáng.',
-    priceXp: 500,
+    name: 'Mèo Vàng Like',
+    description: 'Chú mèo vàng giơ ngón cái cổ vũ tinh thần học tập.',
+    priceXp: 250,
     tier: 'xp',
-    previewClass:
-      'rounded-xl bg-gradient-to-r from-indigo-950 via-blue-900 to-sky-900 border-2 border-yellow-300 text-yellow-200 shadow-[0_0_18px_rgba(250,204,21,0.5)] -skew-x-3',
+    previewClass: 'rounded-2xl bg-amber-200 border-2 border-amber-700 text-amber-950 shadow-xs',
   },
   {
     id: 'christmas',
-    name: 'Băng Tuyết Giáng Sinh 24/12',
-    description: 'Đỏ thông Noel & ánh tuyết mừng sinh nhật tác giả Mạc Khánh Duy.',
-    priceXp: 600,
+    name: 'Bồn Tắm Xanh',
+    description: 'Bồn tắm bọt xà phòng xanh mát có vịt vàng và ếch xanh.',
+    priceXp: 280,
     tier: 'xp',
-    previewClass:
-      'rounded-xl bg-gradient-to-br from-rose-700 via-red-700 to-emerald-800 border-2 border-amber-300 text-amber-50 shadow-[0_0_18px_rgba(244,63,94,0.48)]',
+    previewClass: 'rounded-2xl bg-cyan-100 border-2 border-cyan-500 text-cyan-950 shadow-xs',
   },
   {
     id: 'birthday_firework',
-    name: 'Pháo Hoa Sinh Nhật',
-    description: 'Sắc tím hồng pháo hoa rực rỡ đánh dấu ngày 24/12 đáng nhớ.',
-    priceXp: 650,
+    name: 'Ếch Bắt Ong',
+    description: 'Nền xanh cốm dịu nhẹ cùng chú ếch tinh nghịch bắt ong vàng.',
+    priceXp: 300,
     tier: 'xp',
-    previewClass:
-      'rounded-2xl bg-[radial-gradient(circle_at_80%_20%,rgba(253,224,71,0.6),transparent_32%),radial-gradient(circle_at_15%_80%,rgba(244,114,182,0.55),transparent_36%),linear-gradient(135deg,#3b0764,#be185d,#0f172a)] border-2 border-amber-300 text-amber-50 shadow-[0_0_20px_rgba(236,72,153,0.55)]',
+    previewClass: 'rounded-2xl bg-lime-100 border-2 border-lime-600 text-lime-950 shadow-xs',
   },
-  // --- Mẫu đặc quyền dành riêng cho gói Pro / VIP (3 mẫu) ---
+
+  // --- Bong bóng PRO (Bắt buộc gói PRO 100.000đ tiền thật VNĐ — KHÔNG dùng XP) ---
   {
     id: 'glassmorphism',
-    name: 'Kính Mờ Glassmorphism',
-    description: 'Hiệu ứng kính mờ trong suốt viền pha lê ánh sáng cao cấp (Đặc quyền Pro).',
+    name: 'Capybara',
+    description: 'Đặc quyền PRO: Chú Capybara nâu thư giãn siêu cấp dễ thương.',
     priceXp: 0,
     tier: 'pro',
-    previewClass:
-      'rounded-2xl bg-white/15 backdrop-blur-md border border-white/50 text-white shadow-[0_8px_24px_rgba(56,189,248,0.3)]',
+    previewClass: 'rounded-2xl bg-[#c29563] border-2 border-[#784f26] text-white shadow-sm',
   },
   {
     id: 'cosmic_nebula',
-    name: 'Tinh Vân Vũ Trụ',
-    description: 'Dải ngân hà tím hồng huyền ảo tỏa sáng mượt mà (Đặc quyền Pro).',
+    name: 'Khủng Long Xanh',
+    description: 'Đặc quyền PRO: Khủng long xanh pastel cá tính siêu nổi bật.',
     priceXp: 0,
     tier: 'pro',
-    previewClass:
-      'rounded-[22px] bg-gradient-to-r from-[#2e1065] via-[#701a75] to-[#0c4a6e] border-2 border-fuchsia-300/80 text-fuchsia-50 shadow-[0_0_22px_rgba(192,132,252,0.55)]',
+    previewClass: 'rounded-2xl bg-sky-200 border-2 border-sky-600 text-sky-950 shadow-sm',
   },
   {
     id: 'aurora_prism',
-    name: 'Cực Quang Lăng Kính',
-    description: 'Sắc cực quang xanh ngọc - tím chuyển màu sống động (Đặc quyền Pro).',
+    name: 'Cún Lạp Xưởng',
+    description: 'Đặc quyền PRO: Bé cún lạp xưởng nâu socola dáng dài đáng yêu.',
     priceXp: 0,
     tier: 'pro',
-    previewClass:
-      'rounded-[20px] rounded-bl-sm bg-gradient-to-r from-emerald-500 via-cyan-500 to-violet-600 border-2 border-cyan-100/80 text-white shadow-[0_0_22px_rgba(0,245,155,0.48)]',
+    previewClass: 'rounded-2xl bg-[#6b3e26] border-2 border-[#3b1d0a] text-amber-50 shadow-sm',
   },
-  // --- Mẫu đặc quyền dành riêng cho gói Premium (2 mẫu) ---
+  {
+    id: 'corgi_red',
+    name: 'Cún Đỏ Năng Động',
+    description: 'Đặc quyền PRO: Chú cún đỏ cam tràn đầy năng lượng học tập.',
+    priceXp: 0,
+    tier: 'pro',
+    previewClass: 'rounded-2xl bg-red-600 border-2 border-red-900 text-white shadow-sm',
+  },
+
+  // --- Bong bóng PREMIUM (Bắt buộc gói PREMIUM 500.000đ tiền thật VNĐ — KHÔNG dùng XP) ---
   {
     id: 'royal_crown',
-    name: 'Vương Miện Hoàng Gia VIP',
-    description: 'Khung hoàng kim đen huyền bí tỏa hào quang tối thượng (Đặc quyền Premium).',
+    name: 'Cá Hồng La Hét',
+    description: 'Đặc quyền PREMIUM: Bé cá hồng biểu cảm siêu lầy lội độc quyền.',
     priceXp: 0,
     tier: 'premium',
-    previewClass:
-      'rounded-2xl bg-gradient-to-br from-[#231906] via-[#13100a] to-[#3b2907] border-2 border-yellow-300 text-yellow-200 shadow-[0_0_22px_rgba(250,204,21,0.55)]',
+    previewClass: 'rounded-2xl bg-rose-300 border-2 border-rose-800 text-rose-950 shadow-md',
   },
   {
     id: 'diamond_premium',
-    name: 'Kim Cương Premium',
-    description: 'Ánh kim cương bạch kim lấp lánh đẳng cấp tối đa (Đặc quyền Premium).',
+    name: 'Ếch Hồng Thả Tim',
+    description: 'Đặc quyền PREMIUM: Bong bóng hồng pastel với chú ếch thả tim.',
     priceXp: 0,
     tier: 'premium',
-    previewClass:
-      'rounded-[18px] bg-gradient-to-br from-slate-900 via-sky-950 to-slate-800 border-2 border-sky-200 text-sky-100 shadow-[0_0_24px_rgba(186,230,253,0.65),inset_0_0_12px_rgba(255,255,255,0.28)]',
+    previewClass: 'rounded-2xl bg-pink-100 border-2 border-pink-500 text-pink-950 shadow-md',
   },
 ];
 
@@ -523,6 +519,7 @@ export interface ShopItem {
   name: string;
   description: string;
   priceXp: number;
+  priceVnd?: number;
   accent: 'emerald' | 'cyan' | 'pink' | 'amber' | 'rose';
   badgeText?: string;
   bubbleStyleId?: ChatBubbleStyleId;
@@ -536,21 +533,23 @@ export const TIKTOK_SHOP_ITEMS: ShopItem[] = [
   {
     id: 'plan-vip',
     category: 'plan',
-    name: 'Gói Max10 VIP',
-    description: 'Mở khóa ưu tiên tốc độ AI, khung neon độc quyền và huy hiệu VIP nổi bật trên bảng tin.',
-    priceXp: 1500,
+    name: 'Gói Max10 PRO',
+    description: 'Mở khóa 3 bong bóng độc quyền PRO, tốc độ AI ưu tiên và khung Avatar Neon (thanh toán ZaloPay VNĐ).',
+    priceXp: 0,
+    priceVnd: 100000,
     accent: 'cyan',
-    badgeText: 'Phổ biến',
+    badgeText: 'PRO',
     planId: 'plus',
   },
   {
     id: 'plan-premium',
     category: 'plan',
-    name: 'Gói Max10 Premium',
-    description: 'Trọn bộ đặc quyền tối thượng: bong bóng phát sáng VIP, huy hiệu vương miện và khung hoàng kim.',
-    priceXp: 3000,
+    name: 'Gói Max10 PREMIUM',
+    description: 'Trọn bộ đặc quyền tối thượng: mở cả 5 bong bóng PRO/PREMIUM, vương miện hoàng kim và ưu tiên tối đa (thanh toán ZaloPay VNĐ).',
+    priceXp: 0,
+    priceVnd: 500000,
     accent: 'amber',
-    badgeText: 'Tối thượng',
+    badgeText: 'PREMIUM',
     planId: 'premium',
   },
   {

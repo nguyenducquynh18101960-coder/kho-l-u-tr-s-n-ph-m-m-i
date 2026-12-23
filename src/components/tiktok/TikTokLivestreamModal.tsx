@@ -96,7 +96,7 @@ export const TikTokLivestreamModal: React.FC<TikTokLivestreamModalProps> = ({
   const [activeGiftBanner, setActiveGiftBanner] = useState<LiveGiftEvent | null>(null);
   const giftTimerRef = useRef<number | null>(null);
 
-  // Allow Escape key to close gift picker, end-confirm dialog, or exit watching LIVE (viewer)
+  // Allow Escape key to close gift picker, end-confirm dialog, or exit LIVE back to main screen
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -104,13 +104,13 @@ export const TikTokLivestreamModal: React.FC<TikTokLivestreamModalProps> = ({
         setShowEndConfirm(false);
       } else if (showGiftPicker) {
         setShowGiftPicker(false);
-      } else if (!isHost) {
+      } else {
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showEndConfirm, showGiftPicker, isHost, onClose]);
+  }, [showEndConfirm, showGiftPicker, onClose]);
 
   useEffect(() => {
     if (videoRef.current && localStream) {
@@ -317,7 +317,7 @@ export const TikTokLivestreamModal: React.FC<TikTokLivestreamModalProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {isHost && onEndLive ? (
+                {isHost && onEndLive && (
                   <button
                     type="button"
                     onClick={() => setShowEndConfirm(true)}
@@ -327,17 +327,16 @@ export const TikTokLivestreamModal: React.FC<TikTokLivestreamModalProps> = ({
                   >
                     <Power className="w-5 h-5" />
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="w-10 h-10 rounded-full bg-black/65 hover:bg-black/85 border border-white/25 text-white flex items-center justify-center cursor-pointer transition-all active:scale-90"
-                    title="Thoát xem LIVE"
-                    aria-label="Thoát xem LIVE"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
                 )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-10 h-10 rounded-full bg-white/95 hover:bg-white text-slate-950 border border-white shadow-[0_6px_20px_rgba(0,0,0,0.45)] flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  title="Thoát LIVE quay lại màn hình chính"
+                  aria-label="Thoát LIVE quay lại màn hình chính"
+                >
+                  <X className="w-5 h-5 stroke-[2.5]" />
+                </button>
               </div>
             </div>
 

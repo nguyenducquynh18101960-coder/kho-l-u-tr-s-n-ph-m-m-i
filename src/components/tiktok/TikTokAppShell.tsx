@@ -11,8 +11,13 @@ import {
   Sun,
   Moon,
   Sparkles,
+  Gamepad2,
 } from 'lucide-react';
+import { VIP_UPDATED_EVENT } from '../../utils/vipLicenseStore';
+import { MiniGamesArenaView } from './MiniGamesArenaView';
 import {
+  CHAT_BUBBLE_STYLES,
+  ChatBubbleStyleId,
   LiveGiftEvent,
   LiveGiftOption,
   LivestreamRoom,
@@ -43,6 +48,8 @@ import { TikTokLivestreamModal } from './TikTokLivestreamModal';
 import { TutorHomeView } from './TutorHomeView';
 import { TikTokAdminDashboard } from './TikTokAdminDashboard';
 import { FounderAdminBadge } from './AdminIdentityBadge';
+import { ZaloPayPlanChoice, ZaloPayUpgradeModal } from './ZaloPayUpgradeModal';
+import { BubblePickerModal } from './BubblePickerModal';
 
 interface TikTokAppShellProps {
   currentUser: UserAccount | null;
@@ -64,6 +71,11 @@ interface TikTokAppShellProps {
   isDark?: boolean;
   onToggleTheme?: () => void;
   onOpenWelcomePage?: () => void;
+  subscriptionPlan?: 'free' | 'plus' | 'premium';
+  onPlanUpgraded?: (appPlan: 'plus' | 'premium') => void;
+  latestAssistantMessage?: string;
+  latestAssistantSvg?: string;
+  onSelectGradeMemory?: (grade: GradeLevel) => void;
 }
 
 export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
@@ -86,6 +98,11 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
   isDark = false,
   onToggleTheme,
   onOpenWelcomePage,
+  subscriptionPlan,
+  onPlanUpgraded,
+  latestAssistantMessage,
+  latestAssistantSvg,
+  onSelectGradeMemory,
 }) => {
   const displayName =
     currentUser?.name || (userName && userName !== 'Bạn học' ? userName : 'Mạc Khánh Duy');
@@ -99,9 +116,16 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
   const [studioInitTopTab, setStudioInitTopTab] = useState<StudioTopTab>('post');
   const [studioInitPostMode, setStudioInitPostMode] = useState<PostComposeMode>('text');
 
-  // Founder / Admin mode (server-verified Bearer token kept in React memory only)
+  // Founder / Admin mode (server-verified Bearer token or SHA-256 unlock kept in React memory only)
   const [adminToken, setAdminToken] = useState<string | null>(null);
-  const isSupremeAdmin = isAdmin || Boolean(adminToken);
+  const [adminShaUnlocked, setAdminShaUnlocked] = useState(false);
+  const isSupremeAdmin = isAdmin || Boolean(adminToken) || adminShaUnlocked;
+
+  useEffect(() => {
+    const onShaUnlock = () => setAdminShaUnlocked(true);
+    window.addEventListener('max10:admin-sha-unlocked', onShaUnlock);
+    return () => window.removeEventListener('max10:admin-sha-unlocked', onShaUnlock);
+  }, []);
 
   // Real-time social & announcement state
   const [posts, setPosts] = useState<SocialFeedPost[]>([]);
@@ -128,6 +152,21 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
   } | null>(null);
   const inboxEventSeqRef = useRef(0);
 
+  // ZaloPay real-money upgrade modal & Zalo-style global bubble picker modal
+  const [upgradeModalState, setUpgradeModalState] = useState<{
+    open: boolean;
+    plan: ZaloPayPlanChoice;
+  }>({ open: false, plan: 'pro' });
+  const [showGlobalBubblePicker, setShowGlobalBubblePicker] = useState(false);
+
+  const effectivePlan: 'free' | 'plus' | 'premium' =
+    subscriptionPlan ||
+    (inventory.ownedPlans.includes('premium')
+      ? 'premium'
+      : inventory.ownedPlans.includes('plus')
+      ? 'plus'
+      : currentUser?.plan || 'free');
+
   // Toast
   const [toastMsg, setToastMsg] = useState<string>('');
   const toastTimerRef = useRef<number | null>(null);
@@ -137,6 +176,47 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastMsg(''), 3400);
   }, []);
+
+  const handleOpenUpgrade = useCallback((plan: ZaloPayPlanChoice) => {
+    setUpgradeModalState({ open: true, plan });
+  }, []);
+
+  const handlePlanUpgraded = useCallback(
+    (appPlan: 'plus' | 'premium') => {
+      const currentInv = loadShopInventory();
+      const nextPlans = new Set(currentInv.ownedPlans);
+      nextPlans.add('plus');
+      if (appPlan === 'premium') nextPlans.add('premium');
+
+      const unlockedBubbleIds = CHAT_BUBBLE_STYLES.filter((b) =>
+        appPlan === 'premium' ? b.tier === 'pro' || b.tier === 'premium' : b.tier === 'pro'
+      ).map((b) => b.id);
+
+      const nextInv: UserShopInventory = {
+        ...currentInv,
+        ownedPlans: Array.from(nextPlans),
+        ownedBubbles: Array.from(new Set([...currentInv.ownedBubbles, ...unlockedBubbleIds])),
+      };
+      saveShopInventory(nextInv);
+      setInventory(nextInv);
+      onPlanUpgraded?.(appPlan);
+    },
+    [onPlanUpgraded]
+  );
+
+  const handleSaveGlobalBubble = useCallback(
+    (styleId: ChatBubbleStyleId) => {
+      const currentInv = loadShopInventory();
+      const nextInv: UserShopInventory = {
+        ...currentInv,
+        ownedBubbles: Array.from(new Set([...currentInv.ownedBubbles, styleId])),
+        activeBubbleStyle: styleId,
+      };
+      saveShopInventory(nextInv);
+      setInventory(nextInv);
+    },
+    []
+  );
 
   // Sync XP / Inventory / Decorations / SVGs across events
   useEffect(() => {
@@ -149,11 +229,13 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     window.addEventListener('max10:inventory-updated', syncInv);
     window.addEventListener('max10:decorations-updated', syncDec);
     window.addEventListener('max10:svgs-updated', syncSvgs);
+    window.addEventListener(VIP_UPDATED_EVENT, syncInv);
     return () => {
       window.removeEventListener('max10_achievements_updated', syncStats);
       window.removeEventListener('max10:inventory-updated', syncInv);
       window.removeEventListener('max10:decorations-updated', syncDec);
       window.removeEventListener('max10:svgs-updated', syncSvgs);
+      window.removeEventListener(VIP_UPDATED_EVENT, syncInv);
     };
   }, [isSupremeAdmin]);
 
@@ -187,6 +269,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
       }).catch(() => {});
     }
     setAdminToken(null);
+    setAdminShaUnlocked(false);
     if (activeTab === 'admin') setActiveTab('home');
     notify('Đã tắt Chế độ Quản trị viên.');
   }, [adminToken, activeTab, notify]);
@@ -740,6 +823,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     isAdminItem?: boolean;
   }> = [
     { id: 'home', label: 'Gia sư AI', icon: GraduationCap },
+    { id: 'games', label: 'Mini Game', icon: Gamepad2 },
     { id: 'inbox', label: 'Hộp thư', icon: MessageCircle, badge: unreadCount },
     { id: 'shop', label: 'Cửa hàng XP', icon: ShoppingBag },
     { id: 'profile', label: 'Hồ sơ', icon: User },
@@ -980,25 +1064,38 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
             <TutorHomeView
               currentGrade={currentGrade}
               isDark={isDark}
+              latestAssistantMessage={latestAssistantMessage}
+              latestAssistantSvg={latestAssistantSvg}
               renderTutorChat={renderTutorChat}
+              onAskVoicePrompt={handleAskAiWithTracking}
+              onGradeMemoryChange={onSelectGradeMemory}
               onNotify={notify}
+            />
+          )}
+
+          {/* 1.5. GIẢI TRÍ & MINI GAME (Offline XP Arena) */}
+          {activeTab === 'games' && (
+            <MiniGamesArenaView
+              totalXp={stats.totalXp}
+              onNotify={notify}
+              onXpChanged={() => setStats(loadStudentAchievements())}
             />
           )}
 
           {/* 2. HỘP THƯ: TikTok-style Vertical Inbox (Stories, Groups, Streaks & Video Cộng đồng) */}
           {activeTab === 'inbox' && (
             showCommunityFeedOverlay ? (
-              <div className="w-full h-full flex flex-col overflow-hidden pb-[64px] md:pb-0">
-                <div className="shrink-0 h-12 px-3 flex items-center justify-between bg-[#080d18] border-b border-white/10">
+              <div className="w-full h-full flex flex-col overflow-hidden pb-[64px] md:pb-0 bg-[#f6f8fc]">
+                <div className="shrink-0 h-12 px-3 flex items-center justify-between bg-white border-b border-slate-200 text-slate-900 shadow-xs">
                   <button
                     type="button"
                     onClick={() => setShowCommunityFeedOverlay(false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer transition-colors"
                   >
                     <ChevronLeft className="w-4 h-4" />
                     <span>Quay lại Hộp thư</span>
                   </button>
-                  <span className="text-xs font-bold text-amber-200 truncate">
+                  <span className="text-xs font-extrabold text-slate-900 truncate">
                     🎬 Video Cộng đồng
                   </span>
                 </div>
@@ -1054,6 +1151,9 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
                 onOpenAvatarModal={onOpenAvatarModal}
                 onSwitchToTutor={() => handleSelectNav('home')}
                 onOpenShop={() => handleSelectNav('shop')}
+                onOpenUpgrade={handleOpenUpgrade}
+                totalXp={stats.totalXp}
+                userPlan={effectivePlan}
                 onJumpToHomeFeed={() => setShowCommunityFeedOverlay(true)}
               />
             )
@@ -1084,11 +1184,13 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
             <TikTokShopView
               totalXp={stats.totalXp}
               inventory={inventory}
-              isDark={isDark}
-              userPlan={currentUser?.plan}
+              isDark={false}
+              userPlan={effectivePlan}
               isSupremeAdmin={isSupremeAdmin}
               onInventoryChange={setInventory}
               onOpenSpin={onOpenSpin}
+              onOpenUpgrade={handleOpenUpgrade}
+              onOpenBubblePicker={() => setShowGlobalBubblePicker(true)}
               onNotify={notify}
             />
           )}
@@ -1101,6 +1203,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
               avatarUrl={avatarSrc}
               gradeLabel={currentGrade}
               isAdmin={isAdmin}
+              userPlan={effectivePlan}
               adminModeActive={Boolean(adminToken)}
               stats={stats}
               posts={posts}
@@ -1113,6 +1216,8 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
               onOpenAuthModal={onOpenAuthModal}
               onOpenAchievements={onOpenAchievements}
               onOpenSvgStudio={() => handleSelectNav('home')}
+              onOpenUpgrade={handleOpenUpgrade}
+              onPlanUpgraded={handlePlanUpgraded}
               onNotify={notify}
               onVerifyAdminPin={handleVerifyAdminPin}
               onDisableAdminMode={handleDisableAdminMode}
@@ -1145,8 +1250,8 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
       <nav
         aria-label="Điều hướng dưới cùng"
         className={`md:hidden fixed bottom-0 inset-x-0 z-30 h-16 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl border-t grid ${
-          isSupremeAdmin ? 'grid-cols-5' : 'grid-cols-4'
-        } items-center px-1 transition-colors ${
+          isSupremeAdmin ? 'grid-cols-6' : 'grid-cols-5'
+        } items-center px-0.5 transition-colors ${
           isDark
             ? 'bg-[#060912]/95 border-white/10'
             : 'bg-white/95 border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]'
@@ -1214,9 +1319,41 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
         />
       )}
 
+      {/* ZaloPay PRO (100.000đ) / PREMIUM (500.000đ) Checkout + Gemini AI Receipt Verifier */}
+      <ZaloPayUpgradeModal
+        isOpen={upgradeModalState.open}
+        initialPlan={upgradeModalState.plan}
+        studentName={displayName}
+        studentId={currentUserId}
+        currentPlan={effectivePlan}
+        onClose={() => setUpgradeModalState((s) => ({ ...s, open: false }))}
+        onUpgradeSuccess={(appPlan) => {
+          handlePlanUpgraded(appPlan);
+        }}
+        onNotify={notify}
+      />
+
+      {/* Global Zalo-style Bubble Style Picker */}
+      <BubblePickerModal
+        isOpen={showGlobalBubblePicker}
+        totalXp={stats.totalXp}
+        inventory={inventory}
+        activeBubbleId={inventory.activeBubbleStyle}
+        userPlan={effectivePlan}
+        isSupremeAdmin={isSupremeAdmin}
+        onClose={() => setShowGlobalBubblePicker(false)}
+        onSaveBubble={handleSaveGlobalBubble}
+        onInventoryChange={setInventory}
+        onOpenUpgrade={(plan) => {
+          setShowGlobalBubblePicker(false);
+          handleOpenUpgrade(plan);
+        }}
+        onNotify={notify}
+      />
+
       {/* Clean Toast Banner */}
       {toastMsg && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[10090] px-4 py-2.5 rounded-full bg-[#0c1426]/95 border border-[#00f0ff]/40 text-white text-xs font-bold shadow-2xl backdrop-blur-md whitespace-nowrap max-w-[92vw] truncate">
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[10095] px-4 py-2.5 rounded-full bg-slate-900/95 border border-slate-700 text-white text-xs font-bold shadow-2xl backdrop-blur-md whitespace-nowrap max-w-[92vw] truncate">
           {toastMsg}
         </div>
       )}

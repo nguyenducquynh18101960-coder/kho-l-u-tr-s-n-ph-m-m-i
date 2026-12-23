@@ -8,9 +8,9 @@ export function isSearchEngineBot(): boolean {
 
 const DEFAULT_TITLE = 'Max10 AI - Gia sư điểm 10 THCS';
 const DEFAULT_DESCRIPTION =
-  'Max10 AI - Gia sư điểm 10 THCS cho học sinh lớp 6, 7, 8, 9: giải bài tập Toán, Văn, Anh, KHTN từng bước, luyện đề thi và sơ đồ tư duy AI miễn phí.';
+  'Max10 AI - Gia sư điểm 10 THCS hỗ trợ học sinh cấp 2 (lớp 6–9) giải bài tập từng bước, luyện đề thi và tạo sơ đồ tư duy AI hoàn toàn miễn phí.';
 const DEFAULT_KEYWORDS =
-  'Max10 AI - Gia sư điểm 10 THCS, Max10 AI, gia sư điểm 10 THCS, gia sư AI THCS, giải bài tập Toán Văn Anh KHTN lớp 6 7 8 9, luyện thi vào 10, sơ đồ tư duy AI';
+  'Max10 AI - Gia sư điểm 10 THCS, Max10 AI, gia sư điểm 10 THCS, gia sư AI THCS, học sinh cấp 2, giải bài tập Toán Văn Anh KHTN lớp 6 7 8 9, luyện đề thi vào 10, tạo sơ đồ tư duy AI miễn phí';
 
 function ensureMetaTag(attrName: 'name' | 'property', attrValue: string, content: string) {
   if (typeof document === 'undefined') return;

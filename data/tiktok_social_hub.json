@@ -46,32 +46,7 @@
       "createdAt": 1797943150898
     }
   ],
-  "livestreams": [
-    {
-      "id": "live-1797944563317-4bolc6",
-      "hostId": "thanh_vien",
-      "hostName": "Thành Viên",
-      "hostAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=thanh_vien",
-      "title": "đăng bừa",
-      "subjectTag": "#Toán9",
-      "isLive": true,
-      "viewerIds": [
-        "thanh_vien"
-      ],
-      "likeCount": 17,
-      "comments": [
-        {
-          "id": "lcmt-1797944579160-j8loo6",
-          "userId": "thanh_vien",
-          "userName": "Thành Viên",
-          "userAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=thanh_vien",
-          "content": "ê",
-          "createdAt": 1797944579160
-        }
-      ],
-      "startedAt": 1797944563317
-    }
-  ],
+  "livestreams": [],
   "registeredUsers": [
     {
       "id": "admin-mac-khanh-duy",

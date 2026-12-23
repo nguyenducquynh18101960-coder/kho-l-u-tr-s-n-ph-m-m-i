@@ -44,6 +44,12 @@ import { GlobalMusicPlayerHost } from './components/chatgpt/GlobalMusicPlayerHos
 import { ChristmasSnowfall } from './components/chatgpt/ChristmasSnowAndGift';
 import { TikTokAppShell } from './components/tiktok/TikTokAppShell';
 import { WelcomeLandingPage } from './components/WelcomeLandingPage';
+import {
+  VIP_UPDATED_EVENT,
+  buildStudyMemoryDirective,
+  loadStudyMemory,
+  restoreVipFromStorage,
+} from './utils/vipLicenseStore';
 
 // Modals & Device Helper
 import { getOrCreateDeviceId } from './components/chatgpt/Max10SecurityVerification';
@@ -243,8 +249,25 @@ export function App() {
   const [showBirthdayModal, setShowBirthdayModal] = useState<boolean>(false);
 
   const [subscriptionPlan, setSubscriptionPlan] = useState<SubscriptionPlan>(() => {
+    const persisted = restoreVipFromStorage();
+    if (persisted?.appPlan) return persisted.appPlan;
     return (currentUser?.plan as SubscriptionPlan) || 'free';
   });
+
+  useEffect(() => {
+    const persisted = restoreVipFromStorage();
+    if (persisted?.appPlan) {
+      setSubscriptionPlan(persisted.appPlan);
+    }
+    const handleVipUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail?.appPlan) {
+        setSubscriptionPlan(detail.appPlan);
+      }
+    };
+    window.addEventListener(VIP_UPDATED_EVENT, handleVipUpdate);
+    return () => window.removeEventListener(VIP_UPDATED_EVENT, handleVipUpdate);
+  }, []);
 
   // Grade level
   const [grade, setGrade] = useState<GradeLevel>(() => {
@@ -858,11 +881,11 @@ export function App() {
                 }
               : undefined,
           })),
-          message: text,
+          message: `${buildStudyMemoryDirective(loadStudyMemory())}\n${text}`,
           image: effectiveImage ? { mimeType: effectiveImage.mimeType, data: effectiveImage.data, name: effectiveImage.name } : null,
           attachment: effectiveImage ? { mimeType: effectiveImage.mimeType, data: effectiveImage.data, name: effectiveImage.name } : null,
           userName,
-          isThinking,
+          isThinking: Boolean(isThinking || loadStudyMemory().aiMode === 'deepthink'),
           countryCode: effectiveCountry,
           bilingualMode: effectiveLanguageMode === 'bilingual' || bilingualMode,
           interactiveQuizMode: effectiveQuizMode,
@@ -2103,6 +2126,28 @@ export function App() {
           isDark={isDark}
           onToggleTheme={() => setIsDark((d) => !d)}
           onOpenWelcomePage={() => setShowWelcomePage(true)}
+          subscriptionPlan={subscriptionPlan}
+          latestAssistantMessage={
+            activeSession
+              ? [...activeSession.messages].reverse().find((m) => m.role === 'assistant')?.content || ''
+              : ''
+          }
+          latestAssistantSvg={
+            activeSession
+              ? [...activeSession.messages].reverse().find((m) => m.role === 'assistant' && m.generatedImage?.svgMarkup)?.generatedImage?.svgMarkup
+              : undefined
+          }
+          onSelectGradeMemory={(g) => handleSelectGrade(g)}
+          onPlanUpgraded={(newPlan) => {
+            setSubscriptionPlan(newPlan);
+            if (currentUser) {
+              const updated = { ...currentUser, plan: newPlan };
+              setCurrentUser(updated);
+              try {
+                localStorage.setItem(STORAGE_KEY_AUTH_USER, JSON.stringify(updated));
+              } catch {}
+            }
+          }}
           renderTutorChat={() => (
             <ChatView
               grade={grade}

@@ -15,6 +15,7 @@ import {
 } from "./server/visualStudio";
 import { registerSecurityRoutesAndMiddleware, MASTER_SECURITY_CODE } from "./server/securityFirewall";
 import { registerTiktokSocialHubRoutes } from "./server/tiktokSocialHub";
+import { registerZaloPayVerifierRoutes } from "./server/zalopayVerifier";
 import { getCountryCulture } from "./src/data/countryCultures";
 import {
   detectDiagramCategory,
@@ -478,6 +479,7 @@ async function startServer() {
   // Visual Studio Routes: Async Job Queue, Keyword Cache, Daily Quota, Exact STEM SVG/Mermaid
   registerVisualStudioRoutes(app);
   registerTiktokSocialHubRoutes(app, (payload) => broadcastAllHubEvent(payload));
+  registerZaloPayVerifierRoutes(app);
 
   // Serve PWA Manifest & Service Worker with CORS for PWABuilder & App Stores
   app.get(["/manifest.json", "/manifest.webmanifest"], (_req, res) => {
