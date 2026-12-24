@@ -30,6 +30,7 @@ import {
   editFreeVectorArt,
   editUploadedPhotoFree,
 } from "./server/freeImageStudio";
+import { generateArtisticSvgWithGemini } from "./server/svgArtGenerator";
 import { isPersonOrPlayerPrompt } from "./server/procreateCharacterArt";
 import {
   detectRealWebSearchOrPhotoIntent,
@@ -1321,101 +1322,33 @@ self.addEventListener('activate', (event) => {
     const { width, height } = dims[normalizedRatio] || dims["3:4"];
     const seed = Math.floor(Math.random() * 1000000);
 
-    // 1. Primary: Google Gemini Image Model (gemini-2.5-flash-image) using current AI Studio API Key
-    let geminiImageRateLimited = false;
-    try {
-      const ai = getGenAIClient();
-      const posterPrompt = `${finalPrompt}. Poster graphic layout, balanced framing, cinematic lighting, vibrant colors, crisp high resolution, generous breathing space.`;
-      const imgResponse: any = await Promise.race([
-        ai.models.generateContent({
-          model: "gemini-2.5-flash-image",
-          contents: {
-            parts: [{ text: posterPrompt }],
-          },
-          config: {
-            imageConfig: {
-              aspectRatio: normalizedRatio,
-            },
-          },
-        }),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("Gemini image generation timed out")), 28000)
-        ),
-      ]);
+    // Route all image generation through the default Gemini text model -> rich colorful SVG Vector artwork
+    // (Zero Imagen / external raster API calls, zero quota failures, instant inline rendering + Canvas PNG export)
+    const cleanTopic = (rawTopicForFallback || finalPrompt || "Minh họa sáng tạo").trim();
+    const resolvedStyleDesc =
+      safeType === "poster"
+        ? "Poster giáo dục & minh họa nghệ thuật vector hiện đại, màu sắc tươi sáng, bố cục cân đối, nhiều chi tiết sắc nét"
+        : safeType === "banner"
+        ? "Banner minh họa vector góc rộng rực rỡ, nhiều lớp ánh sáng gradient, sắc nét, chiều sâu đẹp mắt"
+        : styleHint || "Tranh minh họa đồ họa vector SVG nghệ thuật, nhiều màu sắc, chi tiết dễ thương và sắc nét";
 
-      const parts = imgResponse?.candidates?.[0]?.content?.parts || [];
-      for (const part of parts) {
-        if (part?.thought) continue;
-        if (part?.inlineData?.data) {
-          const mime = part.inlineData.mimeType || "image/png";
-          const dataUrl = `data:${mime};base64,${part.inlineData.data}`;
-          return {
-            imageUrl: dataUrl,
-            fallbackUrl: dataUrl,
-            width,
-            height,
-            aspectRatio: normalizedRatio,
-            seed,
-            provider: "Gemini 2.5 Flash Image",
-          };
-        }
-      }
-    } catch (geminiImgErr: any) {
-      const msg = String(geminiImgErr?.message || geminiImgErr || "");
-      if (geminiImgErr?.status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
-        geminiImageRateLimited = true;
-      }
-      console.warn("Gemini 2.5 Flash Image notice:", msg.slice(0, 180));
-    }
-
-    // 2. Secondary: Hugging Face Inference API (black-forest-labs/FLUX.1-schnell) if HF_TOKEN configured
-    const hfRes = await generateHuggingFaceFluxImage({
-      prompt: finalPrompt,
-      width,
-      height,
-      style: styleHint,
-      expandWithGemini: false,
-    });
-
-    if (hfRes.ok && hfRes.base64DataUrl) {
-      return {
-        imageUrl: hfRes.base64DataUrl,
-        fallbackUrl: hfRes.base64DataUrl,
-        width,
-        height,
-        aspectRatio: normalizedRatio,
-        seed,
-        provider: hfRes.provider,
-      };
-    }
-
-    if (geminiImageRateLimited) {
-      throw new Error("429 RESOURCE_EXHAUSTED: Image model busy");
-    }
-
-    // 3. Fallback cleanly to 100% Free Procreate Vector Art when external raster generators are unavailable
-    const freeVector = await createFreeVectorArt({
-      prompt: rawTopicForFallback || finalPrompt,
-      style:
-        safeType === "poster"
-          ? "Procreate digital painting Vietnamese modern educational poster with luminous lighting, layered brushwork, and crisp typography"
-          : safeType === "banner"
-          ? "Procreate wide atmospheric digital painting banner with rich depth, rim light, and painterly textures"
-          : "Digital illustration in Procreate style, soft gouache and watercolor brush textures, warm lighting, visible hand-drawn brush strokes, pastel color palette",
+    const svgResult = await generateArtisticSvgWithGemini({
+      prompt: cleanTopic,
+      style: resolvedStyleDesc,
       aspectRatio: normalizedRatio,
       generateWithGemini: generateContentWithRetry,
     });
 
     return {
-      imageUrl: freeVector.imageUrl,
-      fallbackUrl: freeVector.fallbackUrl,
-      svgMarkup: freeVector.svgMarkup,
-      width: freeVector.width,
-      height: freeVector.height,
-      aspectRatio: freeVector.aspectRatio,
-      seed: freeVector.seed,
-      explanation: freeVector.explanation,
-      provider: "Max10 Procreate Free Studio",
+      imageUrl: svgResult.imageUrl,
+      fallbackUrl: svgResult.fallbackUrl,
+      svgMarkup: svgResult.svgMarkup,
+      width: svgResult.width,
+      height: svgResult.height,
+      aspectRatio: svgResult.aspectRatio,
+      seed: svgResult.seed,
+      explanation: svgResult.explanation,
+      provider: svgResult.provider,
     };
   }
 

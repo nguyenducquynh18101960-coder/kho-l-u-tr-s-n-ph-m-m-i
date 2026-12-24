@@ -31,6 +31,7 @@ import {
   Monitor,
   Film,
   Compass,
+  MessageSquarePlus,
 } from 'lucide-react';
 import {
   ADMIN_FOUNDER_ID,
@@ -1712,16 +1713,16 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
             <button
               type="button"
               onClick={() => setShowStartLiveModal(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
               title="Mở phòng học trực tiếp / phát LIVE"
             >
               <Radio className="w-3.5 h-3.5 animate-pulse" />
-              <span className="hidden sm:inline">Phát LIVE</span>
+              <span>Phát LIVE</span>
             </button>
             <button
               type="button"
               onClick={() => setShowCreateGroupModal(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Nhóm</span>
@@ -1736,6 +1737,16 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
               aria-label="Tìm kiếm bạn bè hoặc nhóm chat"
             >
               <Search className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddFriendModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap transition-colors shadow-xs"
+              title="Tạo trò chuyện mới"
+              aria-label="Tạo trò chuyện mới"
+            >
+              <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">Trò chuyện mới</span>
             </button>
           </div>
         </div>
@@ -2042,27 +2053,7 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
         {/* System Rows (TikTok Inbox Standard — Light Mode) */}
         {!searchQuery && (
           <section className="divide-y divide-slate-100 border-b border-slate-200">
-            {/* 1. Follower mới */}
-            <button
-              type="button"
-              onClick={() => setSystemSheet('followers')}
-              className="w-full flex items-center gap-3.5 px-4 sm:px-5 py-3 hover:bg-slate-50 transition-colors cursor-pointer text-left"
-            >
-              <div className="w-12 h-12 rounded-full bg-sky-500 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <Users className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-bold text-slate-900">Follower mới</div>
-                <div className="text-xs text-slate-500 truncate">
-                  {newFollowers.length > 0
-                    ? `${newFollowers.length} người đang theo dõi bạn`
-                    : 'Chưa có người theo dõi mới'}
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-            </button>
-
-            {/* 2. Hoạt động */}
+            {/* 1. Hoạt động */}
             <button
               type="button"
               onClick={() => setSystemSheet('activity')}
@@ -2076,7 +2067,27 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
                 <div className="text-xs text-slate-500 truncate">
                   {myActivity.length > 0
                     ? myActivity[0].text
-                    : 'Lượt thích và bình luận mới trên bài đăng'}
+                    : 'Ai vừa thích hoặc bình luận bài viết của bạn'}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            {/* 2. Những Follower mới */}
+            <button
+              type="button"
+              onClick={() => setSystemSheet('followers')}
+              className="w-full flex items-center gap-3.5 px-4 sm:px-5 py-3 hover:bg-slate-50 transition-colors cursor-pointer text-left"
+            >
+              <div className="w-12 h-12 rounded-full bg-sky-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Users className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-bold text-slate-900">Những Follower mới</div>
+                <div className="text-xs text-slate-500 truncate">
+                  {newFollowers.length > 0
+                    ? `${newFollowers.length} người đang theo dõi bạn`
+                    : 'Chưa có người theo dõi mới'}
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
@@ -2434,8 +2445,8 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
           >
             <div className="flex items-center justify-between shrink-0">
               <h3 className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-sky-600" />
-                <span>Tìm kiếm &amp; Follow bạn bè</span>
+                <MessageSquarePlus className="w-4 h-4 text-sky-600" />
+                <span>Tạo trò chuyện mới &amp; Tìm bạn bè</span>
               </h3>
               <button
                 type="button"
@@ -2454,12 +2465,35 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
                   autoFocus
                   value={newFriendQuery}
                   onChange={(e) => setNewFriendQuery(e.target.value)}
-                  placeholder="Tìm theo tên hoặc @handle học sinh..."
+                  placeholder="Tìm tên bạn bè để mở chat riêng..."
                   className="flex-1 bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
                 />
               </div>
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddFriendModal(false);
+                    openConversation(aiConv ? aiConv.id : 'conv-max10-ai');
+                  }}
+                  className="flex-1 flex items-center gap-2 px-3 py-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <Bot className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Chat Trợ lý Max10 AI</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddFriendModal(false);
+                    setShowCreateGroupModal(true);
+                  }}
+                  className="px-3 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  + Tạo nhóm
+                </button>
+              </div>
               <p className="text-[11px] text-slate-500">
-                Cơ chế chuẩn TikTok: Khi hai bạn <strong>Follow lẫn nhau</strong>, hai người sẽ chính thức trở thành <strong>Bạn bè</strong> để nhắn tin, xem Story và cày chuỗi 🔥 (0d → 1d).
+                Chọn bạn bè để <strong>nhắn tin riêng ngay</strong>, hoặc Follow lẫn nhau để mở khóa trò chuyện &amp; chuỗi 🔥.
               </p>
             </div>
 
@@ -2516,37 +2550,55 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
                       </div>
                     </div>
 
-                    {u.id === ADMIN_FOUNDER_ID ? (
-                      <span
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold shrink-0 select-none"
-                        title="Kết nối mặc định với Admin (Không thể hủy/chặn)"
-                      >
-                        <Lock className="w-3 h-3" />
-                        <span>Bạn bè (Admin)</span>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleFollowSearchResult(u.id)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer shrink-0 transition-all ${
-                          u.isFriend
-                            ? 'bg-emerald-50 border border-emerald-300 text-emerald-700'
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {(u.isFriend || u.id === ADMIN_FOUNDER_ID) && (() => {
+                        const existingFriend = friends.find((f) => f.id === u.id);
+                        if (!existingFriend) return null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowAddFriendModal(false);
+                              openFriendChat(existingFriend);
+                            }}
+                            className="px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors"
+                          >
+                            Nhắn tin
+                          </button>
+                        );
+                      })()}
+                      {u.id === ADMIN_FOUNDER_ID ? (
+                        <span
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold select-none"
+                          title="Kết nối mặc định với Admin (Không thể hủy/chặn)"
+                        >
+                          <Lock className="w-3 h-3" />
+                          <span>Admin</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleFollowSearchResult(u.id)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer shrink-0 transition-all ${
+                            u.isFriend
+                              ? 'bg-emerald-50 border border-emerald-300 text-emerald-700'
+                              : u.isFollowing
+                              ? 'bg-slate-200 border border-slate-300 text-slate-700'
+                              : u.followsMe
+                              ? 'bg-gradient-to-r from-sky-500 to-emerald-500 text-white'
+                              : 'bg-rose-500 text-white'
+                          }`}
+                        >
+                          {u.isFriend
+                            ? 'Bạn bè'
                             : u.isFollowing
-                            ? 'bg-slate-200 border border-slate-300 text-slate-700'
+                            ? 'Đang follow'
                             : u.followsMe
-                            ? 'bg-gradient-to-r from-sky-500 to-emerald-500 text-white'
-                            : 'bg-rose-500 text-white'
-                        }`}
-                      >
-                        {u.isFriend
-                          ? 'Bạn bè'
-                          : u.isFollowing
-                          ? 'Đang follow'
-                          : u.followsMe
-                          ? 'Follow lại'
-                          : 'Follow'}
-                      </button>
-                    )}
+                            ? 'Follow lại'
+                            : 'Follow'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))
               )}

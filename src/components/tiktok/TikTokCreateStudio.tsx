@@ -15,6 +15,8 @@ import {
   StopCircle,
   Loader2,
   Palette,
+  AlertCircle,
+  HardDrive,
 } from 'lucide-react';
 import { GradeLevel } from '../../types';
 import {
@@ -26,6 +28,12 @@ import {
   getFilterCssById,
   loadSavedSvgDiagrams,
 } from '../../data/tiktokHubStore';
+import {
+  MAX_MEDIA_SIZE_MB,
+  compressImageBlobIfNeeded,
+  formatBytesVi,
+  validateMediaFile,
+} from '../../utils/mediaIndexedDb';
 import { DiagramCodeStudio } from '../DiagramCodeStudio';
 import { StudyBoostHub } from '../StudyBoostHub';
 
@@ -42,11 +50,15 @@ interface TikTokCreateStudioProps {
     content: string;
     gradientBg?: string;
     mediaUrl?: string;
+    mediaBlob?: Blob;
+    mediaFileName?: string;
+    mediaSizeBytes?: number;
     mediaFilter?: string;
     overlayText?: string;
     overlayColor?: string;
     svgMarkup?: string;
     tags: string[];
+    onUploadProgress?: (percent: number, stageLabel?: string) => void;
   }) => Promise<boolean>;
   onStartLive: (payload: {
     title: string;
@@ -84,11 +96,39 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
   const [overlayText, setOverlayText] = useState('');
   const [overlayColor, setOverlayColor] = useState('#00f59b');
 
-  // Attached media
+  // Attached media (stored as binary Blob + preview Blob URL — zero Base64 RAM spike)
   const [mediaUrl, setMediaUrl] = useState<string>('');
+  const [mediaBlob, setMediaBlob] = useState<Blob | null>(null);
+  const [mediaFileName, setMediaFileName] = useState<string>('');
+  const [mediaSizeInfo, setMediaSizeInfo] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadStage, setUploadStage] = useState<string>('');
   const [attachedSvg, setAttachedSvg] = useState<SavedSvgDiagram | null>(null);
   const [savedSvgs, setSavedSvgs] = useState<SavedSvgDiagram[]>(() => loadSavedSvgDiagrams());
   const [publishing, setPublishing] = useState(false);
+  const previewBlobUrlRef = useRef<string | null>(null);
+
+  const replacePreviewBlob = (blob: Blob | null, fileName = '', info = '') => {
+    if (previewBlobUrlRef.current) {
+      URL.revokeObjectURL(previewBlobUrlRef.current);
+      previewBlobUrlRef.current = null;
+    }
+    setUploadError(null);
+    if (!blob) {
+      setMediaBlob(null);
+      setMediaUrl('');
+      setMediaFileName('');
+      setMediaSizeInfo('');
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    previewBlobUrlRef.current = url;
+    setMediaBlob(blob);
+    setMediaUrl(url);
+    setMediaFileName(fileName);
+    setMediaSizeInfo(info || formatBytesVi(blob.size));
+  };
 
   // Livestream fields
   const [liveTitle, setLiveTitle] = useState(`Học cùng ${currentUserName} · Ôn thi điểm 10`);
@@ -125,6 +165,10 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
       if (activeStreamRef.current) {
         activeStreamRef.current.getTracks().forEach((t) => t.stop());
       }
+      if (previewBlobUrlRef.current) {
+        URL.revokeObjectURL(previewBlobUrlRef.current);
+        previewBlobUrlRef.current = null;
+      }
     };
   }, []);
 
@@ -147,7 +191,7 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
       });
       activeStreamRef.current = stream;
       setCameraActive(true);
-      setMediaUrl('');
+      replacePreviewBlob(null);
     } catch {
       setCameraError('Chưa được cấp quyền Camera/Micro. Bạn vẫn có thể tải ảnh/video hoặc phát Live audio!');
     }
@@ -176,10 +220,16 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
       ctx.fillStyle = overlayColor;
       ctx.fillText(overlayText.trim(), vw / 2, y + fontSize * 0.08, vw * 0.8);
     }
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
-    setMediaUrl(dataUrl);
-    stopCameraStream();
-    onNotify('Đã chụp ảnh bài tập! Bạn có thể chỉnh bộ lọc và đăng ngay.');
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        replacePreviewBlob(blob, `camera-${Date.now()}.jpg`, formatBytesVi(blob.size));
+        stopCameraStream();
+        onNotify('Đã chụp ảnh bài tập! Bạn có thể chỉnh bộ lọc và đăng ngay.');
+      },
+      'image/jpeg',
+      0.86
+    );
   };
 
   const toggleVideoRecording = () => {
@@ -197,12 +247,9 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
       };
       mr.onstop = () => {
         const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
-        const reader = new FileReader();
-        reader.onload = () => {
-          setMediaUrl(String(reader.result || ''));
-          stopCameraStream();
-        };
-        reader.readAsDataURL(blob);
+        replacePreviewBlob(blob, `quay-video-${Date.now()}.webm`, formatBytesVi(blob.size));
+        stopCameraStream();
+        onNotify(`Đã quay xong video (${formatBytesVi(blob.size)})! Sẵn sàng lưu vào IndexedDB.`);
       };
       mediaRecorderRef.current = mr;
       mr.start();
@@ -214,18 +261,23 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 4.5 * 1024 * 1024) {
-      onNotify('Tệp quá lớn (tối đa 4.5MB để đăng tức thì).');
+
+    const targetMode = composeMode === 'video' ? 'video' : 'image';
+    const check = validateMediaFile(file, targetMode);
+    if ('error' in check) {
+      setUploadError(check.error);
+      onNotify(check.error);
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      stopCameraStream();
-      setMediaUrl(String(reader.result || ''));
-      setAttachedSvg(null);
-    };
-    reader.readAsDataURL(file);
+
+    stopCameraStream();
+    setAttachedSvg(null);
+    setUploadProgress(0);
+    setUploadStage('');
+    replacePreviewBlob(file, file.name, formatBytesVi(file.size));
+    onNotify(`Đã chọn ${file.name} (${formatBytesVi(file.size)}) — hỗ trợ tối đa ${MAX_MEDIA_SIZE_MB}MB.`);
   };
 
   const toggleTag = (tag: string) => {
@@ -234,47 +286,17 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
     );
   };
 
-  const bakeFilteredImageIfNeeded = async (srcUrl: string): Promise<string> => {
-    if (!srcUrl.startsWith('data:image/')) return srcUrl;
-    if (selectedFilter === 'original' && !overlayText.trim()) return srcUrl;
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxDim = 1280;
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return resolve(srcUrl);
-        ctx.filter = getFilterCssById(selectedFilter);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        if (overlayText.trim()) {
-          ctx.filter = 'none';
-          const fontSize = Math.max(24, Math.round(canvas.width * 0.055));
-          ctx.font = `800 ${fontSize}px sans-serif`;
-          ctx.textAlign = 'center';
-          const y = Math.round(canvas.height * 0.16);
-          ctx.fillStyle = 'rgba(0,0,0,0.58)';
-          ctx.fillRect(canvas.width * 0.08, y - fontSize, canvas.width * 0.84, fontSize * 1.45);
-          ctx.fillStyle = overlayColor;
-          ctx.fillText(overlayText.trim(), canvas.width / 2, y + fontSize * 0.08, canvas.width * 0.8);
-        }
-        resolve(canvas.toDataURL('image/jpeg', 0.86));
-      };
-      img.onerror = () => resolve(srcUrl);
-      img.src = srcUrl;
-    });
-  };
-
   const handlePublish = async () => {
     if (publishing) return;
-    if (!caption.trim() && !mediaUrl && !attachedSvg) {
+    if (!caption.trim() && !mediaBlob && !mediaUrl && !attachedSvg) {
       onNotify('Hãy nhập nội dung, chọn ảnh/video hoặc đính kèm sơ đồ SVG trước khi đăng.');
       return;
     }
 
     setPublishing(true);
+    setUploadError(null);
+    setUploadProgress(0);
+    setUploadStage('');
     try {
       if (attachedSvg) {
         const ok = await onPublishPost({
@@ -291,18 +313,43 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
         return;
       }
 
-      if (composeMode === 'image' && mediaUrl) {
-        const baked = await bakeFilteredImageIfNeeded(mediaUrl);
+      if (composeMode === 'image' && mediaBlob) {
+        setUploadProgress(8);
+        setUploadStage('Đang tối ưu & nén nhẹ ảnh...');
+        const filterCss = selectedFilter !== 'original' ? getFilterCssById(selectedFilter) : undefined;
+        const optimized = await compressImageBlobIfNeeded(mediaBlob, {
+          fileName: mediaFileName,
+          filterCss,
+          overlayText: overlayText.trim() || undefined,
+          overlayColor,
+          maxDimension: 1600,
+          quality: 0.84,
+        });
+
+        if (optimized.compressed) {
+          setMediaSizeInfo(`${formatBytesVi(optimized.originalSize)} → ${formatBytesVi(optimized.finalSize)}`);
+        }
+
+        setUploadProgress(22);
+        setUploadStage('Đang lưu ảnh vào bộ nhớ IndexedDB...');
         const ok = await onPublishPost({
           type: 'image',
           content: caption.trim(),
-          mediaUrl: baked,
+          mediaBlob: optimized.blob,
+          mediaFileName: mediaFileName || `anh-hoc-tap-${Date.now()}.jpg`,
+          mediaSizeBytes: optimized.finalSize,
           mediaFilter: 'original',
           tags: selectedTags,
+          onUploadProgress: (pct, stage) => {
+            setUploadProgress(Math.max(22, Math.min(100, pct)));
+            if (stage) setUploadStage(stage);
+          },
         });
         if (ok) {
+          setUploadProgress(100);
+          setUploadStage('Hoàn tất 100%!');
           setCaption('');
-          setMediaUrl('');
+          replacePreviewBlob(null);
           setOverlayText('');
           setSelectedFilter('original');
           onClose?.();
@@ -310,19 +357,29 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
         return;
       }
 
-      if (composeMode === 'video' && mediaUrl) {
+      if (composeMode === 'video' && mediaBlob) {
+        setUploadProgress(5);
+        setUploadStage('Đang lưu video vào IndexedDB...');
         const ok = await onPublishPost({
           type: 'video',
           content: caption.trim(),
-          mediaUrl,
+          mediaBlob,
+          mediaFileName: mediaFileName || `video-hoc-tap-${Date.now()}.mp4`,
+          mediaSizeBytes: mediaBlob.size,
           mediaFilter: selectedFilter,
           overlayText: overlayText.trim() || undefined,
           overlayColor,
           tags: selectedTags,
+          onUploadProgress: (pct, stage) => {
+            setUploadProgress(Math.max(5, Math.min(100, pct)));
+            if (stage) setUploadStage(stage);
+          },
         });
         if (ok) {
+          setUploadProgress(100);
+          setUploadStage('Hoàn tất 100%!');
           setCaption('');
-          setMediaUrl('');
+          replacePreviewBlob(null);
           setOverlayText('');
           onClose?.();
         }
@@ -364,15 +421,15 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
   const activeFilterCss = getFilterCssById(selectedFilter);
 
   return (
-    <div className="w-full h-full flex flex-col bg-[#05070e] text-slate-100 overflow-hidden">
-      {/* Top Studio Mode Navigation */}
-      <div className="shrink-0 px-3 sm:px-6 py-3 border-b border-white/10 bg-[#080c16]/90 backdrop-blur-xl flex items-center justify-between gap-2 overflow-x-auto tt-no-scrollbar">
+    <div className="w-full h-full flex flex-col bg-[#f8fafc] text-slate-900 overflow-hidden pb-[64px] md:pb-0">
+      {/* Top Studio Mode Navigation (Light Mode) */}
+      <div className="shrink-0 px-3 sm:px-6 py-3 border-b border-slate-200 bg-white/95 backdrop-blur-xl flex items-center justify-between gap-2 overflow-x-auto tt-no-scrollbar shadow-2xs">
         <div className="flex items-center gap-1.5">
           {[
-            { id: 'post' as const, label: 'Đăng bài & LIVE', icon: Radio },
-            { id: 'tutor' as const, label: 'Gia sư AI', icon: Sparkles },
+            { id: 'post' as const, label: 'Đăng bài mới', icon: Video },
             { id: 'svg' as const, label: 'Vẽ Sơ đồ SVG', icon: PenTool },
-            { id: 'boost' as const, label: 'Dự án & Đề nhanh', icon: Compass },
+            { id: 'tutor' as const, label: 'Gia sư AI', icon: Sparkles },
+            { id: 'boost' as const, label: 'Đề nhanh', icon: Compass },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = topTab === tab.id;
@@ -386,8 +443,8 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                 }}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition-all ${
                   active
-                    ? 'bg-gradient-to-r from-[#00f59b] to-[#00f0ff] text-[#050814] shadow-[0_0_16px_rgba(0,245,155,0.35)]'
-                    : 'bg-white/[0.05] text-slate-300 hover:bg-white/[0.1]'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -404,7 +461,7 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
               stopCameraStream();
               onClose();
             }}
-            className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-slate-300 cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
             aria-label="Đóng"
           >
             <X className="w-4 h-4" />
@@ -437,12 +494,12 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
         {topTab === 'svg' && (
           <div className="w-full h-full overflow-y-auto px-3 sm:px-6 pt-4 pb-24">
             <div className="max-w-5xl mx-auto space-y-4">
-              <div className="rounded-2xl p-4 bg-[#0b1120] border border-cyan-400/25 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-2xl p-4 bg-white border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-lg font-bold text-white">
+                  <h2 className="font-display text-lg font-bold text-slate-900">
                     Vẽ Sơ đồ &amp; Hình minh họa SVG Thông minh
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     Sơ đồ tạo bằng Gemini SVG tiếng Việt sẽ tự động lưu vào Thư viện để gắn lên bài đăng hoặc Hồ sơ.
                   </p>
                 </div>
@@ -460,12 +517,12 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                       onNotify('Hãy tạo một sơ đồ trước rồi quay lại gắn vào bài đăng nhé.');
                     }
                   }}
-                  className="px-4 py-2 rounded-full bg-gradient-to-r from-[#00f0ff] to-[#00f59b] text-[#050814] text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
                 >
                   Gắn sơ đồ mới nhất vào bài đăng
                 </button>
               </div>
-              <DiagramCodeStudio currentGrade={currentGrade} isDark={true} />
+              <DiagramCodeStudio currentGrade={currentGrade} isDark={false} />
             </div>
           </div>
         )}
@@ -474,7 +531,7 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
           <div className="w-full h-full overflow-y-auto pb-20">
             <StudyBoostHub
               currentGrade={currentGrade}
-              isDark={true}
+              isDark={false}
               onOpenSvgStudio={() => setTopTab('svg')}
               onOpenClassicExam={onOpenFullTutor}
             />
@@ -486,12 +543,12 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
             <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
               {/* Left Column: Live Visual Preview / Camera Stage */}
               <div className="space-y-3">
-                {/* 4 Creation Modes */}
-                <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-white/[0.04] border border-white/10">
+                {/* 4 Creation Modes (Image & Video prioritized) */}
+                <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-white border border-slate-200 shadow-2xs">
                   {[
-                    { id: 'text' as const, label: 'Văn bản', icon: Type },
                     { id: 'image' as const, label: 'Hình ảnh', icon: ImageIcon },
                     { id: 'video' as const, label: 'Video ngắn', icon: Video },
+                    { id: 'text' as const, label: 'Văn bản', icon: Type },
                     { id: 'live' as const, label: 'LIVE', icon: Radio },
                   ].map((m) => {
                     const Icon = m.icon;
@@ -508,9 +565,9 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                         className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold cursor-pointer transition-all ${
                           active
                             ? m.id === 'live'
-                              ? 'bg-[#ff2e93] text-white shadow-[0_0_16px_rgba(255,46,147,0.45)]'
-                              : 'bg-white text-[#050814]'
-                            : 'text-slate-300 hover:bg-white/[0.06]'
+                              ? 'bg-[#FE2C55] text-white shadow-xs'
+                              : 'bg-slate-900 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -520,10 +577,10 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                   })}
                 </div>
 
-                {/* Responsive Preview Canvas */}
-                <div className="relative w-full aspect-[4/5] sm:aspect-[9/12] max-h-[540px] rounded-3xl overflow-hidden border border-white/15 bg-[#090d16] shadow-2xl flex items-center justify-center">
+                {/* Responsive Preview Canvas (Light White Card) */}
+                <div className="relative w-full aspect-[4/5] sm:aspect-[9/12] max-h-[540px] rounded-3xl overflow-hidden border border-slate-200 bg-white shadow-sm flex items-center justify-center">
                   {attachedSvg ? (
-                    <div className="w-full h-full p-4 flex flex-col items-center justify-center bg-[#050814]">
+                    <div className="w-full h-full p-4 flex flex-col items-center justify-center bg-white">
                       <img
                         src={encodeSvgToDataUrl(attachedSvg.svgMarkup)}
                         alt={attachedSvg.title}
@@ -611,11 +668,17 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => setMediaUrl('')}
+                        onClick={() => replacePreviewBlob(null)}
                         className="absolute top-3 right-3 px-3 py-1.5 rounded-full bg-black/70 text-white text-xs font-bold cursor-pointer"
                       >
                         Đổi ảnh
                       </button>
+                      {mediaSizeInfo && (
+                        <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-bold backdrop-blur-xs">
+                          <HardDrive className="w-3 h-3 text-emerald-400" />
+                          <span>{mediaSizeInfo} · IndexedDB</span>
+                        </div>
+                      )}
                     </>
                   ) : composeMode === 'video' && mediaUrl ? (
                     <>
@@ -624,6 +687,7 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                         controls
                         loop
                         playsInline
+                        preload="metadata"
                         style={{ filter: activeFilterCss }}
                         className="w-full h-full object-cover bg-black"
                       />
@@ -639,11 +703,17 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => setMediaUrl('')}
+                        onClick={() => replacePreviewBlob(null)}
                         className="absolute top-3 right-3 px-3 py-1.5 rounded-full bg-black/70 text-white text-xs font-bold cursor-pointer"
                       >
                         Đổi video
                       </button>
+                      {mediaSizeInfo && (
+                        <div className="absolute bottom-12 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-bold backdrop-blur-xs">
+                          <HardDrive className="w-3 h-3 text-sky-400" />
+                          <span>{mediaSizeInfo} · Blob URL</span>
+                        </div>
+                      )}
                     </>
                   ) : composeMode === 'live' ? (
                     <div className="w-full h-full p-6 flex flex-col items-center justify-center text-center bg-gradient-to-br from-[#071826] via-[#090d16] to-[#260b24] space-y-4">
@@ -667,26 +737,33 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                     </div>
                   ) : (
                     <div className="p-6 text-center space-y-4">
-                      <p className="text-sm font-semibold text-slate-300">
+                      <div className="mx-auto w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700">
+                        {composeMode === 'image' ? (
+                          <ImageIcon className="w-8 h-8 text-[#FE2C55]" />
+                        ) : (
+                          <Video className="w-8 h-8 text-sky-600" />
+                        )}
+                      </div>
+                      <p className="text-sm font-semibold text-slate-700 max-w-xs mx-auto">
                         {composeMode === 'image'
-                          ? 'Chọn ảnh từ thiết bị hoặc mở Camera chụp bài tập ngay!'
-                          : 'Tải video ngắn lên hoặc quay trực tiếp bằng Camera!'}
+                          ? `Hỗ trợ JPG, PNG, WEBP, GIF — tối đa ${MAX_MEDIA_SIZE_MB}MB (lưu IndexedDB).`
+                          : `Hỗ trợ MP4, MOV, WEBM — tối đa ${MAX_MEDIA_SIZE_MB}MB (phát mượt Blob URL).`}
                       </p>
                       <div className="flex flex-wrap items-center justify-center gap-2.5">
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-[#00f59b] to-[#00f0ff] text-[#050814] text-xs font-bold cursor-pointer"
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#FE2C55] hover:bg-[#e12449] text-white text-xs font-bold cursor-pointer shadow-sm"
                         >
                           <Upload className="w-4 h-4" />
-                          <span>{composeMode === 'image' ? 'Tải ảnh lên' : 'Tải video lên'}</span>
+                          <span>{composeMode === 'image' ? 'Tải ảnh từ máy' : 'Tải video từ máy'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => startCamera(composeMode === 'video')}
-                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold cursor-pointer"
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
                         >
-                          <Camera className="w-4 h-4 text-cyan-300" />
+                          <Camera className="w-4 h-4 text-sky-600" />
                           <span>{composeMode === 'image' ? 'Mở Camera' : 'Quay trực tiếp'}</span>
                         </button>
                       </div>
@@ -696,14 +773,25 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept={composeMode === 'image' ? 'image/*' : 'video/*'}
+                    accept={
+                      composeMode === 'image'
+                        ? 'image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif'
+                        : 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm'
+                    }
                     onChange={handleFileUpload}
                     className="hidden"
                   />
                 </div>
 
+                {uploadError && (
+                  <div className="flex items-start gap-2 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5 font-medium">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{uploadError}</span>
+                  </div>
+                )}
+
                 {cameraError && (
-                  <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-xl px-3 py-2">
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                     {cameraError}
                   </p>
                 )}
@@ -712,23 +800,23 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
               {/* Right Column: Controls, Filters, Stickers, Tags & Publish */}
               <div className="space-y-4">
                 {composeMode === 'live' ? (
-                  <div className="rounded-3xl bg-[#0b1120] border border-white/10 p-5 space-y-4">
-                    <h2 className="font-display text-xl font-bold text-white flex items-center gap-2">
-                      <Radio className="w-5 h-5 text-[#ff2e93]" />
+                  <div className="rounded-3xl bg-white border border-slate-200 shadow-xs p-5 space-y-4">
+                    <h2 className="font-display text-xl font-bold text-slate-900 flex items-center gap-2">
+                      <Radio className="w-5 h-5 text-[#FE2C55]" />
                       <span>Thiết lập phòng Livestream</span>
                     </h2>
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-300">Tiêu đề buổi LIVE</label>
+                      <label className="text-xs font-semibold text-slate-700">Tiêu đề buổi LIVE</label>
                       <input
                         type="text"
                         value={liveTitle}
                         onChange={(e) => setLiveTitle(e.target.value)}
                         placeholder="Ví dụ: Chữa nhanh đề thi thử Toán 9"
-                        className="w-full px-4 py-3 rounded-2xl bg-white/[0.05] border border-white/10 text-sm text-white focus:outline-none focus:border-[#ff2e93]"
+                        className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#FE2C55] focus:bg-white"
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-xs font-semibold text-slate-300">Chủ đề môn học</label>
+                      <label className="text-xs font-semibold text-slate-700">Chủ đề môn học</label>
                       <div className="flex flex-wrap gap-1.5">
                         {SUBJECT_HASHTAGS.slice(0, 6).map((tag) => (
                           <button
@@ -737,8 +825,8 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                             onClick={() => setLiveTag(tag)}
                             className={`px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer ${
                               liveTag === tag
-                                ? 'bg-[#ff2e93] text-white'
-                                : 'bg-white/[0.05] text-slate-300 hover:bg-white/[0.1]'
+                                ? 'bg-[#FE2C55] text-white'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                             }`}
                           >
                             {tag}
@@ -750,32 +838,32 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                       type="button"
                       onClick={handleGoLive}
                       disabled={startingLive}
-                      className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#ff2e93] via-rose-500 to-orange-500 text-white font-bold text-sm shadow-[0_0_24px_rgba(255,46,147,0.45)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                      className="w-full py-3.5 rounded-2xl bg-[#FE2C55] hover:bg-[#e12449] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                     >
                       {startingLive ? <Loader2 className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}
                       <span>Phát trực tiếp ngay</span>
                     </button>
                   </div>
                 ) : (
-                  <div className="rounded-3xl bg-[#0b1120] border border-white/10 p-5 space-y-4">
+                  <div className="rounded-3xl bg-white border border-slate-200 shadow-xs p-5 space-y-4">
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-300">
-                        {composeMode === 'text' ? 'Nội dung thẻ kiến thức / trạng thái' : 'Mô tả bài đăng'}
+                      <label className="text-xs font-bold text-slate-800">
+                        {composeMode === 'text' ? 'Nội dung thẻ kiến thức / trạng thái' : 'Dòng mô tả (Caption)'}
                       </label>
                       <textarea
                         rows={4}
                         value={caption}
                         onChange={(e) => setCaption(e.target.value)}
-                        placeholder="Chia sẻ mẹo học tập, hỏi bài khó, tâm sự tuổi học trò..."
-                        className="w-full px-4 py-3 rounded-2xl bg-white/[0.05] border border-white/10 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[#00f0ff] resize-none"
+                        placeholder="Viết mô tả, mẹo học tập hoặc lời nhắn gửi đến bạn bè..."
+                        className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:bg-white resize-none"
                       />
                     </div>
 
                     {/* Text Gradient Picker */}
                     {composeMode === 'text' && !attachedSvg && (
                       <div className="space-y-2">
-                        <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                          <Palette className="w-3.5 h-3.5 text-[#00f59b]" />
+                        <div className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                          <Palette className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Chọn phông nền gradient</span>
                         </div>
                         <div className="grid grid-cols-3 gap-2">
@@ -786,8 +874,8 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                               onClick={() => setSelectedGradient(g.css)}
                               className={`h-11 rounded-xl border text-[11px] font-bold text-white cursor-pointer transition-transform active:scale-95 ${
                                 selectedGradient === g.css
-                                  ? 'border-[#00f59b] ring-2 ring-[#00f59b]/40'
-                                  : 'border-white/15 opacity-85 hover:opacity-100'
+                                  ? 'border-slate-900 ring-2 ring-slate-900/20'
+                                  : 'border-slate-200 opacity-85 hover:opacity-100'
                               }`}
                               style={{ background: g.css }}
                             >
@@ -802,8 +890,8 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                     {(composeMode === 'image' || composeMode === 'video') && !attachedSvg && (
                       <>
                         <div className="space-y-2">
-                          <div className="text-xs font-semibold text-slate-300">
-                            Bộ lọc màu (Filter 100% trình duyệt)
+                          <div className="text-xs font-semibold text-slate-700">
+                            Bộ lọc màu (Filter trực tiếp)
                           </div>
                           <div className="flex gap-2 overflow-x-auto pb-1 tt-no-scrollbar">
                             {MEDIA_FILTER_PRESETS.map((f) => (
@@ -811,10 +899,10 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                                 key={f.id}
                                 type="button"
                                 onClick={() => setSelectedFilter(f.id)}
-                                className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer border transition-colors ${
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer border transition-colors ${
                                   selectedFilter === f.id
-                                    ? 'bg-gradient-to-r from-[#00f0ff] to-[#00f59b] text-[#050814] border-transparent'
-                                    : 'bg-white/[0.05] text-slate-200 border-white/10 hover:bg-white/[0.1]'
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                                 }`}
                               >
                                 {f.label}
@@ -824,7 +912,7 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                         </div>
 
                         <div className="space-y-2">
-                          <label className="text-xs font-semibold text-slate-300">
+                          <label className="text-xs font-semibold text-slate-700">
                             Chèn chữ / nhãn dán lên ảnh hoặc video
                           </label>
                           <input
@@ -832,7 +920,7 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                             value={overlayText}
                             onChange={(e) => setOverlayText(e.target.value)}
                             placeholder="Ví dụ: Mẹo giải Toán 15 giây!"
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs text-white focus:outline-none focus:border-[#00f59b]"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white"
                           />
                           <div className="flex items-center gap-2">
                             {OVERLAY_COLORS.map((c) => (
@@ -840,8 +928,8 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                                 key={c}
                                 type="button"
                                 onClick={() => setOverlayColor(c)}
-                                className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
-                                  overlayColor === c ? 'border-white scale-110' : 'border-transparent'
+                                className={`w-6 h-6 rounded-full border-2 cursor-pointer shadow-2xs ${
+                                  overlayColor === c ? 'border-slate-900 scale-110' : 'border-slate-300'
                                 }`}
                                 style={{ backgroundColor: c }}
                                 aria-label={`Chọn màu ${c}`}
@@ -855,7 +943,7 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                     {/* Attach SVG Diagram from Library */}
                     {savedSvgs.length > 0 && (
                       <div className="space-y-2">
-                        <div className="text-xs font-semibold text-slate-300">
+                        <div className="text-xs font-semibold text-slate-700">
                           Đính kèm Sơ đồ SVG đã tạo
                         </div>
                         <div className="flex gap-2 overflow-x-auto pb-1 tt-no-scrollbar">
@@ -871,8 +959,8 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                                 }}
                                 className={`shrink-0 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer flex items-center gap-1.5 ${
                                   selected
-                                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                                    : 'bg-white/[0.05] border-white/10 text-slate-300 hover:bg-white/[0.1]'
+                                    ? 'bg-sky-50 border-sky-400 text-sky-800'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                                 }`}
                               >
                                 <PenTool className="w-3.5 h-3.5" />
@@ -886,7 +974,7 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
 
                     {/* Subject Hashtags */}
                     <div className="space-y-2">
-                      <div className="text-xs font-semibold text-slate-300">Thẻ môn học / chủ đề</div>
+                      <div className="text-xs font-bold text-slate-800">Gắn thẻ môn học / chủ đề</div>
                       <div className="flex flex-wrap gap-1.5">
                         {SUBJECT_HASHTAGS.map((tag) => {
                           const active = selectedTags.includes(tag);
@@ -897,8 +985,8 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                               onClick={() => toggleTag(tag)}
                               className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
                                 active
-                                  ? 'bg-[#00f59b]/20 border border-[#00f59b]/60 text-[#00f59b]'
-                                  : 'bg-white/[0.05] border border-white/10 text-slate-300 hover:bg-white/[0.1]'
+                                  ? 'bg-slate-900 text-white'
+                                  : 'bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200'
                               }`}
                             >
                               {active && <Check className="w-3 h-3" />}
@@ -909,14 +997,34 @@ export const TikTokCreateStudio: React.FC<TikTokCreateStudioProps> = ({
                       </div>
                     </div>
 
+                    {/* Upload Progress Bar (0% -> 100%) */}
+                    {publishing && uploadProgress > 0 && (
+                      <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <span className="text-slate-700 truncate">{uploadStage || 'Đang tải lên...'}</span>
+                          <span className="text-[#FE2C55] tabular-nums shrink-0">{uploadProgress}%</span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#25F4EE] via-sky-500 to-[#FE2C55] transition-all duration-150"
+                            style={{ width: `${Math.min(100, Math.max(0, uploadProgress))}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     <button
                       type="button"
                       onClick={handlePublish}
                       disabled={publishing}
-                      className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#00f59b] via-[#00f0ff] to-[#ff2e93] text-[#050814] font-black text-sm shadow-[0_0_24px_rgba(0,240,255,0.35)] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-60"
+                      className="w-full py-3.5 rounded-2xl bg-[#FE2C55] hover:bg-[#e12449] text-white font-black text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-all disabled:opacity-60"
                     >
                       {publishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                      <span>Đăng bài công khai ngay</span>
+                      <span>
+                        {publishing && uploadProgress > 0
+                          ? `Đang đăng bài (${uploadProgress}%)`
+                          : 'Đăng lên bảng tin cộng đồng'}
+                      </span>
                     </button>
                   </div>
                 )}

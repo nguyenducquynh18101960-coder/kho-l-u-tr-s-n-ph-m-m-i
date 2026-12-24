@@ -7,7 +7,7 @@ import {
   saveLocalDecorations,
 } from './profileDecorations';
 
-export type TikTokNavTab = 'home' | 'games' | 'inbox' | 'shop' | 'profile' | 'admin' | 'create';
+export type TikTokNavTab = 'feed' | 'home' | 'games' | 'inbox' | 'shop' | 'profile' | 'admin' | 'create';
 
 export type SocialPostType = 'text' | 'image' | 'video' | 'svg';
 
@@ -30,6 +30,10 @@ export interface SocialFeedPost {
   content: string;
   gradientBg?: string;
   mediaUrl?: string;
+  mediaId?: string;
+  mediaStorage?: 'indexeddb' | 'remote';
+  mediaSizeBytes?: number;
+  mediaFileName?: string;
   mediaFilter?: string;
   overlayText?: string;
   overlayColor?: string;

@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "Max10 AI - Gia Sư Chinh Phục Điểm 10",
+  "name": "Max10 AI - Gia sư điểm 10 THCS",
   "short_name": "Max10 AI",
-  "description": "Max10 AI - Trợ lý AI đồng hành học tập toàn diện cho học sinh săn điểm 10 trọn năm",
+  "description": "Max10 AI - Gia sư điểm 10 THCS (Tác giả: Mạc Khánh Duy) hỗ trợ học sinh cấp 2 giải bài tập, luyện đề, vẽ sơ đồ SVG và học nhóm chuẩn Công nghệ 4.0.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "orientation": "any",
+  "background_color": "#f6f8fc",
+  "theme_color": "#ffffff",
   "lang": "vi",
   "dir": "ltr",
   "categories": ["education", "productivity"],
@@ -44,14 +44,14 @@
       "sizes": "1376x768",
       "type": "image/jpeg",
       "form_factor": "wide",
-      "label": "Giao diện Max10 trên máy tính"
+      "label": "Giao diện Max10 AI trên máy tính"
     },
     {
       "src": "/max10-avatar.jpg",
       "sizes": "1024x1024",
       "type": "image/jpeg",
       "form_factor": "narrow",
-      "label": "Biểu tượng học tập Max10"
+      "label": "Biểu tượng Max10 AI trên điện thoại"
     }
   ]
 }

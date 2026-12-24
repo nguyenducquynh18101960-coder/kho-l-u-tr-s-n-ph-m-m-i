@@ -31,6 +31,11 @@ import {
 } from '../data/imageQuota';
 import { downloadMediaImage, isSvgImageUrl } from '../utils/downloadImage';
 import {
+  SvgVectorFrame,
+  exportSvgToHighResPng,
+  extractSvgMarkup,
+} from './SvgVectorFrame';
+import {
   PhotoEditRecipe,
   DEFAULT_PHOTO_EDIT_RECIPE,
   applyPhotoEditToDataUrl,
@@ -595,9 +600,33 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
   const handleDownloadImage = async (
     url: string,
     msgId: string,
-    format: 'auto' | 'png' | 'svg' = 'auto'
+    format: 'auto' | 'png' | 'svg' = 'auto',
+    rawSvgMarkup?: string
   ) => {
     try {
+      const svgContent = extractSvgMarkup(rawSvgMarkup, url);
+      if (svgContent && format !== 'svg') {
+        const ok = await exportSvgToHighResPng(svgContent, `max10-vector-${msgId}.png`, 1800);
+        if (ok) {
+          setCopiedId(`${msgId}-png`);
+          setTimeout(() => setCopiedId(null), 1800);
+          return;
+        }
+      }
+      if (svgContent && format === 'svg') {
+        const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `max10-vector-${msgId}.svg`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+        setCopiedId(`${msgId}-svg`);
+        setTimeout(() => setCopiedId(null), 1800);
+        return;
+      }
       const targetFormat = format === 'auto' && isSvgImageUrl(url) ? 'png' : format;
       await downloadMediaImage(url, `max10-image-${msgId}`, targetFormat);
       setCopiedId(`${msgId}-${targetFormat}`);
@@ -639,10 +668,10 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
           <div className="flex items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-600 dark:text-emerald-400">
               <Bot className="w-4 h-4" />
-              <span>Chatbot Gemini Tạo &amp; Sửa Ảnh Miễn Phí</span>
+              <span>Trình tạo Đồ họa Vector SVG (Gemini) &amp; Xuất PNG</span>
             </span>
             <span className="hidden md:inline text-slate-400">
-              · Nhắn nhiều lượt để vẽ mới, sửa tiếp hoặc lên ý tưởng ({currentGrade})
+              · Sơ đồ, hình học, tranh minh họa sắc nét · không lỗi API ({currentGrade})
             </span>
           </div>
 
@@ -885,14 +914,40 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                       </p>
                     )}
 
-                    {msg.imageUrl && (
+                    {(msg.svgMarkup || msg.imageUrl) && (() => {
+                      const inlineSvg = extractSvgMarkup(msg.svgMarkup, msg.imageUrl);
+                      const hasSvg = Boolean(inlineSvg);
+                      const displayUrl = msg.imageUrl || '';
+                      return (
                       <div className="space-y-2.5">
                         <div
                           className={`relative rounded-2xl overflow-hidden border ${
-                            isDark ? 'border-white/10 bg-slate-950' : 'border-slate-200 bg-slate-100'
+                            hasSvg
+                              ? 'border-slate-200 bg-white p-2 sm:p-3 shadow-xs'
+                              : isDark
+                              ? 'border-white/10 bg-slate-950'
+                              : 'border-slate-200 bg-slate-100'
                           }`}
                         >
-                          {brokenImageIds[msg.id] ? (
+                          {hasSvg ? (
+                            <div className="relative">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold mb-2">
+                                <Sparkles className="w-3 h-3" />
+                                Vector SVG sắc nét • Sẵn sàng xuất PNG
+                              </span>
+                              <SvgVectorFrame
+                                svgMarkup={inlineSvg}
+                                instanceId={msg.id}
+                                title={msg.prompt || 'Đồ họa Vector SVG Max10 AI'}
+                                onClick={() =>
+                                  setFullscreenImage(
+                                    displayUrl || `data:image/svg+xml;charset=utf-8,${encodeURIComponent(inlineSvg)}`
+                                  )
+                                }
+                                className="max-h-[440px] border border-slate-100"
+                              />
+                            </div>
+                          ) : brokenImageIds[msg.id] ? (
                             <div className="p-6 text-center space-y-2 text-xs text-slate-500 dark:text-slate-400">
                               <AlertCircle className="w-6 h-6 text-amber-500 mx-auto" />
                               <p className="font-semibold">Không thể hiển thị ảnh trực tiếp từ liên kết cũ.</p>
@@ -909,9 +964,9 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                             </div>
                           ) : (
                             <img
-                              src={msg.imageUrl}
+                              src={displayUrl}
                               alt={msg.prompt || 'Ảnh Max10 AI tạo'}
-                              onClick={() => setFullscreenImage(msg.imageUrl!)}
+                              onClick={() => setFullscreenImage(displayUrl)}
                               onError={(e) => {
                                 const imgEl = e.currentTarget;
                                 if (msg.fallbackUrl && imgEl.src !== msg.fallbackUrl) {
@@ -929,7 +984,11 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => setFullscreenImage(msg.imageUrl!)}
+                            onClick={() =>
+                              setFullscreenImage(
+                                displayUrl || `data:image/svg+xml;charset=utf-8,${encodeURIComponent(inlineSvg)}`
+                              )
+                            }
                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
                               isDark
                                 ? 'bg-slate-800 border-white/10 hover:bg-slate-700 text-slate-200'
@@ -942,26 +1001,26 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => handleDownloadImage(msg.imageUrl!, msg.id, 'png')}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                            onClick={() => handleDownloadImage(displayUrl, msg.id, 'png', inlineSvg)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors shadow-xs"
                           >
                             {copiedId === `${msg.id}-png` ? (
                               <>
                                 <Check className="w-3.5 h-3.5" />
-                                <span>Đã tải PNG</span>
+                                <span>Đã tải PNG về máy!</span>
                               </>
                             ) : (
                               <>
                                 <Download className="w-3.5 h-3.5" />
-                                <span>Tải PNG</span>
+                                <span>Tải ảnh PNG về máy</span>
                               </>
                             )}
                           </button>
 
-                          {isSvgImageUrl(msg.imageUrl) && (
+                          {hasSvg && (
                             <button
                               type="button"
-                              onClick={() => handleDownloadImage(msg.imageUrl!, msg.id, 'svg')}
+                              onClick={() => handleDownloadImage(displayUrl, msg.id, 'svg', inlineSvg)}
                               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
                                 isDark
                                   ? 'bg-slate-800 border-white/10 hover:bg-slate-700 text-emerald-300'
@@ -969,7 +1028,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                               }`}
                             >
                               <Download className="w-3.5 h-3.5" />
-                              <span>Tải SVG</span>
+                              <span>Tải SVG gốc</span>
                             </button>
                           )}
 
@@ -1060,7 +1119,8 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                           ))}
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -1543,27 +1603,57 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
       )}
 
       {/* Fullscreen Lightbox */}
-      {fullscreenImage && (
-        <div
-          onClick={() => setFullscreenImage(null)}
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md"
-        >
-          <button
-            type="button"
+      {fullscreenImage && (() => {
+        const zoomSvg = extractSvgMarkup(null, fullscreenImage);
+        return (
+          <div
             onClick={() => setFullscreenImage(null)}
-            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-            aria-label="Đóng ảnh phóng to"
+            className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md"
           >
-            <X className="w-6 h-6" />
-          </button>
-          <img
-            src={fullscreenImage}
-            alt="Phóng to ảnh Max10"
-            referrerPolicy="no-referrer"
-            className="max-w-full max-h-[90vh] object-contain rounded-2xl shadow-2xl"
-          />
-        </div>
-      )}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-4 right-4 flex items-center gap-2 z-10"
+            >
+              <button
+                type="button"
+                onClick={() => handleDownloadImage(fullscreenImage, 'lightbox', 'png', zoomSvg)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg cursor-pointer transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>Tải ảnh PNG về máy</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFullscreenImage(null)}
+                className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+                aria-label="Đóng ảnh phóng to"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+            {zoomSvg ? (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-4xl max-h-[86vh] overflow-auto rounded-2xl bg-white p-3 sm:p-4 shadow-2xl"
+              >
+                <SvgVectorFrame
+                  svgMarkup={zoomSvg}
+                  instanceId="img-gen-lightbox"
+                  title="Phóng to đồ họa Vector SVG"
+                />
+              </div>
+            ) : (
+              <img
+                src={fullscreenImage}
+                alt="Phóng to ảnh Max10"
+                onClick={(e) => e.stopPropagation()}
+                referrerPolicy="no-referrer"
+                className="max-w-full max-h-[90vh] object-contain rounded-2xl shadow-2xl"
+              />
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

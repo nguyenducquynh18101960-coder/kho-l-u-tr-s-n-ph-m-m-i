@@ -12,9 +12,22 @@ import {
   Moon,
   Sparkles,
   Gamepad2,
+  Layers,
+  Home,
+  Plus,
 } from 'lucide-react';
 import { VIP_UPDATED_EVENT } from '../../utils/vipLicenseStore';
+import {
+  formatBytesVi,
+  loadLocalMediaPostsFromIndexedDb,
+  saveLocalMediaPostToIndexedDb,
+  saveMediaBlobToIndexedDb,
+  updateLocalMediaPostInIndexedDb,
+} from '../../utils/mediaIndexedDb';
 import { MiniGamesArenaView } from './MiniGamesArenaView';
+import { LiveAiTelemetryBar } from './LiveAiTelemetryBar';
+import { SystemArchitectureModal } from './SystemArchitectureModal';
+import { PWAInstallButton } from '../chatgpt/PWAInstallButton';
 import {
   CHAT_BUBBLE_STYLES,
   ChatBubbleStyleId,
@@ -110,11 +123,11 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     currentUser?.id || (isAdmin ? 'admin-mac-khanh-duy' : 'local-' + displayName.toLowerCase().replace(/\s+/g, '-'));
   const avatarSrc = currentUser?.avatar || userAvatar;
 
-  // Main navigation — defaults to 'home' (focused THCS AI Tutor Workspace!)
-  const [activeTab, setActiveTab] = useState<TikTokNavTab>('home');
+  // Main navigation — defaults to 'feed' (Tab 1: Trang chủ TikTok Bảng tin Video/Ảnh học tập!)
+  const [activeTab, setActiveTab] = useState<TikTokNavTab>('feed');
   const [showCommunityFeedOverlay, setShowCommunityFeedOverlay] = useState(false);
   const [studioInitTopTab, setStudioInitTopTab] = useState<StudioTopTab>('post');
-  const [studioInitPostMode, setStudioInitPostMode] = useState<PostComposeMode>('text');
+  const [studioInitPostMode, setStudioInitPostMode] = useState<PostComposeMode>('image');
 
   // Founder / Admin mode (server-verified Bearer token or SHA-256 unlock kept in React memory only)
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -158,6 +171,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     plan: ZaloPayPlanChoice;
   }>({ open: false, plan: 'pro' });
   const [showGlobalBubblePicker, setShowGlobalBubblePicker] = useState(false);
+  const [showArchitectureModal, setShowArchitectureModal] = useState(false);
 
   const effectivePlan: 'free' | 'plus' | 'premium' =
     subscriptionPlan ||
@@ -290,16 +304,40 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     }).catch(() => {});
   }, [currentUserId, displayName, avatarSrc, currentGrade, isSupremeAdmin, currentUser?.role]);
 
-  // Bootstrap real-time social data from server (stories strictly filtered to own + mutual friends)
+  const mergePostsWithLocal = useCallback(async (serverPosts: SocialFeedPost[]) => {
+    const localPosts = await loadLocalMediaPostsFromIndexedDb();
+    const map = new Map<string, SocialFeedPost>();
+    for (const p of serverPosts) map.set(p.id, p);
+    for (const lp of localPosts) map.set(lp.id, lp);
+    const merged = Array.from(map.values()).sort(
+      (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.createdAt - a.createdAt
+    );
+    setPosts(merged);
+  }, []);
+
+  // Bootstrap real-time social data from server + merge IndexedDB media posts
   const fetchBootstrap = useCallback(async () => {
     try {
+      // Load local IndexedDB posts immediately so user sees them instantly after F5
+      const initialLocal = await loadLocalMediaPostsFromIndexedDb();
+      if (initialLocal.length > 0) {
+        setPosts((prev) => {
+          const map = new Map<string, SocialFeedPost>();
+          for (const p of prev) map.set(p.id, p);
+          for (const lp of initialLocal) map.set(lp.id, lp);
+          return Array.from(map.values()).sort(
+            (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.createdAt - a.createdAt
+          );
+        });
+      }
+
       const res = await fetch(
         `/api/social-hub/bootstrap?userId=${encodeURIComponent(currentUserId)}`
       );
       if (!res.ok) return;
       const data = await res.json();
       if (data?.success) {
-        setPosts(Array.isArray(data.posts) ? data.posts : []);
+        await mergePostsWithLocal(Array.isArray(data.posts) ? data.posts : []);
         setStories(Array.isArray(data.stories) ? data.stories : []);
         setFollows(Array.isArray(data.follows) ? data.follows : []);
         setLivestreams(Array.isArray(data.livestreams) ? data.livestreams : []);
@@ -308,7 +346,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
         }
       }
     } catch {}
-  }, [currentUserId]);
+  }, [currentUserId, mergePostsWithLocal]);
 
   useEffect(() => {
     fetchBootstrap();
@@ -492,18 +530,90 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     content: string;
     gradientBg?: string;
     mediaUrl?: string;
+    mediaBlob?: Blob;
+    mediaFileName?: string;
+    mediaSizeBytes?: number;
     mediaFilter?: string;
     overlayText?: string;
     overlayColor?: string;
     svgMarkup?: string;
     tags: string[];
+    onUploadProgress?: (percent: number, stageLabel?: string) => void;
   }): Promise<boolean> => {
+    // Store uploaded images & videos (up to 200MB) directly in IndexedDB (never localStorage!)
+    if (payload.mediaBlob && (payload.type === 'image' || payload.type === 'video')) {
+      try {
+        const stored = await saveMediaBlobToIndexedDb(
+          {
+            kind: payload.type,
+            blob: payload.mediaBlob,
+            fileName: payload.mediaFileName,
+          },
+          (pct) =>
+            payload.onUploadProgress?.(
+              pct,
+              payload.type === 'video'
+                ? 'Đang lưu video vào IndexedDB...'
+                : 'Đang lưu ảnh vào IndexedDB...'
+            )
+        );
+
+        const newLocalPost: SocialFeedPost = {
+          id: `local-post-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          authorId: currentUserId,
+          authorName: displayName,
+          authorAvatar: avatarSrc,
+          authorRole: isSupremeAdmin ? 'admin' : currentUser?.role || 'student',
+          type: payload.type,
+          content: payload.content,
+          mediaId: stored.id,
+          mediaStorage: 'indexeddb',
+          mediaSizeBytes: stored.sizeBytes,
+          mediaFileName: stored.fileName,
+          mediaFilter: payload.mediaFilter,
+          overlayText: payload.overlayText,
+          overlayColor: payload.overlayColor,
+          tags: payload.tags,
+          likes: [],
+          saves: [],
+          comments: [],
+          createdAt: Date.now(),
+        };
+
+        await saveLocalMediaPostToIndexedDb(newLocalPost);
+        setPosts((prev) => [newLocalPost, ...prev.filter((p) => p.id !== newLocalPost.id)]);
+        setShowCommunityFeedOverlay(false);
+        setActiveTab('feed');
+        notify(
+          `Đã lưu ${payload.type === 'video' ? 'video' : 'ảnh'} (${formatBytesVi(
+            stored.sizeBytes
+          )}) vào IndexedDB & đăng lên Bảng tin!`
+        );
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Không thể lưu tệp vào IndexedDB. Trình duyệt có thể đang hết dung lượng trống.';
+        notify(msg);
+        return false;
+      }
+    }
+
     try {
       const res = await fetch('/api/social-hub/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...payload,
+          type: payload.type,
+          content: payload.content,
+          gradientBg: payload.gradientBg,
+          mediaUrl: payload.mediaUrl,
+          mediaFilter: payload.mediaFilter,
+          overlayText: payload.overlayText,
+          overlayColor: payload.overlayColor,
+          svgMarkup: payload.svgMarkup,
+          tags: payload.tags,
           authorId: currentUserId,
           authorName: displayName,
           authorAvatar: avatarSrc,
@@ -516,8 +626,8 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
         return false;
       }
       setPosts((prev) => (prev.some((p) => p.id === data.post.id) ? prev : [data.post, ...prev]));
-      setActiveTab('inbox');
-      setShowCommunityFeedOverlay(true);
+      setShowCommunityFeedOverlay(false);
+      setActiveTab('feed');
       notify('Đã đăng bài lên Bảng tin cộng đồng!');
       return true;
     } catch {
@@ -537,6 +647,16 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
         };
       })
     );
+    if (postId.startsWith('local-post-')) {
+      updateLocalMediaPostInIndexedDb(postId, (p) => {
+        const exists = p.likes.includes(currentUserId);
+        return {
+          ...p,
+          likes: exists ? p.likes.filter((id) => id !== currentUserId) : [...p.likes, currentUserId],
+        };
+      });
+      return;
+    }
     fetch(`/api/social-hub/posts/${postId}/like`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -558,6 +678,16 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
       })
     );
     notify(savedNow ? 'Đã lưu vào Hồ sơ > Đã lưu!' : 'Đã bỏ lưu bài học.');
+    if (postId.startsWith('local-post-')) {
+      updateLocalMediaPostInIndexedDb(postId, (p) => {
+        const exists = p.saves.includes(currentUserId);
+        return {
+          ...p,
+          saves: exists ? p.saves.filter((id) => id !== currentUserId) : [...p.saves, currentUserId],
+        };
+      });
+      return;
+    }
     fetch(`/api/social-hub/posts/${postId}/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -566,6 +696,26 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
   };
 
   const handleAddComment = async (postId: string, content: string) => {
+    if (postId.startsWith('local-post-')) {
+      const comment = {
+        id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        authorId: currentUserId,
+        authorName: displayName,
+        authorAvatar: avatarSrc,
+        content,
+        createdAt: Date.now(),
+      };
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId ? { ...p, comments: [...p.comments, comment] } : p
+        )
+      );
+      updateLocalMediaPostInIndexedDb(postId, (p) => ({
+        ...p,
+        comments: [...p.comments, comment],
+      }));
+      return;
+    }
     try {
       const res = await fetch(`/api/social-hub/posts/${postId}/comment`, {
         method: 'POST',
@@ -814,19 +964,30 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
       ? activeAnnouncement
       : null;
 
-  // Focused Learning Navigation (Admin tab ONLY shown for Admin/Founder!)
-  const navItems: Array<{
+  // Exact 5 TikTok Primary Tabs (Mobile Bottom Bar + Top of Desktop Rail)
+  const primaryTikTokTabs: Array<{
     id: TikTokNavTab;
     label: string;
     icon: React.FC<{ className?: string }>;
     badge?: number;
+    isCreateButton?: boolean;
+  }> = [
+    { id: 'feed', label: 'Trang chủ', icon: Home },
+    { id: 'shop', label: 'Cửa hàng', icon: ShoppingBag },
+    { id: 'create', label: 'Đăng bài', icon: Plus, isCreateButton: true },
+    { id: 'inbox', label: 'Hộp thư', icon: MessageCircle, badge: unreadCount },
+    { id: 'profile', label: 'Hồ sơ', icon: User },
+  ];
+
+  // Secondary Studio Shortcuts on Desktop Left Rail (preserves Gia sư AI, Mini Game, Admin)
+  const secondaryNavItems: Array<{
+    id: TikTokNavTab;
+    label: string;
+    icon: React.FC<{ className?: string }>;
     isAdminItem?: boolean;
   }> = [
     { id: 'home', label: 'Gia sư AI', icon: GraduationCap },
     { id: 'games', label: 'Mini Game', icon: Gamepad2 },
-    { id: 'inbox', label: 'Hộp thư', icon: MessageCircle, badge: unreadCount },
-    { id: 'shop', label: 'Cửa hàng XP', icon: ShoppingBag },
-    { id: 'profile', label: 'Hồ sơ', icon: User },
     ...(isSupremeAdmin
       ? [{ id: 'admin' as const, label: 'Quản trị', icon: Crown, isAdminItem: true }]
       : []),
@@ -834,6 +995,10 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
 
   const handleSelectNav = (tab: TikTokNavTab) => {
     setShowCommunityFeedOverlay(false);
+    if (tab === 'create') {
+      setStudioInitTopTab('post');
+      setStudioInitPostMode('image');
+    }
     setActiveTab(tab);
   };
 
@@ -881,7 +1046,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
           </button>
 
           <nav className="space-y-1.5" aria-label="Điều hướng chính Max10 AI">
-            {navItems.map((item) => {
+            {primaryTikTokTabs.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
@@ -890,36 +1055,56 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
                   type="button"
                   onClick={() => handleSelectNav(item.id)}
                   className={`relative w-full h-11 rounded-2xl flex items-center justify-center xl:justify-start gap-3 px-3 text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    item.isAdminItem
-                      ? active
-                        ? 'bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-[#050814] shadow-[0_0_20px_rgba(251,191,36,0.45)]'
-                        : isDark
-                        ? 'bg-amber-500/12 border border-amber-400/40 text-amber-300 hover:bg-amber-500/20'
-                        : 'bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100'
+                    item.isCreateButton
+                      ? 'bg-slate-900 text-white hover:bg-slate-800 shadow-[3px_0_0_#FE2C55,-3px_0_0_#25F4EE]'
                       : active
                       ? isDark
-                        ? 'bg-emerald-500/15 border border-emerald-400/35 text-white shadow-[0_0_16px_rgba(0,245,155,0.16)]'
-                        : 'bg-emerald-50 border border-emerald-300 text-emerald-900 shadow-xs'
+                        ? 'bg-white/10 text-white'
+                        : 'bg-slate-100 text-slate-900'
                       : isDark
-                      ? 'text-slate-400 hover:text-white hover:bg-white/[0.05] border border-transparent'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent'
+                      ? 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
                   }`}
                 >
                   <Icon
                     className={`w-5 h-5 shrink-0 ${
-                      active && !item.isAdminItem
-                        ? isDark
-                          ? 'text-[#00f59b]'
-                          : 'text-emerald-600'
-                        : ''
+                      active && !item.isCreateButton ? 'text-[#FE2C55]' : ''
                     }`}
                   />
                   <span className="hidden xl:inline">{item.label}</span>
                   {typeof item.badge === 'number' && item.badge > 0 && (
-                    <span className="absolute top-1.5 right-2 xl:static xl:ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-[#ff2e93] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    <span className="absolute top-1.5 right-2 xl:static xl:ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-[#FE2C55] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                       {item.badge > 9 ? '9+' : item.badge}
                     </span>
                   )}
+                </button>
+              );
+            })}
+
+            <div className="my-2 border-t border-slate-200 dark:border-white/10" />
+
+            {secondaryNavItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectNav(item.id)}
+                  className={`relative w-full h-10 rounded-2xl flex items-center justify-center xl:justify-start gap-3 px-3 text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    item.isAdminItem
+                      ? active
+                        ? 'bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-[#050814] shadow-sm'
+                        : 'bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100'
+                      : active
+                      ? 'bg-emerald-50 border border-emerald-300 text-emerald-900'
+                      : isDark
+                      ? 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="hidden xl:inline">{item.label}</span>
                 </button>
               );
             })}
@@ -951,6 +1136,25 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
 
         {/* Bottom Theme Toggle, Reopen Welcome Page & Author Birthday Gift Shortcut (24/12) */}
         <div className="flex flex-col items-center xl:items-stretch gap-2.5">
+          <div className="hidden xl:block">
+            <PWAInstallButton variant="sidebar" />
+          </div>
+          <div className="xl:hidden flex justify-center">
+            <PWAInstallButton variant="header" className="w-full justify-center px-1.5" />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowArchitectureModal(true)}
+            className={`w-full h-9 rounded-xl border flex items-center justify-center xl:justify-between gap-2 px-3 text-[11px] font-bold cursor-pointer transition-colors ${
+              isDark
+                ? 'bg-sky-500/10 border-sky-400/25 text-sky-200 hover:bg-sky-500/20'
+                : 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100/80'
+            }`}
+            title="Kiến trúc Hệ thống 4.0 (Báo cáo học thuật)"
+          >
+            <span className="hidden xl:inline truncate">Kiến trúc 4.0</span>
+            <Layers className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+          </button>
           {onOpenWelcomePage && (
             <button
               type="button"
@@ -1022,6 +1226,12 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
           </div>
         )}
 
+        {/* Live AI Telemetry Bar 4.0 */}
+        <LiveAiTelemetryBar
+          isDark={isDark}
+          onOpenArchitecture={() => setShowArchitectureModal(true)}
+        />
+
         <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
           {/* Mobile floating Theme Toggle + 24/12 Gift Button in top-right corner */}
           {activeTab !== 'inbox' && (
@@ -1059,7 +1269,30 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
             </div>
           )}
 
-          {/* 1. TRANG CHỦ: Focused THCS AI Tutor Workspace */}
+          {/* 1. TAB 1 - TRANG CHỦ: TikTok Vertical Light Feed (Video/Ảnh học tập) */}
+          {activeTab === 'feed' && (
+            <div className="w-full h-full overflow-hidden pb-[64px] md:pb-0 bg-[#f8fafc]">
+              <TikTokFeedView
+                posts={posts}
+                follows={follows}
+                livestreams={livestreams}
+                currentUserId={currentUserId}
+                currentUserName={displayName}
+                currentUserAvatar={avatarSrc}
+                onToggleLike={handleToggleLike}
+                onToggleSave={handleToggleSave}
+                onAddComment={handleAddComment}
+                onToggleFollow={handleToggleFollow}
+                onAskAiForPost={handleAskAiForPost}
+                onOpenCreate={openCreateWithMode}
+                onJoinLive={handleJoinLive}
+                onOpenTutor={() => handleSelectNav('home')}
+                onNotify={notify}
+              />
+            </div>
+          )}
+
+          {/* Gia sư AI THCS Workspace */}
           {activeTab === 'home' && (
             <TutorHomeView
               currentGrade={currentGrade}
@@ -1159,7 +1392,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
             )
           )}
 
-          {/* Optional Create Studio when triggered from Community Feed */}
+          {/* Tab 3 [+] — Đăng Video hoặc Ảnh học tập */}
           {activeTab === 'create' && (
             <TikTokCreateStudio
               key={`${studioInitTopTab}-${studioInitPostMode}`}
@@ -1172,8 +1405,8 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
               onOpenFullTutor={() => handleSelectNav('home')}
               onNotify={notify}
               onClose={() => {
-                setActiveTab('inbox');
-                setShowCommunityFeedOverlay(true);
+                setShowCommunityFeedOverlay(false);
+                setActiveTab('feed');
               }}
               renderTutorContent={renderTutorChat}
             />
@@ -1218,6 +1451,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
               onOpenSvgStudio={() => handleSelectNav('home')}
               onOpenUpgrade={handleOpenUpgrade}
               onPlanUpgraded={handlePlanUpgraded}
+              onOpenArchitecture={() => setShowArchitectureModal(true)}
               onNotify={notify}
               onVerifyAdminPin={handleVerifyAdminPin}
               onDisableAdminMode={handleDisableAdminMode}
@@ -1246,51 +1480,60 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile 5-Tab TikTok Bottom Navigation Bar (Light White Theme) */}
       <nav
-        aria-label="Điều hướng dưới cùng"
-        className={`md:hidden fixed bottom-0 inset-x-0 z-30 h-16 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl border-t grid ${
-          isSupremeAdmin ? 'grid-cols-6' : 'grid-cols-5'
-        } items-center px-0.5 transition-colors ${
-          isDark
-            ? 'bg-[#060912]/95 border-white/10'
-            : 'bg-white/95 border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]'
-        }`}
+        aria-label="Điều hướng TikTok 5 tab"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 pb-[env(safe-area-inset-bottom)] bg-white/95 backdrop-blur-xl border-t border-slate-200 grid grid-cols-5 items-center px-1 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
       >
-        {navItems.map((item) => {
+        {primaryTikTokTabs.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
+
+          if (item.isCreateButton) {
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectNav('create')}
+                aria-label="Đăng video hoặc ảnh học tập mới"
+                className="flex items-center justify-center min-h-[44px] cursor-pointer active:scale-95 transition-transform"
+              >
+                <div className="relative flex items-center justify-center w-[46px] h-[30px]">
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-0 bottom-0 w-[38px] rounded-[9px] bg-[#25F4EE]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-0 top-0 bottom-0 w-[38px] rounded-[9px] bg-[#FE2C55]"
+                  />
+                  <span className="relative z-10 flex items-center justify-center w-[38px] h-[30px] rounded-[9px] bg-slate-950 text-white shadow-xs">
+                    <Plus className="w-5 h-5 stroke-[2.8]" />
+                  </span>
+                </div>
+              </button>
+            );
+          }
+
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => handleSelectNav(item.id)}
               className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] cursor-pointer transition-colors ${
-                item.isAdminItem
-                  ? active
-                    ? 'text-amber-500'
-                    : 'text-amber-600/80 dark:text-amber-400/80'
-                  : active
-                  ? isDark
-                    ? 'text-white'
-                    : 'text-emerald-700'
-                  : isDark
-                  ? 'text-slate-400'
-                  : 'text-slate-500'
+                active ? 'text-slate-950' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <Icon
                 className={`w-5 h-5 ${
-                  active && !item.isAdminItem
-                    ? isDark
-                      ? 'text-[#00f59b]'
-                      : 'text-emerald-600'
-                    : ''
+                  active ? 'text-slate-950 stroke-[2.4]' : 'stroke-[1.9]'
                 }`}
               />
-              <span className="text-[10px] font-bold whitespace-nowrap">{item.label}</span>
+              <span className={`text-[10px] whitespace-nowrap ${active ? 'font-extrabold' : 'font-semibold'}`}>
+                {item.label}
+              </span>
               {typeof item.badge === 'number' && item.badge > 0 && (
-                <span className="absolute top-1 right-3 min-w-[16px] h-[16px] px-1 rounded-full bg-[#ff2e93] text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                <span className="absolute top-1 right-4 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FE2C55] text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
                   {item.badge > 9 ? '9+' : item.badge}
                 </span>
               )}
@@ -1349,6 +1592,12 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
           handleOpenUpgrade(plan);
         }}
         onNotify={notify}
+      />
+
+      {/* Academic 4.0 System Architecture Modal */}
+      <SystemArchitectureModal
+        isOpen={showArchitectureModal}
+        onClose={() => setShowArchitectureModal(false)}
       />
 
       {/* Clean Toast Banner */}

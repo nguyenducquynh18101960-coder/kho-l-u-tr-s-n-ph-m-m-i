@@ -794,37 +794,22 @@ async function processQueueWorker(jobParamsMap: Map<string, { plan: string; role
       return;
     }
 
-    // Stage 2: Hugging Face FLUX.1-schnell (Free Inference API) -> fallback to Free-Tier Vector SVG
+    // Stage 2: Direct browser-ready Vector SVG generation (no external Imagen/FLUX API dependency)
     job.status = "generating_image";
     job.progress = 68;
-    job.stageLabel = "Đang vẽ ảnh miễn phí qua Hugging Face FLUX.1-schnell (hoặc SVG Gemini)...";
+    job.stageLabel = "Đang vẽ đồ họa Vector SVG sắc nét bằng Gemini...";
     job.updatedAt = Date.now();
 
     const { width, height } = getDimensions(job.aspectRatio);
     const seed = Math.floor(Math.random() * 900000) + 100000;
-    const hfResult = await generateHuggingFaceFluxImage({
-      prompt: enhancedEnglishPrompt,
+    const { buffer, ext, provider } = await generateFreeSvgIllustration(
+      enhancedEnglishPrompt,
+      job.mode,
       width,
       height,
-      style: getStyleDescription(job.style, job.mode, job.avatarArchetype),
-      expandWithGemini: false, // already expanded in Stage 1
-    });
-
-    const { buffer, ext, provider } =
-      hfResult.ok && hfResult.buffer && hfResult.ext && hfResult.provider
-        ? {
-            buffer: hfResult.buffer,
-            ext: hfResult.ext,
-            provider: hfResult.provider,
-          }
-        : await generateFreeSvgIllustration(
-            enhancedEnglishPrompt,
-            job.mode,
-            width,
-            height,
-            seed,
-            job.prompt
-          );
+      seed,
+      job.prompt
+    );
 
     // Stage 3: Save to Keyword Cache + Deduct Daily Quota
     job.status = "caching_asset";

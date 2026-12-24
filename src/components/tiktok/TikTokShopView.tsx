@@ -12,6 +12,8 @@ import {
   Frame,
   Lock,
   Paintbrush,
+  Search,
+  X,
 } from 'lucide-react';
 import {
   BubbleTier,
@@ -74,6 +76,7 @@ export const TikTokShopView: React.FC<TikTokShopViewProps> = ({
 }) => {
   const [category, setCategory] = useState<'all' | ShopItem['category']>('all');
   const [bubbleTierFilter, setBubbleTierFilter] = useState<'all' | BubbleTier>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const items = useMemo(() => {
     let base =
@@ -83,8 +86,17 @@ export const TikTokShopView: React.FC<TikTokShopViewProps> = ({
     if (category === 'bubble' && bubbleTierFilter !== 'all') {
       base = base.filter((i) => (i.bubbleTier || 'xp') === bubbleTierFilter);
     }
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      base = base.filter(
+        (i) =>
+          i.name.toLowerCase().includes(q) ||
+          i.description.toLowerCase().includes(q) ||
+          (i.badgeText || '').toLowerCase().includes(q)
+      );
+    }
     return base;
-  }, [category, bubbleTierFilter]);
+  }, [category, bubbleTierFilter, searchQuery]);
 
   const handleBuy = (item: ShopItem) => {
     // 1. Real-money plans: NEVER deduct XP — open ZaloPay upgrade modal!
@@ -283,14 +295,35 @@ export const TikTokShopView: React.FC<TikTokShopViewProps> = ({
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div className="space-y-2.5">
+        {/* Search Bar + Category Filter Tabs */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-2xs focus-within:border-slate-900 transition-colors">
+            <Search className="w-4 h-4 text-slate-400 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm gói PRO (100k), PREMIUM (500k), bong bóng chat, thẻ chuỗi XP..."
+              className="flex-1 min-w-0 bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="w-6 h-6 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer shrink-0"
+                aria-label="Xóa tìm kiếm"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
           <div className="flex items-center gap-2 overflow-x-auto pb-1 tt-no-scrollbar">
             {[
               { id: 'all' as const, label: 'Tất cả' },
-              { id: 'bubble' as const, label: '16 Bong bóng Chat' },
-              { id: 'plan' as const, label: 'Gói PRO & PREMIUM (VNĐ)' },
-              { id: 'streak' as const, label: 'Thẻ Chuỗi Lửa (XP)' },
+              { id: 'plan' as const, label: 'Gói VIP (VNĐ)' },
+              { id: 'bubble' as const, label: 'Bong bóng chat' },
+              { id: 'streak' as const, label: 'Thẻ Chuỗi (XP)' },
               { id: 'frame' as const, label: 'Khung Avatar (XP)' },
               { id: 'badge' as const, label: 'Huy hiệu (XP)' },
             ].map((t) => (
@@ -338,8 +371,14 @@ export const TikTokShopView: React.FC<TikTokShopViewProps> = ({
           )}
         </div>
 
-        {/* Product Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {/* Product Grid (2 columns mobile, 3 columns desktop) */}
+        {items.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-slate-200 p-10 text-center space-y-2">
+            <p className="text-sm font-bold text-slate-800">Không tìm thấy sản phẩm phù hợp</p>
+            <p className="text-xs text-slate-500">Thử từ khóa khác hoặc bấm xóa bộ lọc tìm kiếm.</p>
+          </div>
+        ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {items.map((item) => {
             const accent = ACCENT_STYLES[item.accent];
             const bubbleDef = item.bubbleStyleId
@@ -468,6 +507,7 @@ export const TikTokShopView: React.FC<TikTokShopViewProps> = ({
             );
           })}
         </div>
+        )}
       </div>
     </div>
   );

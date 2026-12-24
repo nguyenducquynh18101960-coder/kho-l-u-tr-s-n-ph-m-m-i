@@ -43,6 +43,11 @@ import {
   Shapes,
 } from 'lucide-react';
 import { downloadMediaImage, isSvgImageUrl } from '../../utils/downloadImage';
+import {
+  SvgVectorFrame,
+  exportSvgToHighResPng,
+  extractSvgMarkup,
+} from '../SvgVectorFrame';
 import { GradeLevel, ChatMessage } from '../../types';
 import { UserAccount } from '../../types/auth';
 import { BackgroundTheme, PRESET_THEMES } from '../../types/theme';
@@ -2100,7 +2105,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
                             const activeUrl = imgSrcOverrides[stateKey] || imgItem.url;
                             const isBroken = Boolean(failedImgUrls[stateKey]);
                             const ratio = imgItem.aspectRatio || '3:4';
-                            const isSvgGraphic = isSvgImageUrl(activeUrl);
+                            const inlineSvgMarkup = extractSvgMarkup(imgItem.svgMarkup, activeUrl);
+                            const isSvgGraphic = Boolean(inlineSvgMarkup) || isSvgImageUrl(activeUrl);
                             const isDiagramCard =
                               imgItem.style === 'mindmap' || imgItem.style === 'diagram' || isSvgGraphic;
                             const maxWidthClass = isDiagramCard
@@ -2120,7 +2126,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                 : imgItem.diagramCategory === 'science'
                                 ? 'Mô hình khoa học · SVG'
                                 : isDiagramCard
-                                ? 'Hình minh họa & Sơ đồ · SVG'
+                                ? 'Đồ họa minh họa · Vector SVG'
                                 : imgItem.loaiAnh === 'banner' || ratio === '16:9'
                                 ? 'Banner · 16:9 (1344×768)'
                                 : ratio === '9:16'
@@ -2138,7 +2144,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                     : 'bg-slate-100/90 dark:bg-zinc-950/80'
                                 } ${maxWidthClass}`}
                               >
-                                {isBroken ? (
+                                {isBroken && !inlineSvgMarkup ? (
                                   <div className="p-5 flex flex-col items-center justify-center text-center gap-2.5 min-h-[180px]">
                                     <ImageIcon className="w-8 h-8 text-emerald-500 opacity-80" />
                                     <p className="text-xs font-medium text-slate-600 dark:text-zinc-300">
@@ -2160,21 +2166,36 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                   </div>
                                 ) : (
                                   <div className={`relative group ${isDiagramCard ? 'bg-white p-2' : 'p-1.5'}`}>
-                                    <img
-                                      src={activeUrl}
-                                      alt={imgItem.prompt}
-                                      referrerPolicy="no-referrer"
-                                      className="w-full h-auto max-h-[600px] object-contain rounded-xl cursor-pointer transition-transform duration-200 group-hover:scale-[1.008]"
-                                      onClick={() => setFullscreenImage(activeUrl || null)}
-                                      onError={() => {
-                                        const fb = imgItem.fallbackUrl;
-                                        if (fb && activeUrl !== fb) {
-                                          setImgSrcOverrides((prev) => ({ ...prev, [stateKey]: fb }));
-                                        } else {
-                                          setFailedImgUrls((prev) => ({ ...prev, [stateKey]: true }));
+                                    {inlineSvgMarkup ? (
+                                      <SvgVectorFrame
+                                        svgMarkup={inlineSvgMarkup}
+                                        instanceId={`chat-${stateKey}`}
+                                        title={imgItem.prompt || 'Đồ họa Vector SVG Max10 AI'}
+                                        onClick={() =>
+                                          setFullscreenImage(
+                                            activeUrl ||
+                                              `data:image/svg+xml;charset=utf-8,${encodeURIComponent(inlineSvgMarkup)}`
+                                          )
                                         }
-                                      }}
-                                    />
+                                        className="max-h-[600px]"
+                                      />
+                                    ) : (
+                                      <img
+                                        src={activeUrl}
+                                        alt={imgItem.prompt}
+                                        referrerPolicy="no-referrer"
+                                        className="w-full h-auto max-h-[600px] object-contain rounded-xl cursor-pointer transition-transform duration-200 group-hover:scale-[1.008]"
+                                        onClick={() => setFullscreenImage(activeUrl || null)}
+                                        onError={() => {
+                                          const fb = imgItem.fallbackUrl;
+                                          if (fb && activeUrl !== fb) {
+                                            setImgSrcOverrides((prev) => ({ ...prev, [stateKey]: fb }));
+                                          } else {
+                                            setFailedImgUrls((prev) => ({ ...prev, [stateKey]: true }));
+                                          }
+                                        }}
+                                      />
+                                    )}
                                     <div className="absolute top-3.5 right-3.5 flex items-center gap-1.5">
                                       <button
                                         type="button"
@@ -2186,18 +2207,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() =>
+                                        onClick={() => {
+                                          if (inlineSvgMarkup) {
+                                            exportSvgToHighResPng(
+                                              inlineSvgMarkup,
+                                              `${(imgItem.prompt || 'max10-vector').slice(0, 32).replace(/[^a-zA-Z0-9_-]+/g, '-')}.png`,
+                                              1800
+                                            );
+                                            return;
+                                          }
                                           handleDownloadImage(
                                             activeUrl || '',
                                             imgItem.prompt || 'max10-ai-poster',
                                             'png'
-                                          )
-                                        }
+                                          );
+                                        }}
                                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer shadow-sm"
                                         title="Tải ảnh PNG về máy"
                                       >
                                         <Download className="w-3.5 h-3.5" />
-                                        <span>Tải PNG</span>
+                                        <span>Tải ảnh PNG về máy</span>
                                       </button>
                                     </div>
                                   </div>
@@ -2221,17 +2250,25 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() =>
+                                        onClick={() => {
+                                          if (inlineSvgMarkup) {
+                                            exportSvgToHighResPng(
+                                              inlineSvgMarkup,
+                                              `${(imgItem.prompt || 'max10-vector').slice(0, 32).replace(/[^a-zA-Z0-9_-]+/g, '-')}.png`,
+                                              1800
+                                            );
+                                            return;
+                                          }
                                           handleDownloadImage(
                                             activeUrl || '',
                                             imgItem.prompt || 'max10-ai',
                                             isSvgGraphic ? 'png' : 'auto'
-                                          )
-                                        }
+                                          );
+                                        }}
                                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer transition-colors"
                                       >
                                         <Download className="w-3 h-3" />
-                                        <span>Tải ảnh xuống</span>
+                                        <span>Tải ảnh PNG về máy</span>
                                       </button>
                                       {isSvgGraphic && (
                                         <button
@@ -3119,57 +3156,77 @@ export const ChatView: React.FC<ChatViewProps> = ({
       />
 
       {/* Fullscreen Lightbox Modal */}
-      {fullscreenImage && (
-        <div
-          onClick={() => setFullscreenImage(null)}
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md"
-        >
+      {fullscreenImage && (() => {
+        const zoomSvg = extractSvgMarkup(null, fullscreenImage);
+        return (
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute top-4 right-4 flex items-center gap-2"
+            onClick={() => setFullscreenImage(null)}
+            className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md"
           >
-            <button
-              type="button"
-              onClick={() =>
-                handleDownloadImage(
-                  fullscreenImage,
-                  'max10-hinh-minh-hoa',
-                  isSvgImageUrl(fullscreenImage) ? 'png' : 'auto'
-                )
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer"
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-4 right-4 flex items-center gap-2 z-10"
             >
-              <Download className="w-4 h-4" />
-              <span>Tải về máy</span>
-            </button>
-            {isSvgImageUrl(fullscreenImage) && (
               <button
                 type="button"
-                onClick={() => handleDownloadImage(fullscreenImage, 'max10-diagram', 'svg')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors cursor-pointer"
+                onClick={() => {
+                  if (zoomSvg) {
+                    exportSvgToHighResPng(zoomSvg, 'max10-hinh-minh-hoa.png', 1800);
+                    return;
+                  }
+                  handleDownloadImage(
+                    fullscreenImage,
+                    'max10-hinh-minh-hoa',
+                    isSvgImageUrl(fullscreenImage) ? 'png' : 'auto'
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer"
               >
-                <span>SVG</span>
+                <Download className="w-4 h-4" />
+                <span>Tải ảnh PNG về máy</span>
               </button>
+              {isSvgImageUrl(fullscreenImage) && (
+                <button
+                  type="button"
+                  onClick={() => handleDownloadImage(fullscreenImage, 'max10-diagram', 'svg')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <span>SVG</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFullscreenImage(null)}
+                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+            {zoomSvg ? (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-4xl max-h-[86vh] overflow-auto rounded-2xl bg-white p-3 sm:p-4 shadow-2xl"
+              >
+                <SvgVectorFrame
+                  svgMarkup={zoomSvg}
+                  instanceId="chat-lightbox"
+                  title="Phóng to đồ họa Vector SVG"
+                />
+              </div>
+            ) : (
+              <img
+                src={fullscreenImage}
+                alt="Phóng to ảnh"
+                referrerPolicy="no-referrer"
+                onClick={(e) => e.stopPropagation()}
+                className={`max-w-full max-h-[88vh] object-contain rounded-2xl shadow-2xl ${
+                  isSvgImageUrl(fullscreenImage) ? 'bg-white p-3' : ''
+                }`}
+              />
             )}
-            <button
-              type="button"
-              onClick={() => setFullscreenImage(null)}
-              className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-            >
-              <X className="w-6 h-6" />
-            </button>
           </div>
-          <img
-            src={fullscreenImage}
-            alt="Phóng to ảnh"
-            referrerPolicy="no-referrer"
-            onClick={(e) => e.stopPropagation()}
-            className={`max-w-full max-h-[88vh] object-contain rounded-2xl shadow-2xl ${
-              isSvgImageUrl(fullscreenImage) ? 'bg-white p-3' : ''
-            }`}
-          />
-        </div>
-      )}
+        );
+      })()}
 
       {/* Mini Game Quiz Modal */}
       <MiniGameQuizModal

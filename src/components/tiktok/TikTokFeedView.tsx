@@ -28,6 +28,7 @@ import {
 } from '../../data/tiktokHubStore';
 import { ChristmasSnowfall } from '../chatgpt/ChristmasSnowAndGift';
 import { FounderAdminBadge, FounderCrownAvatar } from './AdminIdentityBadge';
+import { IndexedDbImage, IndexedDbVideo } from './IndexedDbMedia';
 
 interface TikTokFeedViewProps {
   posts: SocialFeedPost[];
@@ -44,6 +45,7 @@ interface TikTokFeedViewProps {
   onOpenCreate: (mode?: 'text' | 'image' | 'video' | 'live') => void;
   onJoinLive: (room: LivestreamRoom) => void;
   onNotify: (msg: string) => void;
+  onOpenTutor?: () => void;
   initialMode?: 'for_you' | 'following' | 'live';
   lockMode?: 'friends_only' | 'discover_all';
 }
@@ -61,6 +63,7 @@ export const TikTokFeedView: React.FC<TikTokFeedViewProps> = ({
   onOpenCreate,
   onJoinLive,
   onNotify,
+  onOpenTutor,
   initialMode = 'for_you',
   lockMode,
 }) => {
@@ -169,10 +172,11 @@ export const TikTokFeedView: React.FC<TikTokFeedViewProps> = ({
         <button
           type="button"
           onClick={() => onToggleFollow(authorId)}
-          className="mt-1.5 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-white text-[10px] font-bold cursor-pointer whitespace-nowrap"
+          className="-mt-2.5 relative z-10 w-5 h-5 rounded-full bg-emerald-500 border-2 border-white text-white flex items-center justify-center shadow-sm cursor-pointer transition-transform active:scale-90"
+          title="Đang follow (bấm để bỏ)"
+          aria-label="Đang follow"
         >
-          <Check className="w-3 h-3" />
-          <span>Đang follow</span>
+          <Check className="w-3 h-3 stroke-[3]" />
         </button>
       );
     }
@@ -181,14 +185,11 @@ export const TikTokFeedView: React.FC<TikTokFeedViewProps> = ({
       <button
         type="button"
         onClick={() => onToggleFollow(authorId)}
-        className={`mt-1.5 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer whitespace-nowrap shadow-md transition-transform active:scale-95 ${
-          followsMe
-            ? 'bg-gradient-to-r from-sky-500 to-emerald-500 text-white'
-            : 'bg-rose-500 text-white'
-        }`}
+        className="-mt-2.5 relative z-10 w-5 h-5 rounded-full bg-[#FE2C55] border-2 border-white text-white flex items-center justify-center shadow-sm cursor-pointer transition-transform active:scale-90 hover:scale-110"
+        title={followsMe ? 'Follow lại' : 'Theo dõi tác giả'}
+        aria-label={followsMe ? 'Follow lại' : 'Theo dõi'}
       >
-        {!followsMe && <Plus className="w-3 h-3" />}
-        <span>{followsMe ? 'Follow lại' : 'Follow'}</span>
+        <Plus className="w-3 h-3 stroke-[3]" />
       </button>
     );
   };
@@ -198,9 +199,10 @@ export const TikTokFeedView: React.FC<TikTokFeedViewProps> = ({
       {/* Subtle Christmas Snowfall on Feed */}
       <ChristmasSnowfall isDark={false} />
 
-      {/* Top Feed Mode Switcher (Light Mode Pill) */}
+      {/* Top Feed Mode Switcher (TikTok Light Mode) */}
       {lockMode !== 'friends_only' && (
-        <div className="absolute top-3 inset-x-0 z-20 flex items-center justify-center pointer-events-none px-4">
+        <div className="absolute top-3 inset-x-0 z-20 flex items-center justify-between pointer-events-none px-3 sm:px-5">
+          <div className="w-10 sm:w-28 shrink-0" />
           <div className="pointer-events-auto flex items-center gap-4 px-4 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200 shadow-sm">
             {lockMode !== 'discover_all' && (
               <>
@@ -209,7 +211,7 @@ export const TikTokFeedView: React.FC<TikTokFeedViewProps> = ({
                   onClick={() => setFeedMode('following')}
                   className={`text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                     feedMode === 'following'
-                      ? 'text-slate-900 underline decoration-2 decoration-emerald-500 underline-offset-8'
+                      ? 'text-slate-900 underline decoration-2 decoration-slate-900 underline-offset-8'
                       : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
@@ -223,30 +225,43 @@ export const TikTokFeedView: React.FC<TikTokFeedViewProps> = ({
               onClick={() => setFeedMode('for_you')}
               className={`text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 feedMode === 'for_you'
-                  ? 'text-slate-900 underline decoration-2 decoration-sky-500 underline-offset-8'
+                  ? 'text-slate-900 underline decoration-2 decoration-[#FE2C55] underline-offset-8'
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              {lockMode === 'discover_all' ? 'Video Khám phá' : 'Đề xuất'}
+              {lockMode === 'discover_all' ? 'Video Khám phá' : 'Dành cho bạn'}
             </button>
             <span className="text-slate-300 text-xs">|</span>
             <button
               type="button"
               onClick={() => setFeedMode('live')}
-              className={`inline-flex items-center gap-1.5 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 feedMode === 'live'
-                  ? 'text-rose-600 underline decoration-2 decoration-rose-500 underline-offset-8'
+                  ? 'text-[#FE2C55] underline decoration-2 decoration-[#FE2C55] underline-offset-8'
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               <Radio className="w-3.5 h-3.5" />
               <span>LIVE</span>
               {livestreams.length > 0 && (
-                <span className="text-[11px] font-bold text-rose-600 tabular-nums">
+                <span className="text-[11px] font-bold text-[#FE2C55] tabular-nums">
                   ({livestreams.length})
                 </span>
               )}
             </button>
+          </div>
+          <div className="pointer-events-auto flex items-center justify-end w-auto sm:w-28 shrink-0">
+            {onOpenTutor && (
+              <button
+                type="button"
+                onClick={onOpenTutor}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 hover:bg-emerald-50 border border-emerald-300 text-emerald-700 text-xs font-extrabold shadow-sm cursor-pointer whitespace-nowrap transition-colors"
+                title="Mở Gia sư AI THCS"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Gia sư AI</span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -385,37 +400,41 @@ export const TikTokFeedView: React.FC<TikTokFeedViewProps> = ({
                 <div className="relative flex items-end gap-3 h-full w-full justify-center">
                 <div className="relative w-full h-full lg:w-[440px] lg:h-[calc(100vh-116px)] lg:my-auto lg:rounded-3xl overflow-hidden bg-slate-900 lg:border lg:border-slate-200 lg:shadow-[0_20px_50px_rgba(15,23,42,0.16)]">
                   {/* Visual Content */}
-                  {post.type === 'image' && post.mediaUrl ? (
-                    <img
-                      src={post.mediaUrl}
+                  {post.type === 'image' && (post.mediaId || post.mediaUrl) ? (
+                    <IndexedDbImage
+                      mediaId={post.mediaId}
+                      fallbackUrl={post.mediaUrl}
                       alt={post.content}
                       referrerPolicy="no-referrer"
                       style={{ filter: filterCss }}
                       className="w-full h-full object-cover"
                     />
-                  ) : post.type === 'video' && post.mediaUrl ? (
-                    <video
-                      src={post.mediaUrl}
+                  ) : post.type === 'video' && (post.mediaId || post.mediaUrl) ? (
+                    <IndexedDbVideo
+                      mediaId={post.mediaId}
+                      fallbackUrl={post.mediaUrl}
                       controls
                       loop
                       playsInline
+                      preload="metadata"
+                      autoPauseOffscreen
                       style={{ filter: filterCss }}
-                      className="w-full h-full object-cover bg-black"
+                      className="w-full h-full"
                     />
                   ) : post.type === 'svg' && svgDataUrl ? (
-                    <div className="w-full h-full bg-[#050814] flex flex-col items-center justify-center p-4 pb-28">
+                    <div className="w-full h-full bg-white flex flex-col items-center justify-center p-4 pb-28">
                       <img
                         src={svgDataUrl}
                         alt={post.content}
-                        className="w-full max-h-[70vh] object-contain rounded-2xl border border-cyan-400/20 bg-[#050814]"
+                        className="w-full max-h-[70vh] object-contain rounded-2xl border border-slate-200 bg-white shadow-xs"
                       />
                       {post.svgMarkup && (
                         <button
                           type="button"
                           onClick={() => handleDownloadSvg(post.svgMarkup!, post.id)}
-                          className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold cursor-pointer backdrop-blur-md"
+                          className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shadow-sm"
                         >
-                          <Download className="w-3.5 h-3.5 text-cyan-300" />
+                          <Download className="w-3.5 h-3.5 text-emerald-400" />
                           <span>Tải sơ đồ SVG</span>
                         </button>
                       )}
