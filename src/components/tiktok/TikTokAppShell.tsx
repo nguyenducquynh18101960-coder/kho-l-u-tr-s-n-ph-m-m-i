@@ -15,6 +15,8 @@ import {
   Layers,
   Home,
   Plus,
+  ChevronRight,
+  RotateCw,
 } from 'lucide-react';
 import { VIP_UPDATED_EVENT } from '../../utils/vipLicenseStore';
 import {
@@ -63,6 +65,21 @@ import { TikTokAdminDashboard } from './TikTokAdminDashboard';
 import { FounderAdminBadge } from './AdminIdentityBadge';
 import { ZaloPayPlanChoice, ZaloPayUpgradeModal } from './ZaloPayUpgradeModal';
 import { BubblePickerModal } from './BubblePickerModal';
+import { HolidayEffectsOverlay } from './HolidayEffectsOverlay';
+import { HolidayEventBanner } from './HolidayBannerAndControls';
+import {
+  HOLIDAY_SETTINGS_EVENT,
+  VietnamHolidayConfig,
+  isHolidayGiftClaimed,
+  markHolidayGiftClaimed,
+  resolveActiveHoliday,
+  setPreviewHoliday,
+  toggleHolidayEffects,
+} from '../../utils/vietnamHolidays';
+import {
+  APPEARANCE_UPDATED_EVENT,
+  loadUserAppearance,
+} from '../../utils/appearanceSync';
 
 interface TikTokAppShellProps {
   currentUser: UserAccount | null;
@@ -172,6 +189,27 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
   }>({ open: false, plan: 'pro' });
   const [showGlobalBubblePicker, setShowGlobalBubblePicker] = useState(false);
   const [showArchitectureModal, setShowArchitectureModal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [tabletSidebarExpanded, setTabletSidebarExpanded] = useState(false);
+
+  // Automatic Vietnam holiday calendar state (Solar + Lunar + Admin Preview)
+  const [holidayState, setHolidayState] = useState(() => resolveActiveHoliday(isSupremeAdmin));
+  const [dismissedHolidayKey, setDismissedHolidayKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncHoliday = () => setHolidayState(resolveActiveHoliday(isSupremeAdmin));
+    syncHoliday();
+    window.addEventListener(HOLIDAY_SETTINGS_EVENT, syncHoliday);
+    return () => window.removeEventListener(HOLIDAY_SETTINGS_EVENT, syncHoliday);
+  }, [isSupremeAdmin]);
+
+  const [appearance, setAppearance] = useState(() => loadUserAppearance());
+  useEffect(() => {
+    const syncAppearance = () => setAppearance(loadUserAppearance());
+    syncAppearance();
+    window.addEventListener(APPEARANCE_UPDATED_EVENT, syncAppearance);
+    return () => window.removeEventListener(APPEARANCE_UPDATED_EVENT, syncAppearance);
+  }, []);
 
   const effectivePlan: 'free' | 'plus' | 'premium' =
     subscriptionPlan ||
@@ -810,7 +848,8 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hostId: currentUserId,
-          hostName: displayName,
+          hostName: appearance.displayNameOverride || displayName,
+          hostNameColor: appearance.nameColor,
           hostAvatar: avatarSrc,
           title: payload.title,
           subjectTag: payload.subjectTag,
@@ -926,11 +965,40 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         userId: currentUserId,
-        userName: displayName,
+        userName: appearance.displayNameOverride || displayName,
+        userNameColor: appearance.nameColor,
         userAvatar: avatarSrc,
         content,
       }),
     }).catch(() => {});
+  };
+
+  const handlePinLiveComment = async (roomId: string, commentId: string) => {
+    try {
+      const res = await fetch(`/api/social-hub/live/${roomId}/comment/${commentId}/pin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actorId: currentUserId }),
+      });
+      const data = await res.json();
+      if (data?.success && data.room) {
+        setLivestreams((prev) => prev.map((r) => (r.id === roomId ? data.room : r)));
+        notify(data.pinnedCommentId ? 'Đã ghim bình luận!' : 'Đã bỏ ghim bình luận.');
+      }
+    } catch {}
+  };
+
+  const handleDeleteLiveComment = async (roomId: string, commentId: string) => {
+    try {
+      const res = await fetch(`/api/social-hub/live/${roomId}/comment/${commentId}?actorId=${encodeURIComponent(currentUserId)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (data?.success && data.room) {
+        setLivestreams((prev) => prev.map((r) => (r.id === roomId ? data.room : r)));
+        notify('Đã xóa bình luận.');
+      }
+    } catch {}
   };
 
   const handleSendLiveLike = (roomId: string) => {
@@ -958,14 +1026,54 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     setActiveTab('create');
   };
 
+  const handleHolidayAction = (holiday: VietnamHolidayConfig) => {
+    if (holiday.actionType === 'claim_xp') {
+      if (holidayState.isPreview) {
+        notify(`Chế độ xem trước: Nút này tặng +${holiday.xpReward || 120} XP cho học sinh dịp ${holiday.name}.`);
+        return;
+      }
+      if (isHolidayGiftClaimed(holiday.id)) {
+        notify(`Bạn đã nhận quà ${holiday.name} năm nay rồi!`);
+        return;
+      }
+      const reward = holiday.xpReward || 120;
+      awardBonusXp(reward);
+      markHolidayGiftClaimed(holiday.id);
+      setStats(loadStudentAchievements());
+      setHolidayState(resolveActiveHoliday(isSupremeAdmin));
+      notify(`${holiday.badgeEmoji} Chúc mừng ${holiday.name}! Bạn vừa nhận +${reward} XP!`);
+      return;
+    }
+    if (holiday.actionType === 'open_spin') {
+      onOpenSpin();
+      return;
+    }
+    if (holiday.actionType === 'ai_card') {
+      handleAskAiWithTracking(holiday.aiPrompt || 'Hãy giúp mình viết lời chúc và vẽ một tấm thiệp SVG thật đẹp!');
+      return;
+    }
+    if (holiday.actionType === 'open_games') {
+      handleSelectNav('games');
+      notify(`${holiday.badgeEmoji} Mở đấu trường đố vui lịch sử — nhận x2 XP!`);
+      return;
+    }
+    if (holiday.actionType === 'open_noel_gift') {
+      onOpenBirthdayGift();
+    }
+  };
+
+  const activeHolidayKey = holidayState.holiday
+    ? `${holidayState.holiday.id}-${holidayState.isPreview ? 'preview' : 'auto'}`
+    : null;
+
   const activeLiveRoom = livestreams.find((r) => r.id === activeLiveRoomId) || null;
   const visibleBanner =
     activeAnnouncement && activeAnnouncement.active && activeAnnouncement.id !== dismissedAnnId
       ? activeAnnouncement
       : null;
 
-  // Exact 5 TikTok Primary Tabs (Mobile Bottom Bar + Top of Desktop Rail)
-  const primaryTikTokTabs: Array<{
+  // All sidebar navigation items (Desktop & Tablet & Drawer)
+  const sidebarPrimaryItems: Array<{
     id: TikTokNavTab;
     label: string;
     icon: React.FC<{ className?: string }>;
@@ -973,21 +1081,21 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     isCreateButton?: boolean;
   }> = [
     { id: 'feed', label: 'Trang chủ', icon: Home },
-    { id: 'shop', label: 'Cửa hàng', icon: ShoppingBag },
+    { id: 'home', label: 'Gia sư AI', icon: GraduationCap },
     { id: 'create', label: 'Đăng bài', icon: Plus, isCreateButton: true },
-    { id: 'inbox', label: 'Hộp thư', icon: MessageCircle, badge: unreadCount },
+    { id: 'games', label: 'Mini Game', icon: Gamepad2 },
     { id: 'profile', label: 'Hồ sơ', icon: User },
   ];
 
-  // Secondary Studio Shortcuts on Desktop Left Rail (preserves Gia sư AI, Mini Game, Admin)
-  const secondaryNavItems: Array<{
+  const sidebarSecondaryItems: Array<{
     id: TikTokNavTab;
     label: string;
     icon: React.FC<{ className?: string }>;
+    badge?: number;
     isAdminItem?: boolean;
   }> = [
-    { id: 'home', label: 'Gia sư AI', icon: GraduationCap },
-    { id: 'games', label: 'Mini Game', icon: Gamepad2 },
+    { id: 'shop', label: 'Cửa hàng', icon: ShoppingBag },
+    { id: 'inbox', label: 'Hộp thư', icon: MessageCircle, badge: unreadCount },
     ...(isSupremeAdmin
       ? [{ id: 'admin' as const, label: 'Quản trị', icon: Crown, isAdminItem: true }]
       : []),
@@ -995,6 +1103,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
 
   const handleSelectNav = (tab: TikTokNavTab) => {
     setShowCommunityFeedOverlay(false);
+    setMobileMenuOpen(false);
     if (tab === 'create') {
       setStudioInitTopTab('post');
       setStudioInitPostMode('image');
@@ -1002,206 +1111,521 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
     setActiveTab(tab);
   };
 
+  const sidebarExpanded = tabletSidebarExpanded;
+
   return (
     <div
-      className={`relative w-full h-[100dvh] flex flex-col md:flex-row overflow-hidden select-none transition-colors duration-200 ${
+      className={`relative w-full h-dvh flex flex-col md:flex-row overflow-hidden select-none transition-colors duration-200 ${
         isDark ? 'bg-[#050812] text-slate-100' : 'bg-[#f6f8fc] text-slate-900'
       }`}
     >
-      {/* Desktop Left Navigation Rail */}
+      {/* Lightweight Holiday Canvas Particle Overlay (pointer-events-none) */}
+      <HolidayEffectsOverlay
+        particleKind={holidayState.holiday?.particleKind || null}
+        enabled={holidayState.effectsEnabled}
+      />
+
+      {/* Desktop (lg: 230px) & Tablet (md: w-16 expandable) Compact Left Sidebar */}
       <aside
-        className={`hidden md:flex flex-col justify-between w-[80px] xl:w-[232px] shrink-0 h-full border-r px-2.5 xl:px-4 py-5 z-30 transition-colors ${
+        className={`hidden md:flex flex-col shrink-0 h-full border-r px-2 py-2.5 z-30 transition-all duration-200 ${
+          sidebarExpanded ? 'w-[230px] px-3' : 'w-16 lg:w-[230px] lg:px-3'
+        } ${
           isDark
             ? 'bg-[#070b15] border-white/10'
             : 'bg-white border-slate-200/90 shadow-xs'
         }`}
       >
-        <div className="space-y-6">
+        {/* Compact Brand Header + Tablet Expand Toggle */}
+        <div className="shrink-0 flex items-center justify-between gap-1.5 mb-2.5">
           <button
             type="button"
             onClick={() => handleSelectNav('home')}
-            className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-1 cursor-pointer"
+            className={`flex items-center gap-2 px-1 min-w-0 cursor-pointer ${
+              sidebarExpanded ? 'justify-start' : 'justify-center lg:justify-start'
+            }`}
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#00c982] via-[#0ea5e9] to-[#3b82f6] p-[2px] shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-[#00c982] via-[#0ea5e9] to-[#3b82f6] p-[1.5px] shrink-0">
               <div
-                className={`w-full h-full rounded-[10px] flex items-center justify-center font-display font-black text-sm ${
+                className={`w-full h-full rounded-[6.5px] flex items-center justify-center font-display font-black text-[11px] ${
                   isDark ? 'bg-[#050812] text-white' : 'bg-white text-slate-900'
                 }`}
               >
                 M10
               </div>
             </div>
-            <div className="hidden xl:flex flex-col items-start leading-tight min-w-0">
+            <div
+              className={`flex-col items-start leading-tight min-w-0 ${
+                sidebarExpanded ? 'flex' : 'hidden lg:flex'
+              }`}
+            >
               <span
-                className={`font-display text-lg font-extrabold tracking-tight whitespace-nowrap ${
+                className={`font-display text-[15px] font-extrabold tracking-tight whitespace-nowrap ${
                   isDark ? 'text-white' : 'text-slate-900'
                 }`}
               >
                 Max10 AI
               </span>
               <span className="text-[10px] font-semibold text-emerald-600 dark:text-[#00f59b] whitespace-nowrap">
-                Gia sư Điểm 10 THCS
+                Gia sư Điểm 10
               </span>
             </div>
           </button>
 
-          <nav className="space-y-1.5" aria-label="Điều hướng chính Max10 AI">
-            {primaryTikTokTabs.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectNav(item.id)}
-                  className={`relative w-full h-11 rounded-2xl flex items-center justify-center xl:justify-start gap-3 px-3 text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    item.isCreateButton
-                      ? 'bg-slate-900 text-white hover:bg-slate-800 shadow-[3px_0_0_#FE2C55,-3px_0_0_#25F4EE]'
-                      : active
-                      ? isDark
-                        ? 'bg-white/10 text-white'
-                        : 'bg-slate-100 text-slate-900'
-                      : isDark
-                      ? 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+          {/* Expand/Collapse toggle visible strictly on iPad/Tablet (md..lg) */}
+          <button
+            type="button"
+            onClick={() => setTabletSidebarExpanded((v) => !v)}
+            className={`lg:hidden w-6 h-6 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+              isDark
+                ? 'bg-white/5 hover:bg-white/15 text-slate-300'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+            }`}
+            title={sidebarExpanded ? 'Thu gọn thanh bên' : 'Mở rộng thanh bên'}
+            aria-label={sidebarExpanded ? 'Thu gọn thanh bên' : 'Mở rộng thanh bên'}
+          >
+            {sidebarExpanded ? (
+              <ChevronLeft className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
+        {/* Scrollable Navigation List (fits 100% laptop height cleanly) */}
+        <nav
+          className="flex-1 min-h-0 overflow-y-auto tt-no-scrollbar space-y-1 pr-0.5"
+          aria-label="Điều hướng chính Max10 AI"
+        >
+          {sidebarPrimaryItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectNav(item.id)}
+                title={item.label}
+                className={`relative w-full h-9 rounded-xl flex items-center gap-2.5 px-2.5 text-[13px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  sidebarExpanded ? 'justify-start' : 'justify-center lg:justify-start'
+                } ${
+                  item.isCreateButton
+                    ? 'bg-slate-900 text-white hover:bg-slate-800 shadow-[2px_0_0_#FE2C55,-2px_0_0_#25F4EE]'
+                    : active
+                    ? isDark
+                      ? 'bg-white/12 text-white'
+                      : 'bg-sky-50 text-sky-900'
+                    : isDark
+                    ? 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                }`}
+              >
+                <Icon
+                  className={`w-[18px] h-[18px] shrink-0 ${
+                    active && !item.isCreateButton
+                      ? item.id === 'feed'
+                        ? 'text-[#FE2C55]'
+                        : 'text-sky-600 dark:text-sky-400'
+                      : ''
                   }`}
-                >
-                  <Icon
-                    className={`w-5 h-5 shrink-0 ${
-                      active && !item.isCreateButton ? 'text-[#FE2C55]' : ''
+                />
+                <span className={sidebarExpanded ? 'inline truncate' : 'hidden lg:inline truncate'}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+
+          <div className={`my-1.5 border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`} />
+
+          {sidebarSecondaryItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectNav(item.id)}
+                title={item.label}
+                className={`relative w-full h-9 rounded-xl flex items-center gap-2.5 px-2.5 text-[12.5px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  sidebarExpanded ? 'justify-start' : 'justify-center lg:justify-start'
+                } ${
+                  item.isAdminItem
+                    ? active
+                      ? 'bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-[#050814] shadow-xs'
+                      : 'bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100'
+                    : active
+                    ? isDark
+                      ? 'bg-white/12 text-white'
+                      : 'bg-indigo-50 text-indigo-900'
+                    : isDark
+                    ? 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <Icon className="w-[17px] h-[17px] shrink-0" />
+                <span className={sidebarExpanded ? 'inline truncate' : 'hidden lg:inline truncate'}>
+                  {item.label}
+                </span>
+                {typeof item.badge === 'number' && item.badge > 0 && (
+                  <span
+                    className={`min-w-[17px] h-[17px] px-1 rounded-full bg-[#FE2C55] text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums ${
+                      sidebarExpanded
+                        ? 'ml-auto'
+                        : 'absolute top-1 right-1 lg:static lg:ml-auto'
                     }`}
-                  />
-                  <span className="hidden xl:inline">{item.label}</span>
-                  {typeof item.badge === 'number' && item.badge > 0 && (
-                    <span className="absolute top-1.5 right-2 xl:static xl:ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-[#FE2C55] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                      {item.badge > 9 ? '9+' : item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                  >
+                    {item.badge > 9 ? '9+' : item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
 
-            <div className="my-2 border-t border-slate-200 dark:border-white/10" />
-
-            {secondaryNavItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectNav(item.id)}
-                  className={`relative w-full h-10 rounded-2xl flex items-center justify-center xl:justify-start gap-3 px-3 text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    item.isAdminItem
-                      ? active
-                        ? 'bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-[#050814] shadow-sm'
-                        : 'bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100'
-                      : active
-                      ? 'bg-emerald-50 border border-emerald-300 text-emerald-900'
-                      : isDark
-                      ? 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="hidden xl:inline">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Compact XP Status Card on Wide Desktop */}
+          {/* Compact XP / ADMIN Card */}
           <div
-            className={`hidden xl:block rounded-2xl p-3 border space-y-2 ${
+            className={`mt-2 rounded-xl p-2 border space-y-1.5 ${
+              sidebarExpanded ? 'block' : 'hidden lg:block'
+            } ${
               isDark
                 ? 'bg-white/[0.03] border-white/10'
                 : 'bg-slate-50 border-slate-200'
             }`}
           >
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-[11px] gap-1">
               <span className={isDark ? 'text-slate-400 font-semibold' : 'text-slate-600 font-semibold'}>
-                Điểm học tập
+                Điểm XP
               </span>
               <span className={`font-mono font-bold tabular-nums ${isDark ? 'text-[#00f59b]' : 'text-emerald-700'}`}>
-                {stats.totalXp.toLocaleString('vi-VN')} XP
+                {stats.totalXp.toLocaleString('vi-VN')}
               </span>
             </div>
+            <button
+              type="button"
+              onClick={onOpenSpin}
+              className={`w-full h-7 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                isDark
+                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              }`}
+            >
+              <RotateCw className="w-3 h-3" />
+              <span>Vòng quay XP</span>
+            </button>
             {isSupremeAdmin && (
               <div className={`pt-1 border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`}>
                 <FounderAdminBadge compact />
               </div>
             )}
           </div>
-        </div>
+        </nav>
 
-        {/* Bottom Theme Toggle, Reopen Welcome Page & Author Birthday Gift Shortcut (24/12) */}
-        <div className="flex flex-col items-center xl:items-stretch gap-2.5">
-          <div className="hidden xl:block">
+        {/* Compact Bottom Utility Cluster */}
+        <div
+          className={`shrink-0 pt-2 mt-1.5 border-t flex flex-col gap-1.5 ${
+            isDark ? 'border-white/10' : 'border-slate-200'
+          }`}
+        >
+          <div className={sidebarExpanded ? 'block' : 'hidden lg:block'}>
             <PWAInstallButton variant="sidebar" />
           </div>
-          <div className="xl:hidden flex justify-center">
-            <PWAInstallButton variant="header" className="w-full justify-center px-1.5" />
+          <div className={sidebarExpanded ? 'hidden' : 'lg:hidden flex justify-center'}>
+            <PWAInstallButton variant="header" className="w-full justify-center px-1" />
           </div>
-          <button
-            type="button"
-            onClick={() => setShowArchitectureModal(true)}
-            className={`w-full h-9 rounded-xl border flex items-center justify-center xl:justify-between gap-2 px-3 text-[11px] font-bold cursor-pointer transition-colors ${
-              isDark
-                ? 'bg-sky-500/10 border-sky-400/25 text-sky-200 hover:bg-sky-500/20'
-                : 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100/80'
+
+          <div
+            className={`grid gap-1 ${
+              sidebarExpanded ? 'grid-cols-2' : 'grid-cols-1 lg:grid-cols-2'
             }`}
-            title="Kiến trúc Hệ thống 4.0 (Báo cáo học thuật)"
           >
-            <span className="hidden xl:inline truncate">Kiến trúc 4.0</span>
-            <Layers className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-          </button>
-          {onOpenWelcomePage && (
             <button
               type="button"
-              onClick={onOpenWelcomePage}
-              className={`w-full h-9 rounded-xl border flex items-center justify-center xl:justify-between gap-2 px-3 text-[11px] font-bold cursor-pointer transition-colors ${
+              onClick={() => setShowArchitectureModal(true)}
+              className={`h-8 rounded-lg border flex items-center justify-center gap-1 px-2 text-[10.5px] font-bold cursor-pointer transition-colors ${
                 isDark
-                  ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-200 hover:bg-emerald-500/20'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/80'
+                  ? 'bg-sky-500/10 border-sky-400/25 text-sky-200 hover:bg-sky-500/20'
+                  : 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100/80'
               }`}
-              title="Xem lại trang giới thiệu Max10 AI"
+              title="Kiến trúc Hệ thống 4.0"
             >
-              <span className="hidden xl:inline truncate">Xem lại giới thiệu</span>
-              <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <Layers className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              <span className={sidebarExpanded ? 'inline truncate' : 'hidden lg:inline truncate'}>
+                KT 4.0
+              </span>
             </button>
-          )}
-          {onToggleTheme && (
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              className={`w-full h-10 rounded-xl border flex items-center justify-center xl:justify-between gap-2 px-3 text-xs font-bold cursor-pointer transition-colors ${
-                isDark
-                  ? 'bg-white/[0.04] border-white/10 text-amber-200 hover:bg-white/[0.08]'
-                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200/70'
-              }`}
-              title={isDark ? 'Chuyển sang Giao diện Sáng' : 'Chuyển sang Giao diện Tối'}
-            >
-              <span className="hidden xl:inline">{isDark ? 'Chế độ Tối' : 'Chế độ Sáng'}</span>
-              {isDark ? <Moon className="w-4 h-4 text-sky-300" /> : <Sun className="w-4 h-4 text-amber-500" />}
-            </button>
-          )}
-          <div className="flex items-center justify-center xl:justify-between gap-2 px-1">
-            <span className={`hidden xl:inline text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              Noel 24/12
-            </span>
+
+            {onOpenWelcomePage && (
+              <button
+                type="button"
+                onClick={onOpenWelcomePage}
+                className={`h-8 rounded-lg border flex items-center justify-center gap-1 px-2 text-[10.5px] font-bold cursor-pointer transition-colors ${
+                  isDark
+                    ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-200 hover:bg-emerald-500/20'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/80'
+                }`}
+                title="Xem lại trang giới thiệu"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className={sidebarExpanded ? 'inline truncate' : 'hidden lg:inline truncate'}>
+                  Giới thiệu
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div
+            className={`flex items-center gap-1.5 ${
+              sidebarExpanded ? 'justify-between' : 'flex-col lg:flex-row lg:justify-between'
+            }`}
+          >
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className={`h-8 rounded-lg border flex items-center justify-center gap-1.5 px-2 text-[11px] font-bold cursor-pointer transition-colors ${
+                  sidebarExpanded ? 'flex-1' : 'w-full lg:flex-1'
+                } ${
+                  isDark
+                    ? 'bg-white/[0.05] border-white/10 text-amber-200 hover:bg-white/[0.1]'
+                    : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200/70'
+                }`}
+                title={isDark ? 'Chuyển sang Giao diện Sáng' : 'Chuyển sang Giao diện Tối'}
+              >
+                {isDark ? <Moon className="w-3.5 h-3.5 text-sky-300 shrink-0" /> : <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                <span className={sidebarExpanded ? 'inline truncate' : 'hidden lg:inline truncate'}>
+                  {isDark ? 'Tối' : 'Sáng'}
+                </span>
+              </button>
+            )}
             <BirthdayGiftButton onClick={onOpenBirthdayGift} isDark={isDark} />
           </div>
-          <div className={`hidden xl:block text-[11px] px-1 truncate ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = toggleHolidayEffects();
+              notify(next ? 'Đã bật hiệu ứng lễ hội.' : 'Đã tắt hiệu ứng lễ hội.');
+            }}
+            className={`w-full h-7 rounded-lg border flex items-center justify-center gap-1.5 px-2 text-[10.5px] font-bold cursor-pointer transition-colors ${
+              holidayState.effectsEnabled
+                ? isDark
+                  ? 'bg-rose-500/15 border-rose-400/30 text-rose-200 hover:bg-rose-500/25'
+                  : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100/80'
+                : isDark
+                ? 'bg-white/[0.04] border-white/10 text-slate-400 hover:bg-white/[0.08]'
+                : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200/70'
+            }`}
+            title="Bật/tắt nhanh hiệu ứng lễ hội"
+          >
+            <Sparkles className="w-3 h-3 shrink-0" />
+            <span className={sidebarExpanded ? 'inline truncate' : 'hidden lg:inline truncate'}>
+              Lễ hội: {holidayState.effectsEnabled ? 'BẬT' : 'TẮT'}
+            </span>
+          </button>
+
+          <div
+            className={`text-[10px] px-1 truncate text-center ${
+              sidebarExpanded ? 'block' : 'hidden lg:block'
+            } ${isDark ? 'text-slate-500' : 'text-slate-500'}`}
+          >
             Tác giả: Mạc Khánh Duy
           </div>
         </div>
       </aside>
 
+      {/* Mobile Slide-in Navigation Drawer (opened via ☰ in top bar) */}
+      {mobileMenuOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-[10050] bg-slate-950/55 backdrop-blur-xs flex"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <aside
+            onClick={(e) => e.stopPropagation()}
+            className={`w-[270px] max-w-[82vw] h-full flex flex-col border-r shadow-2xl p-3 gap-2.5 overflow-y-auto ${
+              isDark
+                ? 'bg-[#070b15] border-white/10 text-slate-100'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-white/10">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-[#00c982] via-[#0ea5e9] to-[#3b82f6] p-[1.5px] shrink-0">
+                  <div className={`w-full h-full rounded-[6.5px] flex items-center justify-center font-display font-black text-[11px] ${isDark ? 'bg-[#050812] text-white' : 'bg-white text-slate-900'}`}>
+                    M10
+                  </div>
+                </div>
+                <div className="leading-tight min-w-0">
+                  <div className="font-display text-sm font-extrabold truncate">Max10 AI</div>
+                  <div className="text-[10px] font-semibold text-emerald-600 dark:text-[#00f59b] truncate">
+                    Gia sư Điểm 10 THCS
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+                aria-label="Đóng menu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* XP Summary & Spin inside Drawer */}
+            <div className={`rounded-xl p-2.5 border space-y-2 ${isDark ? 'bg-white/[0.04] border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">Điểm học tập</span>
+                <span className="font-mono font-extrabold text-emerald-600 dark:text-[#00f59b] tabular-nums">
+                  {stats.totalXp.toLocaleString('vi-VN')} XP
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenSpin();
+                }}
+                className="w-full h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span>Mở Vòng quay may mắn</span>
+              </button>
+              {isSupremeAdmin && (
+                <div className="pt-1 border-t border-slate-200 dark:border-white/10">
+                  <FounderAdminBadge compact />
+                </div>
+              )}
+            </div>
+
+            {/* Secondary Destinations (Shop, Inbox, Admin) */}
+            <div className="space-y-1">
+              <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Tiện ích &amp; Cộng đồng
+              </div>
+              {sidebarSecondaryItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectNav(item.id)}
+                    className={`w-full h-10 rounded-xl flex items-center gap-2.5 px-3 text-sm font-bold cursor-pointer ${
+                      item.isAdminItem
+                        ? 'bg-amber-50 border border-amber-300 text-amber-800'
+                        : active
+                        ? isDark
+                          ? 'bg-white/15 text-white'
+                          : 'bg-sky-50 text-sky-900'
+                        : isDark
+                        ? 'text-slate-200 hover:bg-white/10'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                    {typeof item.badge === 'number' && item.badge > 0 && (
+                      <span className="ml-auto min-w-[20px] h-[20px] px-1 rounded-full bg-[#FE2C55] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                        {item.badge > 9 ? '9+' : item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Utilities: Install App, Architecture 4.0, Welcome, Theme, Noel Gift */}
+            <div className="mt-auto pt-2 border-t border-slate-200 dark:border-white/10 space-y-2">
+              <PWAInstallButton variant="sidebar" />
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setShowArchitectureModal(true);
+                  }}
+                  className={`h-9 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer ${
+                    isDark
+                      ? 'bg-sky-500/10 border-sky-400/25 text-sky-200'
+                      : 'bg-sky-50 border-sky-200 text-sky-800'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5 text-sky-500" />
+                  <span>KT 4.0</span>
+                </button>
+                {onOpenWelcomePage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenWelcomePage();
+                    }}
+                    className={`h-9 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer ${
+                      isDark
+                        ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-200'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Giới thiệu</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                {onToggleTheme && (
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    className={`flex-1 h-9 rounded-xl border flex items-center justify-center gap-2 text-xs font-bold cursor-pointer ${
+                      isDark
+                        ? 'bg-white/[0.06] border-white/10 text-amber-200'
+                        : 'bg-slate-100 border-slate-200 text-slate-800'
+                    }`}
+                  >
+                    {isDark ? <Moon className="w-4 h-4 text-sky-300" /> : <Sun className="w-4 h-4 text-amber-500" />}
+                    <span>{isDark ? 'Chế độ Tối' : 'Chế độ Sáng'}</span>
+                  </button>
+                )}
+                <BirthdayGiftButton
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenBirthdayGift();
+                  }}
+                  isDark={isDark}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = toggleHolidayEffects();
+                  notify(next ? 'Đã bật hiệu ứng lễ hội.' : 'Đã tắt hiệu ứng lễ hội.');
+                }}
+                className={`w-full h-9 rounded-xl border flex items-center justify-center gap-2 text-xs font-bold cursor-pointer transition-colors ${
+                  holidayState.effectsEnabled
+                    ? isDark
+                      ? 'bg-rose-500/15 border-rose-400/30 text-rose-200'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                    : isDark
+                    ? 'bg-white/[0.05] border-white/10 text-slate-400'
+                    : 'bg-slate-100 border-slate-200 text-slate-600'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Hiệu ứng lễ hội: {holidayState.effectsEnabled ? 'BẬT' : 'TẮT'}</span>
+              </button>
+              <div className="text-[10.5px] text-center text-slate-500">
+                Tác giả: Mạc Khánh Duy
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* Main Content Area (with optional Server-Wide Marquee Banner on top) */}
       <div className="relative flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
         {visibleBanner && (
           <div
-            className={`shrink-0 h-9 px-3 flex items-center gap-2 overflow-hidden border-b z-30 ${
+            className={`shrink-0 h-8 px-3 flex items-center gap-2 overflow-hidden border-b z-30 ${
               visibleBanner.severity === 'celebration'
                 ? 'bg-gradient-to-r from-emerald-900 via-rose-900 to-amber-900 border-amber-400/50 text-amber-100'
                 : visibleBanner.severity === 'info'
@@ -1209,7 +1633,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
                 : 'bg-gradient-to-r from-rose-950 via-orange-950 to-amber-950 border-amber-400/50 text-amber-100'
             }`}
           >
-            <Megaphone className="w-4 h-4 text-amber-300 shrink-0 animate-pulse" />
+            <Megaphone className="w-3.5 h-3.5 text-amber-300 shrink-0 animate-pulse" />
             <div className="flex-1 min-w-0 overflow-hidden">
               <div className="animate-max10-marquee text-xs font-bold">
                 👑 [{visibleBanner.authorName}] {visibleBanner.content}
@@ -1226,52 +1650,32 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
           </div>
         )}
 
-        {/* Live AI Telemetry Bar 4.0 */}
+        {/* Horizontally Scrollable Top Status Bar + Mobile ☰ Drawer Button */}
         <LiveAiTelemetryBar
           isDark={isDark}
           onOpenArchitecture={() => setShowArchitectureModal(true)}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          unreadCount={unreadCount}
         />
 
-        <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
-          {/* Mobile floating Theme Toggle + 24/12 Gift Button in top-right corner */}
-          {activeTab !== 'inbox' && (
-            <div className="md:hidden fixed top-3 right-3 z-30 flex items-center gap-1.5">
-              {onOpenWelcomePage && (
-                <button
-                  type="button"
-                  onClick={onOpenWelcomePage}
-                  className={`w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shadow-xs ${
-                    isDark
-                      ? 'bg-[#0b1224]/90 border-emerald-400/30 text-emerald-300'
-                      : 'bg-white/95 border-emerald-200 text-emerald-600'
-                  }`}
-                  title="Xem lại giới thiệu"
-                  aria-label="Xem lại trang giới thiệu Max10 AI"
-                >
-                  <Sparkles className="w-4 h-4" />
-                </button>
-              )}
-              {onToggleTheme && (
-                <button
-                  type="button"
-                  onClick={onToggleTheme}
-                  className={`w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shadow-xs ${
-                    isDark
-                      ? 'bg-[#0b1224]/90 border-white/15 text-sky-300'
-                      : 'bg-white/95 border-slate-200 text-amber-500'
-                  }`}
-                  aria-label={isDark ? 'Chuyển sang Giao diện Sáng' : 'Chuyển sang Giao diện Tối'}
-                >
-                  {isDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-                </button>
-              )}
-              <BirthdayGiftButton onClick={onOpenBirthdayGift} isDark={isDark} />
-            </div>
-          )}
+        {/* Automatic Vietnam Holiday Event Banner */}
+        {holidayState.holiday && activeHolidayKey !== dismissedHolidayKey && (
+          <HolidayEventBanner
+            holiday={holidayState.holiday}
+            isPreview={holidayState.isPreview}
+            onAction={handleHolidayAction}
+            onDismiss={() => setDismissedHolidayKey(activeHolidayKey)}
+            onExitPreview={() => {
+              setPreviewHoliday(null);
+              notify('Đã quay về sự kiện tự động theo lịch thực.');
+            }}
+          />
+        )}
 
+        <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
           {/* 1. TAB 1 - TRANG CHỦ: TikTok Vertical Light Feed (Video/Ảnh học tập) */}
           {activeTab === 'feed' && (
-            <div className="w-full h-full overflow-hidden pb-[64px] md:pb-0 bg-[#f8fafc]">
+            <div className="w-full h-full overflow-hidden pb-[60px] md:pb-0 bg-[#f8fafc]">
               <TikTokFeedView
                 posts={posts}
                 follows={follows}
@@ -1388,6 +1792,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
                 totalXp={stats.totalXp}
                 userPlan={effectivePlan}
                 onJumpToHomeFeed={() => setShowCommunityFeedOverlay(true)}
+                isDark={isDark}
               />
             )
           )}
@@ -1480,12 +1885,16 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
         </main>
       </div>
 
-      {/* Mobile 5-Tab TikTok Bottom Navigation Bar (Light White Theme) */}
+      {/* Mobile 5-Tab Bottom Navigation Bar (Trang chủ · Gia sư AI · Đăng bài + · Mini Game · Hồ sơ) */}
       <nav
-        aria-label="Điều hướng TikTok 5 tab"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 pb-[env(safe-area-inset-bottom)] bg-white/95 backdrop-blur-xl border-t border-slate-200 grid grid-cols-5 items-center px-1 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+        aria-label="Điều hướng di động 5 tab"
+        className={`md:hidden fixed bottom-0 inset-x-0 z-30 h-[60px] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl border-t grid grid-cols-5 items-center px-1 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] ${
+          isDark
+            ? 'bg-[#070b15]/95 border-white/10'
+            : 'bg-white/95 border-slate-200'
+        }`}
       >
-        {primaryTikTokTabs.map((item) => {
+        {sidebarPrimaryItems.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
 
@@ -1521,22 +1930,23 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
               type="button"
               onClick={() => handleSelectNav(item.id)}
               className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] cursor-pointer transition-colors ${
-                active ? 'text-slate-950' : 'text-slate-500 hover:text-slate-800'
+                active
+                  ? isDark
+                    ? 'text-white'
+                    : 'text-slate-950'
+                  : isDark
+                  ? 'text-slate-400 hover:text-white'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <Icon
                 className={`w-5 h-5 ${
-                  active ? 'text-slate-950 stroke-[2.4]' : 'stroke-[1.9]'
-                }`}
+                  active ? 'stroke-[2.4]' : 'stroke-[1.9]'
+                } ${active && item.id === 'home' ? 'text-sky-600 dark:text-sky-400' : ''}`}
               />
               <span className={`text-[10px] whitespace-nowrap ${active ? 'font-extrabold' : 'font-semibold'}`}>
                 {item.label}
               </span>
-              {typeof item.badge === 'number' && item.badge > 0 && (
-                <span className="absolute top-1 right-4 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FE2C55] text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
-                  {item.badge > 9 ? '9+' : item.badge}
-                </span>
-              )}
             </button>
           );
         })}
@@ -1547,7 +1957,7 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
         <TikTokLivestreamModal
           room={activeLiveRoom}
           currentUserId={currentUserId}
-          currentUserName={displayName}
+          currentUserName={appearance.displayNameOverride || displayName}
           currentUserAvatar={avatarSrc}
           currentUserXp={stats.totalXp}
           localStream={activeLiveRoom.hostId === currentUserId ? localLiveStream : null}
@@ -1558,7 +1968,10 @@ export const TikTokAppShell: React.FC<TikTokAppShellProps> = ({
           onSendLike={handleSendLiveLike}
           onSendGift={handleSendLiveGift}
           onClaimLiveReward={handleClaimLiveReward}
+          onPinComment={handlePinLiveComment}
+          onDeleteComment={handleDeleteLiveComment}
           onAskAi={handleAskAiWithTracking}
+          onNotify={notify}
         />
       )}
 

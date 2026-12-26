@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   UserPlus,
   Users,
@@ -57,12 +57,20 @@ import {
   spendXp,
 } from '../../data/tiktokHubStore';
 import { FounderAdminBadge, FounderCrownAvatar } from './AdminIdentityBadge';
-import { GroupChatStudio } from '../chatgpt/GroupChatStudio';
+const GroupChatStudio = lazy(() =>
+  import('../chatgpt/GroupChatStudio').then((m) => ({ default: m.GroupChatStudio }))
+);
 import { TikTokFeedView } from './TikTokFeedView';
 import { BubblePickerModal } from './BubblePickerModal';
 import { GradeLevel } from '../../types';
 import { UserAccount } from '../../types/auth';
 import { soundEffects } from '../../utils/soundEffects';
+import { ChatBubbleFrame } from './ChatBubbleFrame';
+import {
+  APPEARANCE_UPDATED_EVENT,
+  getLightReadableNameColor,
+  loadUserAppearance,
+} from '../../utils/appearanceSync';
 
 interface TikTokInboxViewProps {
   stories: SocialStoryItem[];
@@ -100,6 +108,7 @@ interface TikTokInboxViewProps {
   onJumpToHomeFeed: () => void;
   isSupremeAdmin?: boolean;
   adminToken?: string | null;
+  isDark?: boolean;
 }
 
 function getInitial(name: string): string {
@@ -159,6 +168,7 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
   onJumpToHomeFeed,
   isSupremeAdmin = false,
   adminToken = null,
+  isDark = false,
 }) => {
   const effectivePlan: 'free' | 'plus' | 'premium' =
     userPlan ||
@@ -293,6 +303,14 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
     (activeConvId && inventory.chatBubbleOverrides?.[activeConvId]) ||
     inventory.activeBubbleStyle ||
     'rounded';
+  const [appearance, setAppearance] = useState(() => loadUserAppearance());
+
+  useEffect(() => {
+    const sync = () => setAppearance(loadUserAppearance());
+    sync();
+    window.addEventListener(APPEARANCE_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(APPEARANCE_UPDATED_EVENT, sync);
+  }, []);
 
   // Fetch Inbox data from server (strictly mutual friends only)
   const fetchInbox = useCallback(async () => {
@@ -627,8 +645,10 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           senderId: currentUserId,
-          senderName: currentUserName,
+          senderName: appearance.displayNameOverride || currentUserName,
+          senderNameColor: appearance.nameColor,
           senderAvatar: currentUserAvatar,
+          bubbleId: activeBubbleSkin,
           content: textToSend,
           imageUrl: imgToSend || undefined,
         }),
@@ -1006,19 +1026,27 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
           </span>
         </div>
         <div className="flex-1 min-h-0 overflow-hidden">
-          <GroupChatStudio
-            currentGrade={currentGrade}
-            userName={currentUserName}
-            currentUser={currentUser}
-            isDark={true}
-            onOpenAuthModal={onOpenAuthModal}
-            onLoginSuccess={onLoginSuccess}
-            onLogout={onLogout}
-            userAvatar={currentUser?.avatar}
-            onOpenAvatarModal={onOpenAvatarModal}
-            onSwitchToChat={onSwitchToTutor}
-            onOpenPricingModal={onOpenShop}
-          />
+          <Suspense
+            fallback={
+              <div className="w-full h-full flex items-center justify-center text-slate-400 text-sm">
+                Đang tải phòng cộng đồng...
+              </div>
+            }
+          >
+            <GroupChatStudio
+              currentGrade={currentGrade}
+              userName={currentUserName}
+              currentUser={currentUser}
+              isDark={true}
+              onOpenAuthModal={onOpenAuthModal}
+              onLoginSuccess={onLoginSuccess}
+              onLogout={onLogout}
+              userAvatar={currentUser?.avatar}
+              onOpenAvatarModal={onOpenAvatarModal}
+              onSwitchToChat={onSwitchToTutor}
+              onOpenPricingModal={onOpenShop}
+            />
+          </Suspense>
         </div>
       </div>
     );
@@ -1326,10 +1354,23 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
                             ? 'text-emerald-700'
                             : isAdminMsg
                             ? 'text-amber-700'
-                            : 'text-slate-600'
+                            : ''
                         }`}
+                        style={
+                          !isAiCard && !isAdminMsg
+                            ? {
+                                color: getLightReadableNameColor(
+                                  isMine ? appearance.nameColor : m.senderNameColor
+                                ),
+                              }
+                            : undefined
+                        }
                       >
-                        {isAiCard ? '✨ Max10 AI' : m.senderName}
+                        {isAiCard
+                          ? '✨ Max10 AI'
+                          : isMine
+                          ? appearance.displayNameOverride || m.senderName
+                          : m.senderName}
                       </span>
                       {isAdminMsg && <FounderAdminBadge compact />}
                       <span className="text-[10px] text-slate-400">
@@ -1338,16 +1379,11 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
                     </div>
                   )}
 
-                  <div
-                    className={`max-w-[85%] sm:max-w-[72%] px-3.5 py-2.5 text-sm leading-relaxed break-words transition-all shadow-xs ${
-                      isAdminMsg
-                        ? 'rounded-2xl rounded-br-[6px] bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 border-2 border-amber-400 text-amber-950'
-                        : isMine
-                        ? `${activeBubbleDef.previewClass} rounded-br-[6px]`
-                        : isAiCard
-                        ? 'rounded-2xl rounded-bl-[6px] bg-emerald-50 border border-emerald-200 text-emerald-950'
-                        : 'rounded-2xl rounded-bl-[6px] bg-white border border-slate-200 text-slate-900'
-                    }`}
+                  <ChatBubbleFrame
+                    bubbleId={m.bubbleId || 'rounded'}
+                    isMine={isMine}
+                    isAdminMsg={isAdminMsg}
+                    isAiCard={isAiCard}
                   >
                     {m.imageUrl && (
                       <img
@@ -1359,7 +1395,7 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
                     {m.content && (
                       <p className="whitespace-pre-wrap">{m.content}</p>
                     )}
-                  </div>
+                  </ChatBubbleFrame>
 
                   {/* Quick Emoji Reactions + Admin Delete */}
                   <div
@@ -1691,29 +1727,71 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
   // RENDER: TIKTOK VERTICAL INBOX LIST VIEW (DEFAULT)
   // =========================================================================
   return (
-    <div className="w-full h-full flex flex-col bg-white text-slate-900 overflow-hidden pb-[64px] md:pb-0">
-      {/* Top TikTok Inbox Header (Light Mode) */}
-      <header className="shrink-0 bg-white/95 backdrop-blur-xl border-b border-slate-200 px-3 sm:px-5 pt-3 pb-2.5 space-y-2.5 shadow-xs">
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setShowAddFriendModal(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
-            title="Thêm bạn bè"
-          >
-            <UserPlus className="w-4 h-4 text-sky-600" />
-            <span className="hidden sm:inline">Thêm bạn</span>
-          </button>
+    <div
+      className={`w-full h-full flex flex-col overflow-hidden pb-[64px] md:pb-0 transition-colors ${
+        isDark ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900'
+      }`}
+    >
+      {/* Top TikTok Inbox Header (Adaptive Light/Dark Mode with Centered Max10 AI Branding) */}
+      <header
+        className={`shrink-0 backdrop-blur-xl border-b px-3 sm:px-5 pt-2.5 pb-2.5 space-y-2.5 shadow-xs transition-colors ${
+          isDark
+            ? 'bg-slate-900/95 border-indigo-400/20'
+            : 'bg-white/95 border-blue-100'
+        }`}
+      >
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <div className="justify-self-start flex items-center">
+            <button
+              type="button"
+              onClick={() => setShowAddFriendModal(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                isDark
+                  ? 'bg-slate-800/80 hover:bg-slate-700/80 border-indigo-400/25 text-slate-100'
+                  : 'bg-blue-50/80 hover:bg-blue-100/80 border-blue-200/80 text-slate-800'
+              }`}
+              title="Thêm bạn bè"
+            >
+              <UserPlus className={`w-4 h-4 ${isDark ? 'text-sky-400' : 'text-blue-600'}`} />
+              <span className="hidden sm:inline">Thêm bạn</span>
+            </button>
+          </div>
 
-          <h1 className="font-display text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
-            Hộp thư
-          </h1>
+          {/* Official Centered Max10 AI Brand Emblem */}
+          <div className="justify-self-center flex flex-col items-center justify-center gap-1 select-none py-0.5">
+            <div
+              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full p-[2px] bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-500 shadow-md ${
+                isDark
+                  ? 'shadow-blue-500/35 ring-2 ring-sky-300/25'
+                  : 'shadow-blue-500/25 ring-2 ring-blue-100/90'
+              }`}
+            >
+              <img
+                src="/max10-avatar.jpg"
+                alt="Max10 AI"
+                className="w-full h-full rounded-full object-cover bg-white"
+              />
+            </div>
+            <h1
+              className={`font-display text-xs sm:text-[13px] font-extrabold leading-none tracking-tight whitespace-nowrap ${
+                isDark
+                  ? 'bg-gradient-to-r from-sky-300 via-blue-300 to-indigo-300 bg-clip-text text-transparent'
+                  : 'bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 bg-clip-text text-transparent'
+              }`}
+            >
+              Max10 AI
+            </h1>
+          </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="justify-self-end flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowStartLiveModal(true)}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
+              className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                isDark
+                  ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/30 text-rose-300'
+                  : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-600'
+              }`}
               title="Mở phòng học trực tiếp / phát LIVE"
             >
               <Radio className="w-3.5 h-3.5 animate-pulse" />
@@ -1722,7 +1800,11 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
             <button
               type="button"
               onClick={() => setShowCreateGroupModal(true)}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
+              className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                isDark
+                  ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-400/30 text-indigo-200'
+                  : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
+              }`}
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Nhóm</span>
@@ -1733,7 +1815,11 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
                 setShowSearch((v) => !v);
                 if (showSearch) setSearchQuery('');
               }}
-              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition-colors"
+              className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                isDark
+                  ? 'bg-slate-800/80 hover:bg-slate-700/80 border-indigo-400/25 text-slate-200'
+                  : 'bg-blue-50/80 hover:bg-blue-100/80 border-blue-200/80 text-slate-700'
+              }`}
               aria-label="Tìm kiếm bạn bè hoặc nhóm chat"
             >
               <Search className="w-4 h-4" />
@@ -1741,7 +1827,7 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
             <button
               type="button"
               onClick={() => setShowAddFriendModal(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap transition-colors shadow-xs"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-105 text-white text-xs font-bold cursor-pointer whitespace-nowrap transition-all shadow-xs"
               title="Tạo trò chuyện mới"
               aria-label="Tạo trò chuyện mới"
             >
@@ -1752,14 +1838,24 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
         </div>
 
         {/* Compact 3-Tab Switcher inside Hộp thư: Tin nhắn | Video Bạn bè | Khám phá & LIVE */}
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 border border-slate-200">
+        <div
+          className={`grid grid-cols-3 gap-1.5 p-1 rounded-2xl border ${
+            isDark
+              ? 'bg-slate-800/70 border-indigo-400/20'
+              : 'bg-blue-50/70 border-blue-100'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setInboxSection('messages')}
             className={`h-8 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
               inboxSection === 'messages'
-                ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
-                : 'text-slate-600 hover:text-slate-900'
+                ? isDark
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-white text-blue-900 shadow-xs border border-blue-200/80'
+                : isDark
+                ? 'text-slate-300 hover:text-white'
+                : 'text-slate-600 hover:text-blue-900'
             }`}
           >
             <span>Tin nhắn</span>
@@ -1769,8 +1865,12 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
             onClick={() => setInboxSection('friends_video')}
             className={`h-8 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
               inboxSection === 'friends_video'
-                ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
-                : 'text-slate-600 hover:text-slate-900'
+                ? isDark
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-white text-blue-900 shadow-xs border border-blue-200/80'
+                : isDark
+                ? 'text-slate-300 hover:text-white'
+                : 'text-slate-600 hover:text-blue-900'
             }`}
           >
             <Film className="w-3.5 h-3.5 shrink-0" />
@@ -1781,8 +1881,10 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
             onClick={() => setInboxSection('discover_live')}
             className={`h-8 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
               inboxSection === 'discover_live'
-                ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white shadow-xs'
+                : isDark
+                ? 'text-slate-300 hover:text-white'
+                : 'text-slate-600 hover:text-blue-900'
             }`}
           >
             <Compass className="w-3.5 h-3.5 shrink-0" />
@@ -1797,7 +1899,13 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
 
         {/* Toggleable Live Search Input */}
         {inboxSection === 'messages' && showSearch && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-slate-100 border border-slate-200 focus-within:bg-white focus-within:border-sky-400">
+          <div
+            className={`flex items-center gap-2 px-3 py-2 rounded-2xl border ${
+              isDark
+                ? 'bg-slate-800/80 border-indigo-400/25 focus-within:border-sky-400'
+                : 'bg-slate-100 border-slate-200 focus-within:bg-white focus-within:border-blue-400'
+            }`}
+          >
             <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -1805,7 +1913,9 @@ export const TikTokInboxView: React.FC<TikTokInboxViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm tên bạn bè, nhóm chat..."
-              className="flex-1 bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
+              className={`flex-1 bg-transparent text-sm placeholder-slate-400 focus:outline-none ${
+                isDark ? 'text-slate-100' : 'text-slate-900'
+              }`}
             />
             {searchQuery && (
               <button

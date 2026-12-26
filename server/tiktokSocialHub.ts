@@ -63,8 +63,10 @@ export interface LivestreamComment {
   id: string;
   userId: string;
   userName: string;
+  userNameColor?: string;
   userAvatar?: string;
   content: string;
+  pinned?: boolean;
   createdAt: number;
 }
 
@@ -72,6 +74,7 @@ export interface LivestreamRoom {
   id: string;
   hostId: string;
   hostName: string;
+  hostNameColor?: string;
   hostAvatar?: string;
   title: string;
   subjectTag: string;
@@ -80,6 +83,7 @@ export interface LivestreamRoom {
   viewerIds: string[];
   likeCount: number;
   comments: LivestreamComment[];
+  pinnedCommentId?: string;
   startedAt: number;
   endedAt?: number;
 }
@@ -116,7 +120,9 @@ export interface InboxMessage {
   conversationId: string;
   senderId: string;
   senderName: string;
+  senderNameColor?: string;
   senderAvatar?: string;
+  bubbleId?: string;
   content: string;
   imageUrl?: string;
   isAi?: boolean;
@@ -944,6 +950,7 @@ export function registerTiktokSocialHubRoutes(
       id: safeId("live"),
       hostId,
       hostName,
+      hostNameColor: typeof body.hostNameColor === "string" && /^#[0-9a-fA-F]{6}$/.test(body.hostNameColor) ? body.hostNameColor : undefined,
       hostAvatar: typeof body.hostAvatar === "string" ? body.hostAvatar : undefined,
       title,
       subjectTag: subjectTag.startsWith("#") ? subjectTag : `#${subjectTag}`,
@@ -1014,6 +1021,7 @@ export function registerTiktokSocialHubRoutes(
       id: safeId("lcmt"),
       userId,
       userName,
+      userNameColor: typeof req.body?.userNameColor === "string" && /^#[0-9a-fA-F]{6}$/.test(req.body.userNameColor) ? req.body.userNameColor : undefined,
       userAvatar: typeof req.body?.userAvatar === "string" ? req.body.userAvatar : undefined,
       content,
       createdAt: Date.now(),
@@ -1024,6 +1032,43 @@ export function registerTiktokSocialHubRoutes(
 
     broadcastAll({ type: "hub:live_comment", roomId, comment });
     res.json({ success: true, comment });
+  });
+
+  app.post("/api/social-hub/live/:id/comment/:commentId/pin", (req, res) => {
+    const roomId = String(req.params.id || "");
+    const commentId = String(req.params.commentId || "");
+    const actorId = String(req.body?.actorId || "").trim();
+    const db = loadHubDb();
+    const room = db.livestreams.find((l) => l.id === roomId && l.isLive);
+    if (!room) return res.status(404).json({ success: false, error: "Phiên Live đã kết thúc" });
+    if (actorId && actorId !== room.hostId && actorId !== ADMIN_FOUNDER_ID) {
+      return res.status(403).json({ success: false, error: "Chỉ chủ phòng mới có quyền ghim bình luận." });
+    }
+    const nextPinned = room.pinnedCommentId === commentId ? undefined : commentId;
+    room.pinnedCommentId = nextPinned;
+    room.comments.forEach((c) => {
+      c.pinned = c.id === nextPinned;
+    });
+    saveHubDb(db);
+    broadcastAll({ type: "hub:live_updated", room });
+    res.json({ success: true, room, pinnedCommentId: nextPinned || null });
+  });
+
+  app.delete("/api/social-hub/live/:id/comment/:commentId", (req, res) => {
+    const roomId = String(req.params.id || "");
+    const commentId = String(req.params.commentId || "");
+    const actorId = String(req.body?.actorId || req.query?.actorId || "").trim();
+    const db = loadHubDb();
+    const room = db.livestreams.find((l) => l.id === roomId);
+    if (!room) return res.status(404).json({ success: false, error: "Không tìm thấy phòng Live" });
+    if (actorId && actorId !== room.hostId && actorId !== ADMIN_FOUNDER_ID) {
+      return res.status(403).json({ success: false, error: "Chỉ chủ phòng mới có quyền xóa bình luận." });
+    }
+    room.comments = room.comments.filter((c) => c.id !== commentId);
+    if (room.pinnedCommentId === commentId) room.pinnedCommentId = undefined;
+    saveHubDb(db);
+    broadcastAll({ type: "hub:live_updated", room });
+    res.json({ success: true, room });
   });
 
   app.post("/api/social-hub/live/:id/like", (req, res) => {
@@ -1555,7 +1600,9 @@ export function registerTiktokSocialHubRoutes(
       conversationId: convId,
       senderId,
       senderName,
+      senderNameColor: typeof body.senderNameColor === "string" && /^#[0-9a-fA-F]{6}$/.test(body.senderNameColor) ? body.senderNameColor : undefined,
       senderAvatar: typeof body.senderAvatar === "string" ? body.senderAvatar : undefined,
+      bubbleId: typeof body.bubbleId === "string" && body.bubbleId.trim() ? body.bubbleId.trim().slice(0, 40) : undefined,
       content,
       imageUrl,
       isAi,

@@ -543,6 +543,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
     const isImg =
       file.type.startsWith('image/') ||
       /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(file.name);
+    const isAllowedDoc = /\.(pdf|docx?|txt|md|csv|json|js|ts|tsx|jsx|py|html|css|sql|log)$/i.test(
+      file.name
+    );
+
+    if (!isImg && !isAllowedDoc) {
+      showToast('Định dạng chưa hỗ trợ. Vui lòng chọn ảnh, PDF, DOCX hoặc TXT.');
+      e.target.value = '';
+      return;
+    }
+
+    const mimeFallback = isImg
+      ? 'image/png'
+      : /\.docx$/i.test(file.name)
+      ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      : /\.pdf$/i.test(file.name)
+      ? 'application/pdf'
+      : 'text/plain';
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -550,7 +567,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const base64Data = result.includes(',') ? result.split(',')[1] : '';
       setAttachedImage({
         data: base64Data,
-        mimeType: file.type || (isImg ? 'image/png' : 'text/plain'),
+        mimeType: file.type || mimeFallback,
         previewUrl: isImg ? result : '',
         name: file.name,
         isImage: isImg,
@@ -965,7 +982,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     <div
       className={`select-text transition-all ${
         isFullscreen
-          ? 'fixed inset-0 z-[999999] h-screen w-screen bg-[#f4f6f9] dark:bg-slate-950 overflow-hidden flex flex-col'
+          ? 'fixed inset-0 z-[999999] h-dvh w-screen bg-[#f4f6f9] dark:bg-slate-950 overflow-hidden flex flex-col'
           : 'flex-1 flex flex-col h-full overflow-hidden relative'
       }`}
     >
@@ -974,7 +991,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         type="file"
         ref={fileInputRef}
         onChange={handleImageSelect}
-        accept="image/*,.pdf,.txt,.md,.csv,.json,.js,.ts,.tsx,.jsx,.py,.html,.css,.sql,.log"
+        accept="image/*,.pdf,.docx,.txt,.md,.csv,.json,.js,.ts,.tsx,.jsx,.py,.html,.css,.sql,.log"
         className="hidden"
       />
 
@@ -2852,7 +2869,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         ? 'bg-slate-900/80 border-white/10 text-slate-300 hover:bg-white/[0.08]'
                         : 'bg-white border-slate-200 text-slate-700 hover:bg-emerald-50'
                     }`}
-                    title="Chế độ mặc định: Giải bài tập chi tiết từng bước Toán, Văn, Anh, Lý, Hóa, Sinh, Sử, Địa (lớp 6–9) + LaTeX + Cảnh báo bẫy đề thi"
+                    title="Chế độ mặc định: Giải bài tập chi tiết từng bước đủ 10 môn Toán, Văn, Anh, Lý, Hóa, Sinh, Sử, Địa, Tin, GDCD (lớp 6–9) + LaTeX + Cảnh báo bẫy đề thi"
                   >
                     <BookOpen className="w-3.5 h-3.5 shrink-0" />
                     <span>Giải bài tập</span>
@@ -3083,7 +3100,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       ? `Nhắn tin với ${activeStudyBuddy.flag} ${activeStudyBuddy.name}#${activeStudyBuddy.tag} (${activeStudyBuddy.nativeLanguage}) hoặc gõ / để dùng lệnh...`
                       : quizVoiceMode
                       ? `Trả lời câu hỏi của ${quizRole === 'deskmate' ? 'bạn học cùng bàn' : 'gia sư'} (${activeCountry.nativeName}) bằng chữ hoặc nhấn Mic...`
-                      : `Nhập đề bài Toán, Văn, Anh, Lý, Hóa, Sinh, Sử, Địa (${grade}) hoặc tải ảnh đề bài...`
+                      : `Nhập đề bài Toán, Văn, Anh, Lý, Hóa, Sinh, Sử, Địa, Tin, GDCD (${grade}) hoặc tải ảnh/PDF/DOCX/TXT...`
                   }
                   rows={1}
                   className={`flex-1 min-w-0 bg-transparent border-0 focus:outline-none focus:ring-0 text-xs sm:text-sm resize-none leading-relaxed py-2 px-1 ${

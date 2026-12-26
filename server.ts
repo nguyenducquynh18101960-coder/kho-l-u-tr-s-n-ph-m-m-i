@@ -258,7 +258,7 @@ async function generateContentWithRetry(params: {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Increase payload limit for image uploads (photo of homework/tests)
   app.use(express.json({ limit: "25mb" }));
@@ -270,6 +270,31 @@ async function startServer() {
   let broadcastAllHubEvent: (payload: unknown) => void = () => {};
   registerSecurityRoutesAndMiddleware(app, {
     purgeAccountData: (params) => purgeAccountDataImpl(params),
+  });
+
+  // Anti-spam per-IP sliding-window rate limiter for AI endpoints
+  const aiRateWindowMs = 60_000;
+  const aiMaxRequestsPerMin = 40;
+  const aiRequestLog = new Map<string, number[]>();
+  app.use(["/api/ai", "/api/chat", "/api/image-chat", "/api/generate-image", "/api/max10"], (req, res, next) => {
+    if (req.method !== "POST") return next();
+    const clientIp = (req.ip || req.socket.remoteAddress || "unknown").toString();
+    const now = Date.now();
+    const recent = (aiRequestLog.get(clientIp) || []).filter((ts) => now - ts < aiRateWindowMs);
+    if (recent.length >= aiMaxRequestsPerMin) {
+      return res.status(429).json({
+        success: false,
+        error: "Bạn gửi yêu cầu quá nhanh. Vui lòng chờ vài giây rồi thử lại.",
+      });
+    }
+    recent.push(now);
+    aiRequestLog.set(clientIp, recent);
+    if (aiRequestLog.size > 5000) {
+      for (const [k, list] of aiRequestLog.entries()) {
+        if (!list.some((ts) => now - ts < aiRateWindowMs)) aiRequestLog.delete(k);
+      }
+    }
+    next();
   });
 
   // API Health

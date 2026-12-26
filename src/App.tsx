@@ -2034,7 +2034,7 @@ export function App() {
 
   return (
     <div
-      className={`relative flex h-screen w-screen overflow-hidden select-none transition-colors duration-200 ${
+      className={`relative flex h-dvh w-screen overflow-hidden select-none transition-colors duration-200 ${
         isDark ? 'bg-slate-950 text-slate-100' : 'bg-[#f4f6f9] text-slate-800'
       }`}
       style={{
@@ -2443,6 +2443,7 @@ export function App() {
       {/* 16. Separate Full-Screen Welcome Landing Page (first visit + reopenable anytime) */}
       {!isBotCrawler && showWelcomePage && (
         <WelcomeLandingPage
+          isDark={isDark}
           onEnterApp={() => {
             try {
               localStorage.setItem(STORAGE_KEY_WELCOME_SEEN, 'true');

@@ -73,8 +73,10 @@ export interface LivestreamComment {
   id: string;
   userId: string;
   userName: string;
+  userNameColor?: string;
   userAvatar?: string;
   content: string;
+  pinned?: boolean;
   createdAt: number;
 }
 
@@ -82,6 +84,7 @@ export interface LivestreamRoom {
   id: string;
   hostId: string;
   hostName: string;
+  hostNameColor?: string;
   hostAvatar?: string;
   title: string;
   subjectTag: string;
@@ -90,6 +93,7 @@ export interface LivestreamRoom {
   viewerIds: string[];
   likeCount: number;
   comments: LivestreamComment[];
+  pinnedCommentId?: string;
   startedAt: number;
   endedAt?: number;
 }
@@ -160,7 +164,9 @@ export interface InboxMessage {
   conversationId: string;
   senderId: string;
   senderName: string;
+  senderNameColor?: string;
   senderAvatar?: string;
+  bubbleId?: ChatBubbleStyleId;
   content: string;
   imageUrl?: string;
   isAi?: boolean;

@@ -54,6 +54,8 @@ import {
   updateReceiptLogStatus,
 } from '../../utils/vipLicenseStore';
 import { FounderAdminBadge } from './AdminIdentityBadge';
+import { HolidaySettingsCard } from './HolidayBannerAndControls';
+import { HOLIDAY_SETTINGS_EVENT, loadHolidaySettings } from '../../utils/vietnamHolidays';
 
 interface TikTokAdminDashboardProps {
   adminToken: string | null;
@@ -65,7 +67,7 @@ interface TikTokAdminDashboardProps {
   onAnnouncementChange: (ann: SystemAnnouncement | null) => void;
 }
 
-type AdminSection = 'overview' | 'payments' | 'keys' | 'qr' | 'broadcast' | 'posts' | 'members';
+type AdminSection = 'overview' | 'payments' | 'keys' | 'qr' | 'broadcast' | 'holidays' | 'posts' | 'members';
 
 export const TikTokAdminDashboard: React.FC<TikTokAdminDashboardProps> = ({
   adminToken,
@@ -108,6 +110,13 @@ export const TikTokAdminDashboard: React.FC<TikTokAdminDashboardProps> = ({
   const [memberSearch, setMemberSearch] = useState('');
   const [customXpAmount, setCustomXpAmount] = useState(500);
   const [testingBreak, setTestingBreak] = useState(false);
+  const [holidaySettings, setHolidaySettings] = useState(() => loadHolidaySettings());
+
+  useEffect(() => {
+    const syncHolidays = () => setHolidaySettings(loadHolidaySettings());
+    window.addEventListener(HOLIDAY_SETTINGS_EVENT, syncHolidays);
+    return () => window.removeEventListener(HOLIDAY_SETTINGS_EVENT, syncHolidays);
+  }, []);
 
   const isUnlocked = Boolean(adminToken) || shaUnlocked;
 
@@ -513,6 +522,7 @@ export const TikTokAdminDashboard: React.FC<TikTokAdminDashboardProps> = ({
             { id: 'keys' as const, label: `Tạo Key VIP (${issuedKeys.length})`, icon: KeyRound },
             { id: 'qr' as const, label: 'Mã QR ZaloPay', icon: QrCode },
             { id: 'broadcast' as const, label: 'Thông báo hệ thống', icon: Megaphone },
+            { id: 'holidays' as const, label: 'Sự kiện & Lễ hội', icon: Sparkles },
             { id: 'posts' as const, label: 'Bài đăng', icon: FileText },
             { id: 'members' as const, label: 'Thành viên', icon: Users },
           ].map((tab) => {
@@ -865,6 +875,16 @@ export const TikTokAdminDashboard: React.FC<TikTokAdminDashboardProps> = ({
               </button>
             </div>
           </form>
+        )}
+
+        {/* Holiday Events & Instant Admin Preview */}
+        {section === 'holidays' && (
+          <HolidaySettingsCard
+            effectsEnabled={holidaySettings.effectsEnabled}
+            previewHolidayId={holidaySettings.previewHolidayId}
+            isSupremeAdmin={true}
+            onNotify={onNotify}
+          />
         )}
 
         {/* Posts Moderation */}

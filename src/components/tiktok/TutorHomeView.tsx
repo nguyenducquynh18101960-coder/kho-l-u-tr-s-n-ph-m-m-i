@@ -284,7 +284,7 @@ export const TutorHomeView: React.FC<TutorHomeViewProps> = ({
 
       {/* Row 1: Compact Study Toolbar */}
       <header
-        className={`relative z-10 shrink-0 backdrop-blur-xl border-b px-3 sm:px-5 py-2 flex items-center gap-2 overflow-x-auto tt-no-scrollbar pr-24 md:pr-5 ${
+        className={`relative z-10 shrink-0 backdrop-blur-xl border-b px-3 sm:px-5 py-2 flex items-center gap-2 overflow-x-auto tt-no-scrollbar ${
           isDark
             ? 'bg-[#080e1c]/95 border-white/10'
             : 'bg-white border-slate-200 shadow-2xs'
@@ -446,7 +446,7 @@ export const TutorHomeView: React.FC<TutorHomeViewProps> = ({
       )}
 
       {/* Focused Main Learning Canvas (+ Split-Screen Artifact Panel) */}
-      <div className="relative z-10 flex-1 min-h-0 overflow-hidden pb-[64px] md:pb-0 flex">
+      <div className="relative z-10 flex-1 min-h-0 overflow-hidden pb-[60px] md:pb-0 flex">
         {activeTool === 'chat' && (
           <>
             <div className="flex-1 min-w-0 h-full flex flex-col">

@@ -219,8 +219,10 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
   const [chatbotRole, setChatbotRole] = useState<ImageChatbotRoleId>('illustrator');
   const [geminiModel, setGeminiModel] = useState<ImageChatbotModelId>('gemini-3.5-flash-lite');
   const [input, setInput] = useState('');
-  const [ratioHint, setRatioHint] = useState<'auto' | '1:1' | '16:9' | '9:16'>('auto');
-  const [artStyleHint, setArtStyleHint] = useState<'procreate' | 'watercolor' | 'anime' | 'poster'>('procreate');
+  const [ratioHint, setRatioHint] = useState<'auto' | '1:1' | '16:9' | '9:16' | '4:3'>('auto');
+  const [artStyleHint, setArtStyleHint] = useState<
+    'realistic' | 'anime' | '3d' | 'cartoon' | 'poster' | 'mindmap' | 'holiday_card' | 'procreate' | 'watercolor'
+  >('realistic');
   const [attachedPhoto, setAttachedPhoto] = useState<AttachedPhoto | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
@@ -399,17 +401,29 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
         ? ' (khung hình ngang 16:9)'
         : ratioHint === '9:16'
         ? ' (khung hình dọc 9:16)'
+        : ratioHint === '4:3'
+        ? ' (khung hình chuẩn 4:3)'
         : ratioHint === '1:1'
         ? ' (khung hình vuông 1:1)'
         : '';
 
     const styleSuffix =
-      artStyleHint === 'watercolor'
-        ? ' (phong cách vẽ màu nước Procreate mềm mại, ánh sáng ấm lung linh)'
+      artStyleHint === 'realistic'
+        ? ' (phong cách chân thực sắc nét, ánh sáng tự nhiên sống động)'
         : artStyleHint === 'anime'
-        ? ' (phong cách Anime Procreate sắc nét, ánh sáng rực rỡ)'
+        ? ' (phong cách Anime Nhật Bản sắc nét, màu sắc rực rỡ)'
+        : artStyleHint === '3d'
+        ? ' (phong cách đồ họa 3D Pixar/Blender mịn màng có chiều sâu)'
+        : artStyleHint === 'cartoon'
+        ? ' (phong cách hoạt hình dễ thương tươi sáng cho học sinh THCS)'
         : artStyleHint === 'poster'
-        ? ' (phong cách thiết kế poster Procreate hiện đại, bố cục cân đối)'
+        ? ' (phong cách thiết kế Poster hiện đại, bố cục cân đối, chữ rõ nét)'
+        : artStyleHint === 'mindmap'
+        ? ' (phong cách Sơ đồ tư duy học tập khoa học, nhánh rõ ràng dễ nhớ)'
+        : artStyleHint === 'holiday_card'
+        ? ' (phong cách Thiệp chúc mừng ngày lễ Việt Nam rực rỡ, trang trọng)'
+        : artStyleHint === 'watercolor'
+        ? ' (phong cách vẽ màu nước mềm mại, ánh sáng ấm lung linh)'
         : ' (phong cách vẽ kỹ thuật số Procreate đẹp có chiều sâu và ánh sáng rực rỡ)';
 
 
@@ -835,7 +849,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
               </div>
             </div>
           ) : (
-            messages.map((msg) => (
+            messages.map((msg, msgIdx) => (
               <div
                 key={msg.id}
                 className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start items-start gap-3'}`}
@@ -918,10 +932,36 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                       const inlineSvg = extractSvgMarkup(msg.svgMarkup, msg.imageUrl);
                       const hasSvg = Boolean(inlineSvg);
                       const displayUrl = msg.imageUrl || '';
+                      const prevBeforePhoto = msgIdx > 0 ? messages[msgIdx - 1]?.userPreviewUrl : undefined;
                       return (
                       <div className="space-y-2.5">
+                        {prevBeforePhoto && displayUrl && (
+                          <div className="grid grid-cols-2 gap-2 p-2 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-white/10">
+                            <div className="space-y-1 text-center">
+                              <span className="inline-block px-2 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                                Trước (Ảnh gốc)
+                              </span>
+                              <img
+                                src={prevBeforePhoto}
+                                alt="Ảnh trước khi sửa"
+                                className="w-full max-h-[180px] object-contain rounded-xl mx-auto"
+                              />
+                            </div>
+                            <div className="space-y-1 text-center">
+                              <span className="inline-block px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+                                Sau (Đã sửa AI)
+                              </span>
+                              <img
+                                src={displayUrl}
+                                alt="Ảnh sau khi sửa"
+                                className="w-full max-h-[180px] object-contain rounded-xl mx-auto cursor-zoom-in"
+                                onClick={() => setFullscreenImage(displayUrl)}
+                              />
+                            </div>
+                          </div>
+                        )}
                         <div
-                          className={`relative rounded-2xl overflow-hidden border ${
+                          className={`relative rounded-2xl overflow-hidden border max-w-sm ${
                             hasSvg
                               ? 'border-slate-200 bg-white p-2 sm:p-3 shadow-xs'
                               : isDark
@@ -944,7 +984,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                                     displayUrl || `data:image/svg+xml;charset=utf-8,${encodeURIComponent(inlineSvg)}`
                                   )
                                 }
-                                className="max-h-[440px] border border-slate-100"
+                                className="max-w-sm max-h-[360px] object-contain border border-slate-100"
                               />
                             </div>
                           ) : brokenImageIds[msg.id] ? (
@@ -976,7 +1016,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                                 setBrokenImageIds((p) => ({ ...p, [msg.id]: true }));
                               }}
                               referrerPolicy="no-referrer"
-                              className="w-full max-h-[420px] object-contain mx-auto cursor-zoom-in"
+                              className="w-full max-w-sm max-h-[360px] object-contain mx-auto cursor-zoom-in"
                             />
                           )}
                         </div>
@@ -1031,6 +1071,20 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                               <span>Tải SVG gốc</span>
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            disabled={isGenerating}
+                            onClick={() => handleSendPrompt(msg.prompt || 'Tạo lại hình ảnh này đẹp và rõ nét hơn')}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 ${
+                              isDark
+                                ? 'bg-slate-800 border-white/10 hover:bg-slate-700 text-sky-300'
+                                : 'bg-sky-50 border-sky-200 hover:bg-sky-100 text-sky-700'
+                            }`}
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Tạo lại</span>
+                          </button>
 
                           <button
                             type="button"
@@ -1309,10 +1363,15 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
                   : 'bg-white border-slate-200 text-sky-700'
               }`}
             >
-              <option value="procreate">Kiểu Procreate</option>
+              <option value="realistic">Chân thực</option>
+              <option value="anime">Anime</option>
+              <option value="3d">3D</option>
+              <option value="cartoon">Hoạt hình</option>
+              <option value="poster">Poster</option>
+              <option value="mindmap">Sơ đồ tư duy</option>
+              <option value="holiday_card">Thiệp ngày lễ</option>
+              <option value="procreate">Procreate</option>
               <option value="watercolor">Màu nước</option>
-              <option value="anime">Anime nét</option>
-              <option value="poster">Poster đẹp</option>
             </select>
 
             <select
@@ -1329,6 +1388,7 @@ export const ImageGenerator: React.FC<ImageGeneratorProps> = ({
               <option value="1:1">1:1 Vuông</option>
               <option value="16:9">16:9 Ngang</option>
               <option value="9:16">9:16 Dọc</option>
+              <option value="4:3">4:3 Chuẩn</option>
             </select>
 
             <button

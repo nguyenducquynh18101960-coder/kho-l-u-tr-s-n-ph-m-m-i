@@ -39,6 +39,15 @@ import {
 } from '../../data/tiktokHubStore';
 import { StudentAchievementStats, formatLevelLabel } from '../../types/achievements';
 import { getAvatarFrameById, AvatarFrameId } from '../../data/profileDecorations';
+import { HolidaySettingsCard } from './HolidayBannerAndControls';
+import { HOLIDAY_SETTINGS_EVENT, loadHolidaySettings } from '../../utils/vietnamHolidays';
+import {
+  APPEARANCE_UPDATED_EVENT,
+  NAME_COLOR_PRESETS,
+  getLightReadableNameColor,
+  loadUserAppearance,
+  saveUserAppearance,
+} from '../../utils/appearanceSync';
 
 interface TikTokProfileViewProps {
   currentUserId: string;
@@ -106,10 +115,21 @@ export const TikTokProfileView: React.FC<TikTokProfileViewProps> = ({
   const [restoringKey, setRestoringKey] = useState(false);
   const [copiedLicense, setCopiedLicense] = useState(false);
 
+  const [holidaySettings, setHolidaySettings] = useState(() => loadHolidaySettings());
+  const [appearance, setAppearance] = useState(() => loadUserAppearance());
+
   React.useEffect(() => {
     const syncLicense = () => setVipLicense(loadVipLicense());
+    const syncHolidays = () => setHolidaySettings(loadHolidaySettings());
+    const syncAppearance = () => setAppearance(loadUserAppearance());
     window.addEventListener(VIP_UPDATED_EVENT, syncLicense);
-    return () => window.removeEventListener(VIP_UPDATED_EVENT, syncLicense);
+    window.addEventListener(HOLIDAY_SETTINGS_EVENT, syncHolidays);
+    window.addEventListener(APPEARANCE_UPDATED_EVENT, syncAppearance);
+    return () => {
+      window.removeEventListener(VIP_UPDATED_EVENT, syncLicense);
+      window.removeEventListener(HOLIDAY_SETTINGS_EVENT, syncHolidays);
+      window.removeEventListener(APPEARANCE_UPDATED_EVENT, syncAppearance);
+    };
   }, []);
 
   const handleRestoreLicenseKey = async (e: React.FormEvent) => {
@@ -283,7 +303,9 @@ export const TikTokProfileView: React.FC<TikTokProfileViewProps> = ({
 
           <div className="space-y-1.5">
             <h1 className="font-display text-2xl font-extrabold text-slate-900 inline-flex flex-wrap items-center gap-2 justify-center">
-              <span>{displayName}</span>
+              <span style={{ color: getLightReadableNameColor(appearance.nameColor) }}>
+                {appearance.displayNameOverride || displayName}
+              </span>
               {isSupremeAdmin ? (
                 <FounderAdminBadge />
               ) : (
@@ -302,6 +324,28 @@ export const TikTokProfileView: React.FC<TikTokProfileViewProps> = ({
                 </>
               )}
             </h1>
+            <div className="flex items-center justify-center gap-1.5 flex-wrap pt-1">
+              <span className="text-[10.5px] font-semibold text-slate-500 mr-1">Màu tên LIVE:</span>
+              {NAME_COLOR_PRESETS.map((preset) => {
+                const selected = appearance.nameColor.toLowerCase() === preset.hex.toLowerCase();
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      saveUserAppearance({ nameColor: preset.hex });
+                      onNotify(`Đã đổi màu tên hiển thị sang ${preset.label}! Đồng bộ ngay trên phòng LIVE.`);
+                    }}
+                    title={preset.label}
+                    aria-label={`Chọn màu tên ${preset.label}`}
+                    className={`w-5 h-5 rounded-full cursor-pointer transition-transform border-2 ${
+                      selected ? 'scale-125 border-slate-900 shadow-xs' : 'border-slate-300 hover:scale-110'
+                    }`}
+                    style={{ backgroundColor: preset.hex }}
+                  />
+                );
+              })}
+            </div>
             <p className="text-xs text-slate-500">
               {isSupremeAdmin ? 'Nhà sáng lập & Quản trị viên tối cao · Max10 AI' : `${stats.levelTitle} · Max10 AI Studio`}
             </p>
@@ -719,6 +763,14 @@ export const TikTokProfileView: React.FC<TikTokProfileViewProps> = ({
             )}
           </div>
         </div>
+
+        {/* Vietnam Holiday Effects Toggle & Admin Preview Controls */}
+        <HolidaySettingsCard
+          effectsEnabled={holidaySettings.effectsEnabled}
+          previewHolidayId={holidaySettings.previewHolidayId}
+          isSupremeAdmin={isSupremeAdmin}
+          onNotify={onNotify}
+        />
       </div>
     </div>
   );

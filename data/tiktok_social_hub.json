@@ -1,5 +1,24 @@
 {
-  "posts": [],
+  "posts": [
+    {
+      "id": "post-1798294380231-thavny",
+      "authorId": "admin-mac-khanh-duy",
+      "authorName": "Mạc Khánh Duy",
+      "authorAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
+      "authorRole": "admin",
+      "type": "svg",
+      "content": "Tam giác nhọn ABC nội tiếp đường tròn (O), đường cao AH và tiếp tuyến Ax tại A",
+      "svgMarkup": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 640\" width=\"960\" height=\"640\">\n  <defs>\n    <pattern id=\"geoGridCircle\" width=\"32\" height=\"32\" patternUnits=\"userSpaceOnUse\">\n      <path d=\"M 32 0 L 0 0 0 32\" fill=\"none\" stroke=\"#e2e8f0\" stroke-width=\"1\"/>\n    </pattern>\n  </defs>\n  <rect width=\"960\" height=\"640\" rx=\"20\" fill=\"#ffffff\"/>\n  <rect x=\"36\" y=\"88\" width=\"888\" height=\"496\" rx=\"16\" fill=\"url(#geoGridCircle)\" stroke=\"#cbd5e1\" stroke-width=\"1.5\"/>\n  <text x=\"480\" y=\"44\" text-anchor=\"middle\" font-family=\"'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif\" font-size=\"22\" font-weight=\"800\" fill=\"#0f172a\">Tam giác nhọn ABC nội tiếp đường tròn (O), đường cao AH và tiếp tuyế</text>\n  <text x=\"480\" y=\"68\" text-anchor=\"middle\" font-family=\"'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif\" font-size=\"13\" font-weight=\"600\" fill=\"#64748b\">Đồ Thị Hàm Số · Lớp 6 · Hình học đường tròn Max10</text>\n  <circle cx=\"380\" cy=\"340\" r=\"155\" fill=\"#e0f2fe\" fill-opacity=\"0.35\" stroke=\"#0284c7\" stroke-width=\"3.5\"/>\n  <line x1=\"225\" y1=\"340\" x2=\"535\" y2=\"340\" stroke=\"#0f172a\" stroke-width=\"2\" stroke-dasharray=\"6,5\"/>\n  <line x1=\"380\" y1=\"340\" x2=\"490\" y2=\"230\" stroke=\"#e11d48\" stroke-width=\"2.5\"/>\n  <line x1=\"370\" y1=\"110\" x2=\"610\" y2=\"350\" stroke=\"#059669\" stroke-width=\"3\"/>\n  <circle cx=\"380\" cy=\"340\" r=\"5\" fill=\"#0f172a\"/>\n  <circle cx=\"490\" cy=\"230\" r=\"5\" fill=\"#e11d48\"/>\n  <text x=\"362\" y=\"364\" font-family=\"'Plus Jakarta Sans', Arial, sans-serif\" font-size=\"19\" font-weight=\"800\" fill=\"#0f172a\">O</text>\n  <text x=\"502\" y=\"220\" font-family=\"'Plus Jakarta Sans', Arial, sans-serif\" font-size=\"19\" font-weight=\"800\" fill=\"#e11d48\">M</text>\n  <text x=\"442\" y=\"298\" font-family=\"'Plus Jakarta Sans', Arial, sans-serif\" font-size=\"16\" font-weight=\"700\" fill=\"#e11d48\">R</text>\n  <rect x=\"615\" y=\"130\" width=\"275\" height=\"126\" rx=\"14\" fill=\"#f8fafc\" stroke=\"#cbd5e1\" stroke-width=\"1.5\"/>\n  <text x=\"635\" y=\"162\" font-family=\"'Plus Jakarta Sans', Arial, sans-serif\" font-size=\"14\" font-weight=\"800\" fill=\"#0284c7\">Ghi chú đường tròn (O; R):</text>\n  <text x=\"635\" y=\"190\" font-family=\"'Plus Jakarta Sans', Arial, sans-serif\" font-size=\"13\" fill=\"#334155\">• Tiếp tuyến tại M vuông góc OM</text>\n  <text x=\"635\" y=\"214\" font-family=\"'Plus Jakarta Sans', Arial, sans-serif\" font-size=\"13\" fill=\"#334155\">• Chu vi C = 2πR</text>\n  <text x=\"635\" y=\"238\" font-family=\"'Plus Jakarta Sans', Arial, sans-serif\" font-size=\"13\" fill=\"#334155\">• Diện tích S = πR²</text>\n</svg>",
+      "tags": [
+        "#Toán9",
+        "#MẹoHọcTập"
+      ],
+      "likes": [],
+      "saves": [],
+      "comments": [],
+      "createdAt": 1798294380231
+    }
+  ],
   "stories": [
     {
       "id": "story-1797942692982-p2yprv",
@@ -52,7 +71,8 @@
       "id": "admin-mac-khanh-duy",
       "name": "Mạc Khánh Duy",
       "handle": "@mackhanhduy",
-      "grade": "Founder · Admin",
+      "avatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
+      "grade": "Lớp 6",
       "role": "admin",
       "isOnline": true,
       "createdAt": 1797943125579
@@ -88,8 +108,8 @@
         "thanh_vien"
       ],
       "lastMessageText": "lô",
-      "lastMessageAt": 1797943211547,
-      "lastSenderName": "Thành Viên",
+      "lastMessageAt": 1798294991467,
+      "lastSenderName": "Mạc Khánh Duy",
       "createdAt": 1797943150898,
       "pinned": true,
       "locked": true
@@ -186,6 +206,54 @@
       "content": "lô",
       "isAi": false,
       "createdAt": 1797943211547
+    },
+    {
+      "id": "imsg-1798294959618-dqvq0j",
+      "conversationId": "dm-admin-mac-khanh-duy__thanh_vien",
+      "senderId": "admin-mac-khanh-duy",
+      "senderName": "Mạc Khánh Duy",
+      "senderNameColor": "#34d399",
+      "senderAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
+      "bubbleId": "royal_crown",
+      "content": "hehe",
+      "isAi": false,
+      "createdAt": 1798294959618
+    },
+    {
+      "id": "imsg-1798294961824-pld4jg",
+      "conversationId": "dm-admin-mac-khanh-duy__thanh_vien",
+      "senderId": "admin-mac-khanh-duy",
+      "senderName": "Mạc Khánh Duy",
+      "senderNameColor": "#34d399",
+      "senderAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
+      "bubbleId": "royal_crown",
+      "content": "hehe",
+      "isAi": false,
+      "createdAt": 1798294961824
+    },
+    {
+      "id": "imsg-1798294963002-c78s5o",
+      "conversationId": "dm-admin-mac-khanh-duy__thanh_vien",
+      "senderId": "admin-mac-khanh-duy",
+      "senderName": "Mạc Khánh Duy",
+      "senderNameColor": "#34d399",
+      "senderAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
+      "bubbleId": "royal_crown",
+      "content": "hehe",
+      "isAi": false,
+      "createdAt": 1798294963002
+    },
+    {
+      "id": "imsg-1798294991467-astghf",
+      "conversationId": "dm-admin-mac-khanh-duy__thanh_vien",
+      "senderId": "admin-mac-khanh-duy",
+      "senderName": "Mạc Khánh Duy",
+      "senderNameColor": "#34d399",
+      "senderAvatar": "https://api.dicebear.com/7.x/personas/svg?seed=MacKhanhDuy",
+      "bubbleId": "royal_crown",
+      "content": "lô",
+      "isAi": false,
+      "createdAt": 1798294991467
     }
   ],
   "streaks": {
@@ -195,7 +263,7 @@
       "days": 0,
       "lostCount": 0,
       "lastActiveDate": "",
-      "lastMessageDate": "2026-12-22",
+      "lastMessageDate": "2026-12-26",
       "sentByToday": [],
       "state": "zero",
       "frozen": false,
@@ -207,13 +275,13 @@
       "days": 0,
       "lostCount": 0,
       "lastActiveDate": "",
-      "lastMessageDate": "2026-12-22",
+      "lastMessageDate": "2026-12-26",
       "sentByToday": [
-        "thanh_vien"
+        "admin-mac-khanh-duy"
       ],
       "state": "zero",
       "frozen": false,
-      "updatedAt": 1797943211547
+      "updatedAt": 1798294991467
     }
   },
   "announcements": [],

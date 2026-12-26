@@ -6,11 +6,12 @@ export function isSearchEngineBot(): boolean {
   );
 }
 
-const DEFAULT_TITLE = 'Max10 AI - Gia sư điểm 10 THCS';
+const DEFAULT_TITLE =
+  'Max10 – Trợ lý Học tập & Sáng tạo Toàn diện dành cho Học sinh THCS & THPT';
 const DEFAULT_DESCRIPTION =
-  'Max10 AI - Gia sư điểm 10 THCS hỗ trợ học sinh cấp 2 (lớp 6–9) giải bài tập từng bước, luyện đề thi và tạo sơ đồ tư duy AI hoàn toàn miễn phí.';
+  'Không còn nỗi lo bài tập khó, đề cương dài hay giờ ôn thi nhàm chán. Max10 kết hợp AI thế hệ mới cùng không gian học nhóm tương tác: gia sư đủ 10 môn học, đọc & phân tích PDF/DOCX/TXT, tạo ảnh & sơ đồ tư duy AI, phòng LIVE chia sẻ màn hình, cày XP đổi quà và sự kiện lễ hội.';
 const DEFAULT_KEYWORDS =
-  'Max10 AI - Gia sư điểm 10 THCS, Max10 AI, gia sư điểm 10 THCS, gia sư AI THCS, học sinh cấp 2, giải bài tập Toán Văn Anh KHTN lớp 6 7 8 9, luyện đề thi vào 10, tạo sơ đồ tư duy AI miễn phí';
+  'Max10, Max10 AI, Trợ lý Học tập Sáng tạo, học sinh THCS THPT, gia sư AI 10 môn học, đọc phân tích PDF DOCX TXT, tạo ảnh sơ đồ tư duy AI, phòng LIVE học nhóm, cày XP đổi quà';
 
 function ensureMetaTag(attrName: 'name' | 'property', attrValue: string, content: string) {
   if (typeof document === 'undefined') return;
